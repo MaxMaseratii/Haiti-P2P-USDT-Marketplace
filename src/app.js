@@ -33,7 +33,7 @@ export function buildApp() {
     res.set({
       'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'no-referrer',
       'Permissions-Policy': 'camera=(self), microphone=(self), geolocation=()', // camera: ID photo and video
-      'Content-Security-Policy': "default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; script-src 'self'; connect-src 'self' https:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+      'Content-Security-Policy': "default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; script-src 'self' https://www.maxmaserati.com; connect-src 'self' https:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
     });
     if (req.secure) res.set('Strict-Transport-Security', 'max-age=31536000');
     // Owner tools may be shown inside the owner dashboard on maxmaserati.com (and nowhere else).

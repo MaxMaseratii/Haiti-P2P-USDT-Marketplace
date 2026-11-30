@@ -742,6 +742,25 @@
     'See full profile, posters and reviews ›': ['Gade tout pwofil la, afich ak avi yo ›', 'Voir le profil complet, affiches et avis ›'],
     'person opened your link': ['moun louvri lyen ou', 'personne a ouvert votre lien'],
     'people opened your link': ['moun louvri lyen ou', 'personnes ont ouvert votre lien'],
+    // ---- ad form windows ----
+    'Add MonCash, NatCash or bank account': ['Ajoute yon kont MonCash, NatCash oswa bank', 'Ajouter un compte MonCash, NatCash ou banque'],
+    'Where should buyers send your gourdes? Add the account that gets the money.': ['Ki kote achtè yo dwe voye goud yo? Ajoute kont ki pou resevwa lajan an.', 'Où les acheteurs doivent-ils envoyer vos gourdes ? Ajoutez le compte qui reçoit l\'argent.'],
+    'Where should buyers send your gourdes?': ['Ki kote achtè yo dwe voye goud ou yo?', 'Où les acheteurs envoient-ils vos gourdes ?'],
+    'Tick the accounts that get the money. Buyers pay you there.': ['Make kont ki pou resevwa lajan an. Achtè yo peye w la.', 'Cochez les comptes qui reçoivent l\'argent. Les acheteurs vous paient là.'],
+    'Use these and post': ['Sèvi ak yo epi poste', 'Utiliser et publier'], 'Tick at least one account.': ['Make omwen yon kont.', 'Cochez au moins un compte.'],
+    'Connect your wallet first': ['Konekte wallet ou anvan', 'Connectez d\'abord votre portefeuille'],
+    'To sell USDT, your wallet must be connected. It takes one minute on the Deposit page.': ['Pou w vann USDT, wallet ou dwe konekte. Sa pran yon minit nan paj Depo a.', 'Pour vendre des USDT, votre portefeuille doit être connecté. Une minute sur la page Dépôt.'],
+    'Go to Deposit': ['Ale nan Depo', 'Aller au Dépôt'],
+    'Your USDT is not in your wallet yet': ['USDT ou poko nan wallet ou', 'Vos USDT ne sont pas encore dans votre portefeuille'],
+    'A "Lock now" ad locks the USDT when you post.': ['Yon anons "Kadnase kounye a" kadnase USDT a lè w poste.', 'Une annonce « Verrouiller maintenant » verrouille les USDT à la publication.'],
+    'You need': ['Ou bezwen', 'Il vous faut'], 'You have': ['Ou genyen', 'Vous avez'],
+    'Deposit the USDT first, or post now and lock it when a buyer orders.': ['Depoze USDT a anvan, oswa poste kounye a epi kadnase l lè yon achtè kòmande.', 'Déposez d\'abord les USDT, ou publiez maintenant et verrouillez à la commande.'],
+    'Post now, lock when a buyer orders': ['Poste kounye a, kadnase lè yon achtè kòmande', 'Publier maintenant, verrouiller à la commande'],
+    'You sell USDT, so the buyer pays you in gourdes. Add the account where you want to get the money. Then we post your ad.': ['Ou vann USDT, kidonk achtè a peye w an goud. Ajoute kont kote w vle resevwa lajan an. Apre sa n ap poste anons ou.', 'Vous vendez des USDT, donc l\'acheteur vous paie en gourdes. Ajoutez le compte où recevoir l\'argent. Ensuite, nous publions votre annonce.'],
+    'Add the account where you want to get the gourdes.': ['Ajoute kont kote w vle resevwa goud yo.', 'Ajoutez le compte où recevoir les gourdes.'],
+    'The name must match your ID. Your USDT stays in your wallet: this is only where the gourdes arrive.': ['Non an dwe menm ak sou ID ou. USDT ou rete nan wallet ou: se sèlman la goud yo ap rive.', 'Le nom doit correspondre à votre pièce. Vos USDT restent dans votre portefeuille : c\'est seulement là qu\'arrivent les gourdes.'],
+    'Save and post my ad': ['Anrejistre epi poste anons mwen', 'Enregistrer et publier mon annonce'],
+    'Write the number.': ['Ekri nimewo a.', 'Écrivez le numéro.'], 'Account saved.': ['Kont lan anrejistre.', 'Compte enregistré.'],
   };
 
   // Text that has numbers or names inside. [English pattern, Kreyòl, Français]. $1, $2 … are the parts that change.

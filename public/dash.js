@@ -272,9 +272,15 @@ async function adsView(app) {
   const tick = (value, label, sub) => h('label', { class: 'tick' }, h('input', { type: 'checkbox', value, checked: true }), h('span', {}, h('b', {}, label), sub ? h('small', { class: 'mute' }, ' ' + sub) : null));
   let side = 'SELL';
   const sideSeg = h('div', { class: 'seg' });
-  const sellBox = h('div', {}, h('label', {}, 'I accept payment in (tick all you want)'),
-    pms.length ? h('div', { class: 'ticks' }, pms.map((p) => tick(p.id, p.bank_name || PAY_NAME[p.type], `${p.account_ref} · ${p.account_name}` + (p.linked ? ' (extra)' : ''))))
-      : h('p', { class: 'mute' }, h('span', {}, 'Add a verified MonCash, NatCash or bank account first.'), ' ', h('a', { href: '#profile/pay' }, 'Payment accounts')));
+  // Selling USDT: the buyer sends the gourdes to one of these accounts. No account yet? Add it right here, in a window.
+  const pmTick = (p) => tick(p.id, p.bank_name || PAY_NAME[p.type], `${p.account_ref} · ${p.account_name}` + (p.linked ? ' (extra)' : ''));
+  const sellTicks = h('div', { class: 'ticks' }, pms.map(pmTick));
+  const addAccBtn = h('button', { type: 'button', class: 'btn alt sm addaccbtn', onclick: () => addPayAccount((p) => { pms.push(p); sellTicks.append(pmTick(p)); paintPms(); }) },
+    icon('plus'), ' ', h('span', {}, t('Add MonCash, NatCash or bank account')));
+  const noAcc = h('p', { class: 'mute small' }, t('Where should buyers send your gourdes? Add the account that gets the money.'));
+  const paintPms = () => { noAcc.classList.toggle('hidden', pms.length > 0); };
+  const sellBox = h('div', {}, h('label', {}, 'I accept payment in (tick all you want)'), noAcc, sellTicks, addAccBtn);
+  paintPms();
   const buyBox = h('div', { class: 'hidden' }, h('label', {}, 'I can pay with (tick all you want)'),
     h('div', { class: 'ticks' }, ['MONCASH', 'NATCASH', 'BANK'].map((tp) => tick(tp, PAY_NAME[tp]))));
   // Sell ads: lock the USDT now, or post fast and lock when a buyer orders.
@@ -300,6 +306,49 @@ async function adsView(app) {
   const inp = (key, ph) => (f[key] = h('input', { inputmode: 'decimal', placeholder: ph || '' }));
   const assetSel = (f.asset = h('select', {}, h('option', {}, 'USDT'), h('option', {}, 'USDC')));
   const worth = h('div', { class: 'mute small' });
+  const readForm = () => {
+    const b = { side, asset: assetSel.value, price_htg: f.price_htg.value, amount: f.amount.value, min_order_htg: f.min_order_htg.value, max_order_htg: f.max_order_htg.value };
+    if (side === 'SELL') { b.payment_method_ids = [...sellBox.querySelectorAll('input:checked')].map((x) => x.value); b.lock_mode = lockMode; }
+    else b.pay_types = [...buyBox.querySelectorAll('input:checked')].map((x) => x.value);
+    return b;
+  };
+  const postIt = async () => {
+    const b = readForm();
+    let made;
+    try { made = await api('POST', '/ads', b); }
+    catch (e) {
+      if (side === 'SELL' && e.code === 'BALANCE') return noUsdt(b);
+      if (e.code === 'WALLET') return modal(t('Connect your wallet first'), h('p', {}, t('To sell USDT, your wallet must be connected. It takes one minute on the Deposit page.')),
+        [{ label: t('Cancel') }, { label: t('Go to Deposit'), cls: 'good', run: () => go('deposit') }]);
+      throw e;
+    }
+    toast(t('Ad posted.')); window.__adForm = false; me = await api('GET', '/me'); await route();
+    // Right away: share it, so more people see it than only the ones already on the site.
+    if (made && made.id) shareAd(made, t('Your ad is live. Share it on your social media so more people see it.'));
+  };
+  // Accounts exist but none ticked: pick them in a window.
+  const pickAccounts = () => {
+    const box = h('div', { class: 'ticks' }, pms.map((p) => tick(p.id, p.bank_name || PAY_NAME[p.type], `${p.account_ref} · ${p.account_name}`)));
+    modal(t('Where should buyers send your gourdes?'), h('div', {}, h('p', { class: 'mute' }, t('Tick the accounts that get the money. Buyers pay you there.')), box),
+      [{ label: t('Cancel') }, { label: t('Use these and post'), cls: 'good', run: async () => {
+        const ids = [...box.querySelectorAll('input:checked')].map((x) => x.value);
+        if (!ids.length) throw new Error(t('Tick at least one account.'));
+        sellBox.querySelectorAll('input').forEach((x) => { x.checked = ids.includes(x.value); });
+        await postIt();
+      } }]);
+  };
+  // "Lock now" but the USDT is not in the wallet yet: deposit, or post now and lock when a buyer orders.
+  const noUsdt = (b) => {
+    const need = Number(b.amount) * (1 + Number(cfg.fee_rate || 0));
+    const have = Number(((me.wallet || []).find((x) => x.asset === b.asset) || {}).available || 0);
+    modal(t('Your USDT is not in your wallet yet'), h('div', {},
+      h('p', {}, t('A "Lock now" ad locks the USDT when you post.')),
+      h('div', { class: 'kv' }, kv([[t('You need'), usd2(need) + ' ' + b.asset], [t('You have'), usd2(have) + ' ' + b.asset]])),
+      h('p', { class: 'mute' }, t('Deposit the USDT first, or post now and lock it when a buyer orders.'))),
+      [{ label: t('Cancel') },
+       { label: t('Deposit USDT'), cls: 'alt', run: () => go('deposit') },
+       { label: t('Post now, lock when a buyer orders'), cls: 'good', run: async () => { lockMode = 'MATCH'; paintLock(); await postIt(); } }]);
+  };
   const form = h('div', { class: 'card dcard' + (window.__adForm || !mine.length ? '' : ' hidden'), id: 'adform' },
     h('div', { class: 'dch' }, h('div', {}, h('h2', {}, 'Post an ad'), h('p', {}, 'Your price, your amount. Buyers or sellers come to you.'))),
     sideSeg,
@@ -319,13 +368,12 @@ async function adsView(app) {
       Number(cfg.lock_fee) > 0 ? h('p', {}, icon('receipt'), ' ', h('span', {}, 'The buyer pays the lock fee per order:'), ` ${cfg.lock_fee} USDT.`) : null),
     h('div', { class: 'gactions' },
       h('button', { class: 'btn', onclick: act(async () => {
-        const b = { side, asset: assetSel.value, price_htg: f.price_htg.value, amount: f.amount.value, min_order_htg: f.min_order_htg.value, max_order_htg: f.max_order_htg.value };
-        if (side === 'SELL') { b.payment_method_ids = [...sellBox.querySelectorAll('input:checked')].map((x) => x.value); b.lock_mode = lockMode; }
-        else b.pay_types = [...buyBox.querySelectorAll('input:checked')].map((x) => x.value);
+        const b = readForm();
+        // Selling with no account to receive the gourdes: open the window to add one, then post.
+        if (side === 'SELL' && !pms.length) return addPayAccount((p) => { pms.push(p); sellTicks.append(pmTick(p)); paintPms(); act(postIt)(); }, true);
+        if (side === 'SELL' && !b.payment_method_ids.length) return pickAccounts();
         if (!(b.payment_method_ids || b.pay_types).length) throw new Error(t('Tick at least one payment method.'));
-        const made = await api('POST', '/ads', b); toast(t('Ad posted.')); window.__adForm = false; me = await api('GET', '/me'); await route();
-        // Right away: share it, so more people see it than only the ones already on the site.
-        if (made && made.id) shareAd(made, t('Your ad is live. Share it on your social media so more people see it.'));
+        await postIt();
       }) }, icon('megaphone'), ' ', h('span', {}, 'Post an ad')),
       mine.length ? h('button', { class: 'btn alt', onclick: () => { form.classList.add('hidden'); window.__adForm = false; } }, 'Cancel') : null));
   const updWorth = () => { const v = Number(f.price_htg.value) * Number(f.amount.value); worth.textContent = v > 0 ? '= ' + money(v, 0) + ' HTG' : ''; };
@@ -407,4 +455,28 @@ async function linkedView(app) {
         dcard('Price', null, null,
           h('div', { class: 'dprice1' }, h('b', {}, fee + ' USDT'), h('span', {}, 'one time, per extra account')),
           h('p', { class: 'mute small' }, 'Not monthly. Your own accounts are always free.')))));
+}
+
+// A window to add the account that receives the gourdes (MonCash, NatCash or bank). The name must match the ID.
+// onSaved(account) runs when the account is ready to use. `posting` = we are in the middle of posting an ad.
+function addPayAccount(onSaved, posting) {
+  const type = h('select', {}, ['MONCASH', 'NATCASH', 'BANK'].map((tp) => h('option', { value: tp }, PAY_NAME[tp] || tp)));
+  const bank = bankPicker(), bankRow = h('div', { class: 'hidden' }, h('label', {}, t('Which bank?')), bank.el);
+  type.addEventListener('change', () => bankRow.classList.toggle('hidden', type.value !== 'BANK'));
+  const nm = h('input', { value: me.user.full_name }), nr = h('input', { inputmode: 'numeric', placeholder: t('Phone number or bank account number') });
+  modal(t('Where should buyers send your gourdes?'), h('div', { class: 'addaccmodal' },
+    h('p', { class: 'mute' }, posting ? t('You sell USDT, so the buyer pays you in gourdes. Add the account where you want to get the money. Then we post your ad.')
+      : t('Add the account where you want to get the gourdes.')),
+    h('label', {}, t('Type')), type, bankRow,
+    h('label', {}, t('Name on the account')), nm,
+    h('label', {}, t('Number')), nr,
+    h('p', { class: 'mute small' }, t('The name must match your ID. Your USDT stays in your wallet: this is only where the gourdes arrive.'))),
+    [{ label: t('Cancel') }, { label: posting ? t('Save and post my ad') : t('Save account'), cls: 'good', run: async () => {
+      if (!nr.value.trim()) throw new Error(t('Write the number.'));
+      const r = await api('POST', '/payment-methods', { type: type.value, account_name: nm.value.trim(), account_ref: nr.value.trim(), bank_name: type.value === 'BANK' ? bank.value() : undefined });
+      me = await api('GET', '/me');
+      if (!r.verified) { toast(t('Saved, but the name does not match your ID yet. Staff must approve it.'), true); return; }
+      toast(t('Account saved.'));
+      setTimeout(() => onSaved(r), 0);
+    } }]);
 }

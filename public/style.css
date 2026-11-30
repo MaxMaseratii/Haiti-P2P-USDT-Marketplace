@@ -1101,3 +1101,5 @@ body.dash .hb-btn { display:none; }
 .sharedad .gactions .btn { flex:1; min-width:180px; }
 .sharedad .sharebtn { align-self:center; }
 .linkviews { display:flex; align-items:center; gap:4px; margin-top:6px; }
+.addaccbtn { margin-top:10px; display:inline-flex; align-items:center; gap:4px; }
+.addaccmodal { display:flex; flex-direction:column; gap:6px; }

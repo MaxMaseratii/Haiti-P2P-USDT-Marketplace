@@ -19,7 +19,7 @@ export async function urgent(userId, kind, body, link) {
   try { await add(null, userId, kind, body, link); } catch (e) { console.error('note', e.message); }
   try {
     const u = (await q('SELECT phone, email FROM users WHERE id=$1', [userId])).rows[0];
-    if (u) await sendSms(u.phone, 'Ayiti P2P: ' + body + (config.publicUrl && link ? ' ' + config.publicUrl + '/#' + link : ''), u.email || undefined);
+    if (u) await sendSms(u.phone, 'Ayiti P2P: ' + body + (link ? ' ' + config.siteUrl + '/#' + link : ''), u.email || undefined);
   } catch (e) { console.error('urgent note', e.message); }
 }
 
@@ -77,7 +77,7 @@ function adLine(a) {
   const what = a.side === 'SELL' ? 'Vann / Sells' : 'Achte / Buys';
   const pays = (a.pay_types || []).map((p) => PAY[p] || p).join(', ');
   const lock = a.side === 'SELL' ? (a.lock_mode === 'MATCH' ? ' · kadnase lè w kòmande / locks when you order' : ' · deja kadnase / already locked') : '';
-  return `• ${shortName(a.owner_name)}: ${what} ${money(a.remaining)} ${a.asset} @ ${money(a.price_htg)} HTG · ${pays}${lock}`;
+  return `• ${shortName(a.owner_name)}: ${what} ${money(a.remaining)} ${a.asset} @ ${money(a.price_htg)} HTG · ${pays}${lock}` + (a.id ? `\n  ${config.siteUrl}/a/${a.id}` : '');
 }
 
 // Worker job: email people the ads posted since their last email. Safe to run often.
@@ -95,7 +95,7 @@ export async function sendAdAlerts() {
   let sent = 0;
   for (const p of people) {
     const ads = (await q(
-      `SELECT a.side, a.asset, a.price_htg, a.remaining, a.pay_types, a.lock_mode, COALESCE(o.display_name, o.full_name) AS owner_name
+      `SELECT a.id, a.side, a.asset, a.price_htg, a.remaining, a.pay_types, a.lock_mode, COALESCE(o.display_name, o.full_name) AS owner_name
          FROM ads a JOIN users o ON o.id=a.user_id
         WHERE a.status='ACTIVE' AND a.remaining > 0 AND a.user_id <> $1 AND NOT o.banned AND a.created_at > GREATEST($2::timestamptz, now() - interval '1 day')
         ORDER BY a.created_at DESC LIMIT 10`, [p.id, p.since])).rows;
@@ -104,7 +104,7 @@ export async function sendAdAlerts() {
     if (!key) { key = crypto.randomBytes(16).toString('hex'); await q('UPDATE users SET alert_key=$2 WHERE id=$1 AND alert_key IS NULL', [p.id, key]); key = (await q('SELECT alert_key FROM users WHERE id=$1', [p.id])).rows[0].alert_key; }
     await q('UPDATE users SET alerts_sent_at=now() WHERE id=$1', [p.id]);
     if (!ads.length) continue;
-    const site = config.publicUrl || 'https://ayitip2p.com';
+    const site = config.siteUrl;
     const n = ads.length;
     const text = [
       `${n} nouvo anons sou Ayiti P2P · ${n} new ad${n > 1 ? 's' : ''} on Ayiti P2P · ${n} nouvelle${n > 1 ? 's' : ''} annonce${n > 1 ? 's' : ''}`,

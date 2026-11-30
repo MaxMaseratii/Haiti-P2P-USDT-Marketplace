@@ -29,6 +29,8 @@ export const config = {
   linkFree: num('LINK_FREE', 0),
   // The public address of the app, used in SMS links. Render fills RENDER_EXTERNAL_URL by itself.
   publicUrl: str('PUBLIC_URL', process.env.RENDER_EXTERNAL_URL || ''),
+  // The address put in emails, texts and share links. ayitip2p.com unless PUBLIC_URL says otherwise.
+  siteUrl: str('PUBLIC_URL', 'https://ayitip2p.com').replace(/\/+$/, ''),
   adminOrigins: str('ADMIN_ORIGINS', 'https://www.maxmaserati.com,https://maxmaserati.com').split(',').map((x) => x.trim()).filter(Boolean),
   adminLoginCode: str('ADMIN_LOGIN_CODE', ''),
   smsProvider: str('SMS_PROVIDER', 'mock'),           // mock | twilio | email (codes by email through Brevo, free up to 300 a day)

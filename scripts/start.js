@@ -77,6 +77,7 @@ for (const sql of [
   "UPDATE ads SET pay_methods = ARRAY[payment_method_id] WHERE pay_methods IS NULL AND payment_method_id IS NOT NULL",
   // Lock-on-match sell ads, new-ad alerts and notifications
   "ALTER TABLE ads ADD COLUMN IF NOT EXISTS lock_mode text NOT NULL DEFAULT 'NOW' CHECK (lock_mode IN ('NOW', 'MATCH'))",
+  "ALTER TABLE ads ADD COLUMN IF NOT EXISTS link_views integer NOT NULL DEFAULT 0",
   'ALTER TABLE orders ADD COLUMN IF NOT EXISTS no_lock_fault boolean NOT NULL DEFAULT false',
   'ALTER TABLE users ADD COLUMN IF NOT EXISTS ad_alerts boolean NOT NULL DEFAULT true',
   'ALTER TABLE users ADD COLUMN IF NOT EXISTS alerts_sent_at timestamptz',

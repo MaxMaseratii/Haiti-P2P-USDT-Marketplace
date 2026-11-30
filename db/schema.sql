@@ -404,3 +404,4 @@ ALTER TABLE users ADD COLUMN notes_seen_at timestamptz;
 CREATE TABLE notifications (id bigserial PRIMARY KEY, user_id uuid NOT NULL REFERENCES users(id), kind text NOT NULL,
   body text NOT NULL, link text, created_at timestamptz NOT NULL DEFAULT now());
 CREATE INDEX notifications_user ON notifications (user_id, created_at DESC);
+ALTER TABLE ads ADD COLUMN link_views integer NOT NULL DEFAULT 0;

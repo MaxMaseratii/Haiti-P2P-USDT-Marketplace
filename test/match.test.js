@@ -258,3 +258,59 @@ test('lock-on-match: buyer can stop waiting before the lock (no penalty for the 
   // already cancelled: cannot cancel again
   assert.equal((await call('POST', `/orders/${o.id}/cancel`, null, tk('buyer'))).status, 409);
 });
+
+test('share links: /a/<id> shows a preview card for social apps, opens the ad, and counts real visits', async () => {
+  const a = await ok('POST', '/ads', { side: 'SELL', lock_mode: 'MATCH', price_htg: '137', amount: '25', payment_method_ids: [pmB.id] }, tk('buyer'));
+  const pub = await ok('GET', '/public/ad/' + a.id);
+  assert.equal(pub.id, a.id);
+  assert.equal(pub.open, true);
+  assert.equal(pub.owner_name, 'Marie B.', 'short name, like the market');
+  assert.equal(pub.posters, undefined);
+  assert.equal(pub.lock_mode, 'MATCH');
+  assert.equal((await call('GET', '/public/ad/00000000-0000-0000-0000-000000000000')).status, 404);
+  assert.equal((await ok('GET', '/config')).site_url, 'https://ayitip2p.com');
+
+  // A link-preview robot reads the tags. It is not counted as a visit.
+  const bot = await fetch(url + '/a/' + a.id, { headers: { 'user-agent': 'facebookexternalhit/1.1' } });
+  assert.equal(bot.status, 200);
+  const html = await bot.text();
+  assert.match(html, /<meta property="og:title" content="Marie B\. ap vann 25 USDT @ 137\.00 HTG · Ayiti P2P">/);
+  assert.match(html, /og:image" content="https:\/\/ayitip2p\.com\/img\/share\.jpg"/);
+  assert.match(html, /og:url" content="https:\/\/ayitip2p\.com\/a\//);
+  assert.match(html, /kadnase USDT a lè w kòmande/);
+  assert.match(html, new RegExp(`http-equiv="refresh" content="0;url=/#ad/${a.id}"`));
+  assert.equal((await ad(a.id)).link_views, 0);
+  // A person opens it: counted.
+  await fetch(url + '/a/' + a.id, { headers: { 'user-agent': 'Mozilla/5.0 (iPhone)' } });
+  await new Promise((r) => setTimeout(r, 50));
+  assert.equal((await ad(a.id)).link_views, 1);
+  assert.equal((await ok('GET', '/my/ads', null, tk('buyer'))).find((x) => x.id === a.id).link_views, 1);
+
+  // Names in the page are made safe.
+  await pool.query(`UPDATE users SET display_name='<b>"Bad"</b>' WHERE id=$1`, [U.buyer.id]);
+  const safe = await (await fetch(url + '/a/' + a.id, { headers: { 'user-agent': 'Twitterbot' } })).text();
+  assert.ok(!safe.includes('<b>"Bad"'));
+  assert.match(safe, /&lt;b&gt;&quot;Bad&quot;&lt;\/b&gt;/);
+  await pool.query(`UPDATE users SET display_name=NULL WHERE id=$1`, [U.buyer.id]);
+
+  // Closed ad or unknown id: the link still works and goes to the home page.
+  await ok('POST', `/ads/${a.id}/status`, { status: 'CLOSED' }, tk('buyer'));
+  const gone = await (await fetch(url + '/a/' + a.id, { headers: { 'user-agent': 'WhatsApp/2.23' } })).text();
+  assert.match(gone, /Anons sa a pa la ankò/);
+  assert.equal((await ok('GET', '/public/ad/' + a.id)).open, false);
+  const junk = await fetch(url + '/a/not-an-id');
+  assert.equal(junk.status, 200);
+  assert.match(await junk.text(), /url=\/#welcome/);
+});
+
+test('new-ad emails link each ad to its share page', async () => {
+  const sms = await import('../src/sms.js');
+  const mails = []; sms.setMailer(async (to, subject, text) => { mails.push({ to, text }); });
+  const { sendAdAlerts } = await import('../src/services/notes.js');
+  await pool.query(`UPDATE users SET alerts_sent_at = now() - interval '2 hours'`);
+  const a = await ok('POST', '/ads', { side: 'BUY', price_htg: '136', amount: '15', pay_types: ['NATCASH'] }, tk('watcher'));
+  await sendAdAlerts();
+  const m = mails.find((x) => x.to === 'jean@example.com');
+  assert.ok(m);
+  assert.ok(m.text.includes('https://ayitip2p.com/a/' + a.id));
+});

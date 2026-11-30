@@ -726,6 +726,22 @@
     'just now': ['kounye a', 'à l\'instant'],
     'The lock did not go through yet. Try again in a minute.': ['Kadna a poko pase. Eseye ankò nan yon minit.', 'Le verrouillage n\'est pas encore passé. Réessayez dans une minute.'],
     'The USDT is being locked. Try again in a moment.': ['USDT a ap kadnase. Eseye ankò nan yon ti moman.', 'Les USDT sont en cours de verrouillage. Réessayez dans un instant.'],
+    // ---- share an ad ----
+    'Share': ['Pataje', 'Partager'], 'Share this ad': ['Pataje anons sa a', 'Partager cette annonce'],
+    'Sells': ['Vann', 'Vend'], 'Buys': ['Achte', 'Achète'], 'for 1': ['pou 1', 'pour 1'],
+    'Copy link': ['Kopye lyen an', 'Copier le lien'], 'Link copied.': ['Lyen an kopye.', 'Lien copié.'],
+    'See all ads': ['Gade tout anons yo', 'Voir toutes les annonces'], 'Other apps': ['Lòt aplikasyon', 'Autres applis'],
+    'No longer available': ['Pa disponib ankò', 'Plus disponible'],
+    'Post this on your social media. People who click it land on this ad on Ayiti P2P.': ['Poste sa a sou rezo sosyal ou. Moun ki klike l ap tonbe sou anons sa a nan Ayiti P2P.', 'Publiez ceci sur vos réseaux sociaux. Ceux qui cliquent arrivent sur cette annonce sur Ayiti P2P.'],
+    'Text copied. Paste it in your Instagram or TikTok post, story or bio.': ['Tèks la kopye. Kole l nan pòs, story oswa bio Instagram oswa TikTok ou.', 'Texte copié. Collez-le dans votre publication, story ou bio Instagram ou TikTok.'],
+    'Your ad is live. Share it on your social media so more people see it.': ['Anons ou an liy. Pataje l sou rezo sosyal ou pou plis moun wè l.', 'Votre annonce est en ligne. Partagez-la sur vos réseaux pour que plus de gens la voient.'],
+    'This ad is closed or sold out. See the other ads on the MarketPlace.': ['Anons sa a fèmen oswa li fini. Gade lòt anons yo nan MarketPlace la.', 'Cette annonce est fermée ou épuisée. Voyez les autres annonces sur le MarketPlace.'],
+    'Create a free account to buy': ['Kreye yon kont gratis pou w achte', 'Créer un compte gratuit pour acheter'],
+    'Create a free account to sell': ['Kreye yon kont gratis pou w vann', 'Créer un compte gratuit pour vendre'],
+    'After you log in, you come right back to this ad.': ['Apre w konekte, w ap tounen dirèk sou anons sa a.', 'Après connexion, vous revenez directement sur cette annonce.'],
+    'See full profile, posters and reviews ›': ['Gade tout pwofil la, afich ak avi yo ›', 'Voir le profil complet, affiches et avis ›'],
+    'person opened your link': ['moun louvri lyen ou', 'personne a ouvert votre lien'],
+    'people opened your link': ['moun louvri lyen ou', 'personnes ont ouvert votre lien'],
   };
 
   // Text that has numbers or names inside. [English pattern, Kreyòl, Français]. $1, $2 … are the parts that change.

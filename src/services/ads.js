@@ -102,6 +102,23 @@ export async function listAds({ side, asset, pay_type, min_htg, business } = {})
   return r.rows;
 }
 
+// One ad, for a shared link (/a/:id). Also returns ads that are paused or closed, so the page can say so.
+export async function getPublicAd(id) {
+  if (!/^[0-9a-f-]{36}$/i.test(String(id))) return null;
+  const r = await q(
+    `SELECT a.id, a.side, a.asset, a.price_htg, a.remaining, a.min_order_htg, a.max_order_htg, a.pay_type, a.pay_types, a.created_at, a.lock_mode, a.status,
+            (a.status='ACTIVE' AND a.remaining > 0 AND NOT u.banned AND (u.suspended_until IS NULL OR u.suspended_until < now()) AND u.closed_at IS NULL) AS open,
+            u.id AS owner_id, COALESCE(u.display_name, u.full_name) AS owner_name, (u.display_name IS NOT NULL) AS public_name, (u.business_status='APPROVED') AS is_business, u.business_type, (u.avatar_mime IS NOT NULL) AS has_avatar, u.bio,
+            u.created_at AS member_since, u.department, u.area, u.response_min, ${STATS_SQL('u')}
+     FROM ads a JOIN users u ON u.id=a.user_id WHERE a.id=$1`, [id]);
+  return r.rows[0] || null;
+}
+
+// Someone opened a shared link (not a link-preview robot).
+export async function countLinkView(id) {
+  await q('UPDATE ads SET link_views = link_views + 1 WHERE id=$1', [id]);
+}
+
 export async function myAds(userId) {
   return (await q('SELECT * FROM ads WHERE user_id=$1 ORDER BY created_at DESC', [userId])).rows;
 }

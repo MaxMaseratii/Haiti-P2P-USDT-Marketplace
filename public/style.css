@@ -1103,3 +1103,27 @@ body.dash .hb-btn { display:none; }
 .linkviews { display:flex; align-items:center; gap:4px; margin-top:6px; }
 .addaccbtn { margin-top:10px; display:inline-flex; align-items:center; gap:4px; }
 .addaccmodal { display:flex; flex-direction:column; gap:6px; }
+
+/* Steps before selling (ad form + dashboard) */
+.readysteps { border:1px solid var(--line); border-radius:14px; padding:14px 16px; margin:4px 0 16px; background:var(--soft); }
+.dcard .readysteps { margin:0; border:0; padding:0; background:none; }
+.rshead { display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; }
+.rshead b { font-size:16px; }
+.rsbar { height:6px; border-radius:99px; background:var(--line); overflow:hidden; margin-bottom:10px; }
+.rsbar i { display:block; height:100%; background:var(--good); border-radius:99px; }
+.rstep { display:flex; align-items:center; gap:12px; padding:10px 0; border-top:1px solid var(--line); }
+.rstep:first-of-type { border-top:0; }
+.rsn { width:28px; height:28px; border-radius:50%; display:grid; place-items:center; flex:none; font-weight:800; font-size:13px; background:var(--warn-soft); color:var(--warn); }
+.rstep.done .rsn { background:var(--good-soft); color:var(--good); }
+.rstep.opt:not(.done) .rsn { background:var(--card); color:var(--mute); border:1px solid var(--line); }
+.rst { flex:1; min-width:0; display:flex; flex-direction:column; gap:2px; line-height:1.35; }
+.rst small { color:var(--mute); font-size:12.5px; overflow-wrap:anywhere; }
+.rstep.done .rst b { color:var(--mute); font-weight:600; }
+.rsopt { font-style:normal; font-size:11px; font-weight:700; color:var(--mute); background:var(--card); border:1px solid var(--line); border-radius:99px; padding:1px 7px; align-self:flex-start; }
+.rstep .btn { flex:none; white-space:nowrap; }
+@media (max-width:520px) { .rstep { flex-wrap:wrap; } .rst { flex-basis:calc(100% - 40px); } .rstep .btn { margin-left:40px; } }
+.readyok { display:flex; align-items:center; gap:8px; color:var(--good); background:var(--good-soft); border-radius:12px; padding:10px 14px; margin:4px 0 16px; }
+.readyok .linkbtn { margin-left:auto; }
+.walletnote { display:flex; flex-direction:column; gap:12px; }
+.walletapps { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+.shareapp .sdot.mm { background:#f6851b; } .shareapp .sdot.tw { background:#3375bb; }

@@ -114,7 +114,7 @@ async function accountHome(app) {
   app.append(
     Object.assign(pageHead(h('span', {}, h('span', {}, 'Hello'), ', ' + first), 'Here is your account at a glance.',
       h('button', { class: 'btn sm', onclick: () => { window.__adForm = true; go('ads'); } }, icon('plus'), ' ', h('span', {}, 'Post an ad'))), { className: 'phead home' }),
-    ...(u.tier < 1 ? [h('button', { type: 'button', class: 'dnotice warn', onclick: () => go('profile') }, icon('id'), h('span', {}, h('b', {}, 'Verify your identity'), ' ', h('span', {}, 'Needed before your first swap. Takes 3 minutes.')), icon('arrow-r'))] : []),
+    ...(sellMissing().length ? [h('div', { class: 'card dcard' }, readySteps('SELL', () => route(), true))] : []),
     ...(check ? [check] : []),
     h('div', { class: 'dgrid' },
       h('div', { class: 'dcol' }, bal, quick, ordersCard),
@@ -271,6 +271,9 @@ async function adsView(app) {
   const pms = me.payment_methods.filter((p) => p.verified && p.active !== false);
   const tick = (value, label, sub) => h('label', { class: 'tick' }, h('input', { type: 'checkbox', value, checked: true }), h('span', {}, h('b', {}, label), sub ? h('small', { class: 'mute' }, ' ' + sub) : null));
   let side = 'SELL';
+  // The steps to finish before posting, right on this page (each one with its own button).
+  const readyBox = h('div', {});
+  const paintReady = () => readyBox.replaceChildren(readySteps(side, () => { window.__adForm = true; route(); }));
   const sideSeg = h('div', { class: 'seg' });
   // Selling USDT: the buyer sends the gourdes to one of these accounts. No account yet? Add it right here, in a window.
   const pmTick = (p) => tick(p.id, p.bank_name || PAY_NAME[p.type], `${p.account_ref} · ${p.account_name}` + (p.linked ? ' (extra)' : ''));
@@ -298,6 +301,7 @@ async function adsView(app) {
   };
   const paintSide = () => {
     sellBox.classList.toggle('hidden', side !== 'SELL'); lockSeg.classList.toggle('hidden', side !== 'SELL'); paintLock();
+    paintReady();
     sideSeg.replaceChildren(h('button', { type: 'button', class: 'sell' + (side === 'SELL' ? ' on' : ''), onclick: () => { side = 'SELL'; paintSide(); } }, 'I sell USDT/USDC (I get HTG)'),
       h('button', { type: 'button', class: 'buy' + (side === 'BUY' ? ' on' : ''), onclick: () => { side = 'BUY'; paintSide(); } }, 'I buy USDT/USDC (I pay HTG)'));
     sellBox.classList.toggle('hidden', side !== 'SELL'); buyBox.classList.toggle('hidden', side !== 'BUY');
@@ -351,6 +355,7 @@ async function adsView(app) {
   };
   const form = h('div', { class: 'card dcard' + (window.__adForm || !mine.length ? '' : ' hidden'), id: 'adform' },
     h('div', { class: 'dch' }, h('div', {}, h('h2', {}, 'Post an ad'), h('p', {}, 'Your price, your amount. Buyers or sellers come to you.'))),
+    readyBox,
     sideSeg,
     h('div', { class: 'row' },
       h('div', {}, h('label', {}, 'Asset'), assetSel),
@@ -369,6 +374,9 @@ async function adsView(app) {
     h('div', { class: 'gactions' },
       h('button', { class: 'btn', onclick: act(async () => {
         const b = readForm();
+        if (me.user.tier < 1) return modal(t('Verify your ID first'), h('p', {}, t('Everyone who trades checks their ID once. It takes 3 minutes: photos of your ID and a short video.')),
+          [{ label: t('Cancel') }, { label: t('Verify my ID'), cls: 'good', run: () => go('profile') }]);
+        if (side === 'SELL' && cfg.chain && !me.user.wallet_addr) return connectWallet(() => { window.__adForm = true; route(); });
         // Selling with no account to receive the gourdes: open the window to add one, then post.
         if (side === 'SELL' && !pms.length) return addPayAccount((p) => { pms.push(p); sellTicks.append(pmTick(p)); paintPms(); act(postIt)(); }, true);
         if (side === 'SELL' && !b.payment_method_ids.length) return pickAccounts();
@@ -479,4 +487,63 @@ function addPayAccount(onSaved, posting) {
       toast(t('Account saved.'));
       setTimeout(() => onSaved(r), 0);
     } }]);
+}
+
+// ---------- steps before selling ----------
+// What is still missing before this person can post a sell ad. Shown at the top of the ad form and on the dashboard.
+function sellSteps(side = 'SELL') {
+  const u = me.user;
+  const pms = (me.payment_methods || []).filter((p) => p.verified && p.active !== false);
+  const usdt = (me.wallet || []).reduce((a, w) => a + Number(w.available || 0), 0);
+  const steps = [{ k: 'id', done: u.tier >= 1, title: 'Verify your ID', sub: 'Everyone does it once. Photos of your ID and a short video. About 3 minutes.', btn: 'Verify my ID' }];
+  if (side === 'SELL') {
+    steps.push({ k: 'pay', done: pms.length > 0, title: 'Add a payment method to receive the amount in gourdes',
+      sub: pms.length ? pms.map((p) => (p.bank_name || PAY_NAME[p.type]) + ' ' + p.account_ref).join(', ') : 'MonCash, NatCash or bank. Buyers send your gourdes there.', btn: 'Add' });
+    if (cfg.chain) steps.push({ k: 'wallet', done: !!u.wallet_addr, title: 'Connect your USDT wallet',
+      sub: u.wallet_addr ? short(u.wallet_addr) : 'MetaMask or Trust Wallet, on Arbitrum. You sign once to prove it is yours. Free.', btn: 'Connect my wallet' });
+    steps.push({ k: 'usdt', done: usdt > 0, optional: true, title: 'Put USDT in your Ayiti P2P account',
+      sub: usdt > 0 ? usd2(usdt) + ' ' + t('ready to sell') : 'Needed for "Lock now" ads. Not needed if you choose "Lock when a buyer orders".', btn: 'Deposit USDT' });
+  }
+  return steps;
+}
+const sellMissing = () => sellSteps('SELL').filter((x) => !x.done && !x.optional);
+
+function readySteps(side, refresh, home) {
+  const steps = sellSteps(side);
+  const need = steps.filter((x) => !x.optional), done = need.filter((x) => x.done).length;
+  if (done === need.length && !home) {
+    // All set: one short green line, and the optional deposit if the wallet is empty.
+    const opt = steps.find((x) => x.optional && !x.done);
+    return h('div', { class: 'readyok' }, icon('check'), h('span', {}, h('b', {}, t(side === 'SELL' ? 'Ready to sell' : 'Ready to post'))),
+      opt ? h('button', { type: 'button', class: 'linkbtn', onclick: () => go('deposit') }, t('Deposit USDT')) : null);
+  }
+  const run = {
+    id: () => go('profile'),
+    pay: () => addPayAccount(refresh),
+    wallet: () => connectWallet(refresh),
+    usdt: () => go('deposit'),
+  };
+  return h('div', { class: 'readysteps' },
+    h('div', { class: 'rshead' }, h('b', {}, t(home ? 'Get ready to sell USDT' : 'Before you post')), h('span', { class: 'mute' }, `${done} / ${need.length}`)),
+    h('div', { class: 'rsbar' }, h('i', { style: `width:${Math.round(100 * done / need.length)}%` })),
+    steps.map((x, i) => h('div', { class: 'rstep' + (x.done ? ' done' : '') + (x.optional ? ' opt' : '') },
+      h('span', { class: 'rsn' }, x.done ? icon('check') : String(i + 1)),
+      h('span', { class: 'rst' }, h('b', {}, t(x.title)), x.optional && !x.done ? h('em', { class: 'rsopt' }, t('Optional')) : null, h('small', {}, t(x.sub))),
+      x.done ? null : h('button', { type: 'button', class: 'btn sm ' + (x.optional ? 'alt' : 'good'), onclick: run[x.k] }, t(x.btn)))));
+}
+
+// Connect the USDT wallet. On a phone without a wallet app in the browser, explain how to open the site inside the wallet app.
+function connectWallet(refresh) {
+  if (!cfg.chain) return toast(t('Test mode: no real wallet here.'), true);
+  if (!window.ethereum) {
+    const here = (cfg.site_url || location.origin).replace(/^https?:\/\//, '') + '/#ads';
+    return modal(t('Connect your USDT wallet'), h('div', { class: 'walletnote' },
+      h('p', {}, t('Your wallet is an app like MetaMask or Trust Wallet. Open Ayiti P2P inside that app, then press "Connect my wallet".')),
+      h('div', { class: 'walletapps' },
+        h('a', { class: 'shareapp', href: 'https://metamask.app.link/dapp/' + here, target: '_blank', rel: 'noopener' }, h('span', { class: 'sdot mm' }), h('span', {}, t('Open in MetaMask'))),
+        h('a', { class: 'shareapp', href: 'https://link.trustwallet.com/open_url?coin_id=60&url=' + encodeURIComponent('https://' + here), target: '_blank', rel: 'noopener' }, h('span', { class: 'sdot tw' }), h('span', {}, t('Open in Trust Wallet')))),
+      h('p', { class: 'mute small' }, t('On a computer: install the MetaMask extension, then come back to this page. Use the Arbitrum One network.'))),
+      [{ label: t('Close') }]);
+  }
+  return act(async () => { await linkWalletWithSignature(); toast(t('Wallet linked.')); me = await api('GET', '/me'); refresh(); })();
 }

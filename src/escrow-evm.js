@@ -180,10 +180,11 @@ export const adapter = {
     const st = (await chainOrder(order)).status;
     if (st === LOCKED) return { txHash: 'chain:already-locked' };
     if (st !== 0n) throw new Error('Order is already finished on chain');
-    const ad = (await q('SELECT side FROM ads WHERE id=$1', [order.ad_id])).rows[0];
+    const ad = (await q('SELECT side, lock_mode FROM ads WHERE id=$1', [order.ad_id])).rows[0];
     const txHash = await send(op, 'lock', oid(order), await addrOf(order.seller_id), await addrOf(order.buyer_id),
       // The chain pays the buyer "amount" and the fee wallet "fee". The buyer's lock fee moves from one to the other.
-      tokenOf(order.asset), units(order.amount) - units(order.lock_fee || '0'), units(order.fee_amount) + units(order.lock_fee || '0'), ad.side === 'SELL');
+      // fromReserved: only normal SELL ads hold a reserve. Buy ads and lock-on-match ads lock from the seller's free deposit.
+      tokenOf(order.asset), units(order.amount) - units(order.lock_fee || '0'), units(order.fee_amount) + units(order.lock_fee || '0'), ad.side === 'SELL' && ad.lock_mode !== 'MATCH');
     return { txHash };
   },
 
@@ -225,7 +226,8 @@ export const adapter = {
     const user = (await q('SELECT wallet_addr FROM users WHERE id=$1', [userId])).rows[0];
     if (!user?.wallet_addr) return;
     // A lock in flight is using the reserve right now. Try again later.
-    if ((await q(`SELECT 1 FROM orders WHERE seller_id=$1 AND asset=$2 AND state='ORDER_CREATED' LIMIT 1`, [userId, asset])).rowCount) return;
+    if ((await q(`SELECT 1 FROM orders o JOIN ads a ON a.id=o.ad_id WHERE o.seller_id=$1 AND o.asset=$2 AND o.state='ORDER_CREATED'
+                    AND a.side='SELL' AND a.lock_mode='NOW' LIMIT 1`, [userId, asset])).rowCount) return;
     const target = units((await q(
       `SELECT COALESCE(SUM(reserved),0)::text AS s FROM ads WHERE user_id=$1 AND asset=$2 AND side='SELL' AND status<>'CLOSED'`,
       [userId, asset])).rows[0].s);

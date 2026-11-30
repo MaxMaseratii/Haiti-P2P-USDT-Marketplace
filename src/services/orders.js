@@ -9,6 +9,8 @@ import * as wallet from './wallet.js';
 import { checkUserCanTrade } from './limits.js';
 import { banAndBlock } from './users.js';
 import * as evm from '../escrow-evm.js';
+import * as notes from './notes.js';
+import { matchBan } from './ads.js';
 
 const mins = (m) => new Date(Date.now() + m * 60000);
 const hours = (h) => new Date(Date.now() + h * 3600000);
@@ -88,15 +90,20 @@ export async function createOrder(user, { ad_id, amount, payment_method_id, pay_
 
     // Fee comes from the seller, in USDT/USDC. The last order of an ad takes the leftover reserve.
     const isLast = amt === ad.remaining || Number(amt) === Number(ad.remaining);
+    // Lock-on-match SELL ads hold nothing yet: the seller locks per order, like a buy ad.
+    const match = ad.side === 'SELL' && ad.lock_mode === 'MATCH';
     let fee;
-    if (ad.side === 'SELL' && isLast) {
+    if (ad.side === 'SELL' && !match && isLast) {
       fee = (await c.query('SELECT ($1::numeric - $2::numeric)::text AS f', [ad.reserved, amt])).rows[0].f;
     } else {
       fee = (await c.query('SELECT trunc($1::numeric * $2::numeric, 6)::text AS f', [amt, ad.fee_rate])).rows[0].f;
     }
     if (Number(fee) < 0) throw conflict('Ad reserve is off. Contact support.', 'RESERVE');
 
-    if (ad.side === 'SELL') {
+    if (match) {
+      // The seller locks after the buyer orders (they may still need to deposit). Nothing to check yet.
+      if (await matchBan(sellerId, c)) throw conflict('This ad is not available.', 'AD_GONE');
+    } else if (ad.side === 'SELL') {
       const ok = await c.query(`SELECT ($1::numeric + $2::numeric <= $3::numeric) AS ok`, [amt, fee, ad.reserved]);
       if (!ok.rows[0].ok) throw conflict('Ad reserve is too low. Contact support.', 'RESERVE');
     } else {
@@ -110,28 +117,60 @@ export async function createOrder(user, { ad_id, amount, payment_method_id, pay_
       `INSERT INTO orders (ad_id, buyer_id, seller_id, asset, amount, price_htg, total_htg, fee_amount,
                            payment_method_id, pay_reference, state_deadline, lock_fee)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id`,
-      [ad.id, buyerId, sellerId, ad.asset, amt, ad.price_htg, total, fee, pmId, ref, mins(config.lockTimeoutMin), lockFee])).rows[0];
+      [ad.id, buyerId, sellerId, ad.asset, amt, ad.price_htg, total, fee, pmId, ref, mins(match ? config.matchLockMin : config.lockTimeoutMin), lockFee])).rows[0];
 
     const newRemaining = (await c.query('SELECT ($1::numeric - $2::numeric)::text AS r', [ad.remaining, amt])).rows[0].r;
     await c.query(
       `UPDATE ads SET remaining=$2::numeric,
-              reserved = CASE WHEN side='SELL' THEN reserved - ($3::numeric + $4::numeric) ELSE reserved END,
+              reserved = CASE WHEN side='SELL' AND lock_mode='NOW' THEN reserved - ($3::numeric + $4::numeric) ELSE reserved END,
               status = CASE WHEN $2::numeric = 0 THEN 'SOLD_OUT'::ad_status ELSE status END
        WHERE id=$1`, [ad.id, newRemaining, amt, fee]);
 
     await c.query(`INSERT INTO escrow_txs (order_id, kind) VALUES ($1,'LOCK')`, [o.id]);
     await c.query(`INSERT INTO order_events (order_id, actor_id, note) VALUES ($1,$2,'Order created')`, [o.id, user.id]);
-    return o.id;
+    if (match) {
+      await c.query(`INSERT INTO chat_messages (order_id, sender_id, body) VALUES ($1,NULL,$2)`, [o.id,
+        `This ad locks when a buyer orders. The seller has ${config.matchLockMin} minutes to lock the ${ad.asset}. Buyer: do not pay before the app says it is locked.`]);
+    }
+    return { id: o.id, match, sellerId, asset: ad.asset };
   });
 
   // Lock on the chain (or the mock). Then the order moves to AWAITING_PAYMENT.
+  // Lock-on-match: lock now if the seller already has the balance; if not, tell the seller to lock.
+  await confirmLock(orderId.id);
+  const o = await getOrderRaw(orderId.id);
+  if (orderId.match && o.state === 'ORDER_CREATED') {
+    await notes.urgent(orderId.sellerId, 'MATCH_LOCK',
+      `A buyer wants ${Number(o.amount)} ${o.asset} from your ad. Lock it in the next ${config.matchLockMin} minutes or the order is cancelled and counts against you.`, 'order/' + o.id);
+  }
+  return o;
+}
+
+// Seller of a lock-on-match ad presses "Lock now" (after a deposit, or to retry).
+export async function sellerLock(user, orderId) {
+  const o = await getOrderRaw(orderId);
+  if (!o || o.seller_id !== user.id) throw notFound('Order not found.');
+  if (o.state !== 'ORDER_CREATED') throw conflict('This order is already locked or closed.', 'STATE');
+  const need = Number(o.amount) + Number(o.fee_amount);
+  const have = Number(await wallet.available({ query: (...a) => q(...a) }, user.id, o.asset));
+  if (have < need) throw bad(`You need ${need.toFixed(2)} ${o.asset} available to lock. You have ${have.toFixed(2)}. Deposit ${(need - have).toFixed(2)} more, then press Lock again.`, 'BALANCE');
   await confirmLock(orderId);
-  return getOrderRaw(orderId);
+  const after = await getOrderRaw(orderId);
+  if (after.state === 'ORDER_CREATED') throw conflict('The lock did not go through yet. Try again in a minute.', 'LOCK_PENDING');
+  return after;
 }
 
 export async function confirmLock(orderId) {
   const o0 = (await q('SELECT * FROM orders WHERE id=$1', [orderId])).rows[0];
   if (!o0 || o0.state !== 'ORDER_CREATED') return;
+  const ad0 = (await q('SELECT side, lock_mode FROM ads WHERE id=$1', [o0.ad_id])).rows[0];
+  const match0 = ad0.side === 'SELL' && ad0.lock_mode === 'MATCH';
+  if (match0) {
+    // Lock-on-match: wait (until the deadline) for the seller to have the balance. No chain call before that.
+    const need = Number(o0.amount) + Number(o0.fee_amount);
+    const have = Number((await q('SELECT available FROM wallet_balances WHERE user_id=$1 AND asset=$2', [o0.seller_id, o0.asset])).rows[0]?.available || 0);
+    if (have < need) return;
+  }
   let txHash;
   try { ({ txHash } = await escrow.lock(o0)); }
   catch (e) { console.error('lock failed', orderId, e.message); await q(`UPDATE escrow_txs SET attempts = attempts + 1 WHERE order_id=$1 AND kind='LOCK'`, [orderId]); return; }
@@ -140,17 +179,21 @@ export async function confirmLock(orderId) {
     const o = await lockOrder(c, orderId);
     if (o.state !== 'ORDER_CREATED') return;
     const ad = (await c.query('SELECT * FROM ads WHERE id=$1', [o.ad_id])).rows[0];
-    if (ad.side === 'BUY') {
+    if (ad.side === 'BUY' || ad.lock_mode === 'MATCH') {
       const need = (await c.query('SELECT ($1::numeric + $2::numeric)::text AS n', [o.amount, o.fee_amount])).rows[0].n;
       try { await wallet.lock(c, o.seller_id, o.asset, need); }
       catch {
         await c.query(`UPDATE escrow_txs SET status='FAILED' WHERE order_id=$1 AND kind='LOCK'`, [orderId]);
-        await cancelNoLock(c, o, 'Seller balance too low to lock');
+        await cancelNoLock(c, o, 'Seller balance too low to lock', ad.lock_mode === 'MATCH');
         return;
       }
     }
     await c.query(`UPDATE escrow_txs SET status='CONFIRMED', tx_hash=$2, confirmed_at=now() WHERE order_id=$1 AND kind='LOCK'`, [orderId, txHash]);
     await setState(c, orderId, 'ORDER_CREATED', 'AWAITING_PAYMENT', { note: 'USDT locked', set: { state_deadline: mins(config.payWindowMin) } });
+    if (ad.side === 'SELL' && ad.lock_mode === 'MATCH') {
+      await notes.add(c, o.buyer_id, 'LOCKED', `The seller locked ${Number(o.amount)} ${o.asset}. You can pay now.`, 'order/' + o.id);
+      await c.query(`INSERT INTO chat_messages (order_id, sender_id, body) VALUES ($1,NULL,$2)`, [o.id, `The ${o.asset} is locked. Buyer: you can pay now.`]);
+    }
   });
 }
 
@@ -159,22 +202,33 @@ async function restoreAd(c, o, fundsLocked) {
   const ad = (await c.query('SELECT * FROM ads WHERE id=$1 FOR UPDATE', [o.ad_id])).rows[0];
   const back = (await c.query('SELECT ($1::numeric + $2::numeric)::text AS n', [o.amount, o.fee_amount])).rows[0].n;
   const adOpen = ad.status !== 'CLOSED';
+  // Buy ads and lock-on-match sell ads lock per order; normal sell ads keep a reserve for the whole ad.
+  const perOrder = ad.side === 'BUY' || ad.lock_mode === 'MATCH';
   if (adOpen) {
     await c.query(
       `UPDATE ads SET remaining = remaining + $2::numeric,
-              reserved = CASE WHEN side='SELL' THEN reserved + $3::numeric ELSE reserved END,
+              reserved = CASE WHEN side='SELL' AND lock_mode='NOW' THEN reserved + $3::numeric ELSE reserved END,
               status = CASE WHEN status='SOLD_OUT' THEN 'ACTIVE'::ad_status ELSE status END
        WHERE id=$1`, [ad.id, o.amount, back]);
   }
   // SELL: if the ad is open, the money stays reserved for the ad. Otherwise it goes back to the seller.
   // BUY: money was locked per order, so it goes back to the seller.
-  const toSeller = ad.side === 'BUY' ? fundsLocked : !adOpen;
+  const toSeller = perOrder ? fundsLocked : !adOpen;
   if (toSeller) await wallet.unlock(c, o.seller_id, o.asset, back);
 }
 
-async function cancelNoLock(c, o, note) {
+// `fault` = a lock-on-match seller did not lock for the buyer: it is marked on the order (and their profile),
+// the buyer can leave a review, and too many misses pause their lock-on-match ads.
+async function cancelNoLock(c, o, note, fault = false) {
   await restoreAd(c, o, false);
-  await setState(c, o.id, 'ORDER_CREATED', 'CANCELLED_TIMEOUT', { note });
+  await setState(c, o.id, 'ORDER_CREATED', 'CANCELLED_TIMEOUT', { note, set: fault ? { no_lock_fault: true } : {} });
+  if (!fault) return;
+  await notes.add(c, o.buyer_id, 'NO_LOCK', `The seller did not lock the ${o.asset} in time. The order is cancelled. You paid nothing. You can leave a review.`, 'order/' + o.id);
+  await notes.add(c, o.seller_id, 'NO_LOCK', `You did not lock ${Number(o.amount)} ${o.asset} in time. The order is cancelled and it shows on your profile.`, 'order/' + o.id);
+  if (await matchBan(o.seller_id, c)) {
+    const r = await c.query(`UPDATE ads SET status='PAUSED' WHERE user_id=$1 AND side='SELL' AND lock_mode='MATCH' AND status='ACTIVE'`, [o.seller_id]);
+    if (r.rowCount) await notes.add(c, o.seller_id, 'MATCH_PAUSED', `You missed ${config.matchStrikeMax} locks. Your lock-on-match ads are paused for ${config.matchBanDays} days. Ads that lock now still work.`, 'ads');
+  }
 }
 
 // ---------- buyer actions ----------
@@ -202,10 +256,18 @@ export async function buyerCancel(user, orderId) {
   await tx(async (c) => {
     const o = await lockOrder(c, orderId);
     if (o.buyer_id !== user.id) throw forbidden('Only the buyer can cancel. Sellers cannot cancel.');
+    // Lock on match: the buyer may stop waiting before the seller locks. Nothing was locked, nothing to return.
+    if (o.state === 'ORDER_CREATED') {
+      const ad = (await c.query('SELECT lock_mode FROM ads WHERE id=$1', [o.ad_id])).rows[0];
+      if (ad?.lock_mode !== 'MATCH') throw conflict('The USDT is being locked. Try again in a moment.', 'STATE');
+      await cancelNoLock(c, o, 'Buyer cancelled before the seller locked');
+      await notes.add(c, o.seller_id, 'BUYER_LEFT', `The buyer cancelled the ${Number(o.amount)} ${o.asset} order before you locked. No penalty.`, 'order/' + o.id);
+      return;
+    }
     if (o.state !== 'AWAITING_PAYMENT') throw conflict('You can only cancel before you press "I paid".', 'STATE');
     await beginRefund(c, o, 'BUYER_CANCEL', user.id, 'Buyer cancelled');
-  });
-  await confirmRefund(orderId);
+    return true;
+  }).then((refund) => refund && confirmRefund(orderId));
   return getOrderRaw(orderId);
 }
 
@@ -340,6 +402,8 @@ export async function getOrderView(user, id) {
     payment: showPay ? pm.rows[0] : null,
     events: events.rows, escrow: escrowTxs.rows, dispute: dispute.rows[0] || null,
     server_time: new Date().toISOString(),
+    lock_mode: (await q('SELECT lock_mode FROM ads WHERE id=$1', [o.ad_id])).rows[0]?.lock_mode || 'NOW',
+    lock_need: (Math.ceil((Number(o.amount) + Number(o.fee_amount || 0)) * 100 - 1e-6) / 100).toFixed(2),
     grace_min: config.payGraceMin,
     dispute_wait_min: config.disputeWaitMin,
     provider_down: pm.rows[0] ? await providers.isDown(pm.rows[0].type) : false,
@@ -349,8 +413,8 @@ export async function getOrderView(user, id) {
 
 export async function myOrders(userId) {
   return (await q(
-    `SELECT id, ad_id, buyer_id, seller_id, asset, amount, price_htg, total_htg, state, state_deadline, created_at
-     FROM orders WHERE buyer_id=$1 OR seller_id=$1 ORDER BY created_at DESC LIMIT 100`, [userId])).rows;
+    `SELECT o.id, o.ad_id, o.buyer_id, o.seller_id, o.asset, o.amount, o.price_htg, o.total_htg, o.state, o.state_deadline, o.created_at, a.lock_mode
+     FROM orders o LEFT JOIN ads a ON a.id=o.ad_id WHERE o.buyer_id=$1 OR o.seller_id=$1 ORDER BY o.created_at DESC LIMIT 100`, [userId])).rows;
 }
 
 // ---------- chat ----------
@@ -387,7 +451,9 @@ export async function rate(user, orderId, stars, comment) {
   if (!Number.isInteger(s) || s < 1 || s > 5) throw bad('Stars must be 1 to 5.');
   const o = await getOrderRaw(orderId);
   if (!o || (o.buyer_id !== user.id && o.seller_id !== user.id)) throw notFound('Order not found.');
-  if (o.state !== 'COMPLETED') throw conflict('You can rate after the order is completed.');
+  // The buyer may also review a seller who did not lock in time (lock-on-match ads).
+  const noLockReview = o.state === 'CANCELLED_TIMEOUT' && o.no_lock_fault && o.buyer_id === user.id;
+  if (o.state !== 'COMPLETED' && !noLockReview) throw conflict('You can rate after the order is completed.');
   const rated = o.buyer_id === user.id ? o.seller_id : o.buyer_id;
   try {
     await q('INSERT INTO ratings (order_id, rater_id, rated_id, stars, comment) VALUES ($1,$2,$3,$4,$5)', [orderId, user.id, rated, s, note]);
@@ -405,7 +471,9 @@ export async function runTimers() {
       const o = await lockOrder(c, id);
       if (o.state !== 'ORDER_CREATED') return;
       await c.query(`UPDATE escrow_txs SET status='FAILED' WHERE order_id=$1 AND kind='LOCK' AND status='SENT'`, [id]);
-      await cancelNoLock(c, o, 'Lock was not confirmed in time');
+      const ad = (await c.query('SELECT side, lock_mode FROM ads WHERE id=$1', [o.ad_id])).rows[0];
+      if (ad.side === 'SELL' && ad.lock_mode === 'MATCH') await cancelNoLock(c, o, 'Seller did not lock the USDT in time', true);
+      else await cancelNoLock(c, o, 'Lock was not confirmed in time');
       done.lockCancelled++;
     }).catch((e) => console.error('timer lock', id, e.message));
   }

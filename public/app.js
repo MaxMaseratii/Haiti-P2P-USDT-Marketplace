@@ -74,7 +74,7 @@ async function route() {
   renderNav();
   if (me.user.terms_ok === false && !document.querySelector('.terms-gate')) termsGate();
   const [view, arg] = (location.hash.slice(1) || 'home').split('/');
-  const views = { market: marketView, ads: adsView, orders: ordersView, order: orderView, wallet: depositView, deposit: depositView, receive: receiveView, withdraw: withdrawView, profile: profileView, staff: staffView, admin: adminView, dispute: disputeView, safety: safetyView, linked: linkedView, home: accountHome };
+  const views = { market: marketView, ads: adsView, orders: ordersView, order: orderView, wallet: depositView, deposit: depositView, receive: receiveView, withdraw: withdrawView, profile: profileView, staff: staffView, admin: adminView, dispute: disputeView, safety: safetyView, linked: linkedView, home: accountHome, notes: notesView };
   try { await (views[view] || marketView)(app, arg); } catch (e) { toast(e.message, true); }
 }
 
@@ -85,7 +85,7 @@ const PAGES = {
   deposit: ['home', 'download', 'Deposit to sell'], receive: ['home', 'inbox', 'Receive'], withdraw: ['home', 'upload', 'Withdraw'],
   profile: ['profile', 'user', 'My account'], 'profile/account': ['profile', 'user', 'My account'], 'profile/business': ['profile/business', 'building', 'Business profile'],
   'profile/pay': ['profile/pay', 'bank', 'Payment accounts'], 'profile/password': ['profile/password', 'lock', 'Password'],
-  linked: ['linked', 'link', 'Add extra accounts to receive'], safety: ['safety', 'shield', 'Safety'],
+  linked: ['linked', 'link', 'Add extra accounts to receive'], safety: ['safety', 'shield', 'Safety'], notes: ['notes', 'bell', 'Notifications'],
   staff: ['staff', 'scale', 'Staff'], admin: ['admin', 'gear', 'Admin'], dispute: ['staff', 'scale', 'Dispute'],
 };
 const isPublicHash = () => { const x = location.hash; return x === '#welcome' || x === '#login' || x.startsWith('#u/') || (!token && x.startsWith('#legal')); };
@@ -145,7 +145,7 @@ function renderNav() {
   if (!dash) {
     // Logged in, on the public home page: a clear way back to the dashboard.
     nav.append(liveBtn());
-    acct.append(h('button', { type: 'button', class: 'btn sm joinbtn', onclick: () => go('home') }, icon('grid'), ' ' + t('My dashboard')), chip, menu);
+    acct.append(h('button', { type: 'button', class: 'btn sm joinbtn', onclick: () => go('home') }, icon('grid'), ' ' + t('My dashboard')), bellBtn(), chip, menu);
     tabs.replaceChildren();
     return;
   }
@@ -153,6 +153,7 @@ function renderNav() {
   // ---- top bar: where you are + help + you ----
   nav.append(h('div', { class: 'crumb' }, h('span', {}, t(u.business_status === 'APPROVED' ? 'Business account' : 'Personal account')), h('i', {}, '/'), h('b', {}, t(page[2]))));
   acct.append(
+    bellBtn(),
     h('button', { type: 'button', class: 'ibtn', title: t('Help'), 'aria-label': t('Help'), onclick: () => window.HelpBot && HelpBot.open() }, icon('help')),
     chip, menu);
 
@@ -188,6 +189,53 @@ function renderNav() {
   // ---- phone: a bank-app style bar at the bottom ----
   tabs.replaceChildren(...[['home', 'grid', 'Dashboard'], ['market', 'chart', 'MarketPlace'], ['ads', 'megaphone', 'Ads'], ['profile', 'user', 'Profile']]
     .map(([k, ic, label]) => h('button', { class: curKey === k || (k === 'profile' && String(curKey).startsWith('profile')) ? 'on' : '', onclick: () => go(k) }, h('span', { class: 'ti' }, icon(ic)), h('span', {}, t(label)))));
+}
+
+// ---------- notifications (the bell) ----------
+// The number counts personal notes (a buyer took your ad, the seller locked...) and new ads since you last looked.
+let bellCount = 0, bellTimer = null;
+function bellBtn() {
+  const n = h('span', { class: 'bellnum' + (bellCount ? '' : ' hidden') }, bellCount > 99 ? '99+' : String(bellCount));
+  const b = h('button', { type: 'button', class: 'ibtn bell', id: 'bell', title: t('Notifications'), 'aria-label': t('Notifications'), onclick: () => go('notes') }, icon('bell'), n);
+  if (!bellTimer) { bellTimer = setInterval(pollBell, 60000); setTimeout(pollBell, 800); }
+  return b;
+}
+async function pollBell() {
+  if (!token) { clearInterval(bellTimer); bellTimer = null; return; }
+  if (document.hidden) return;
+  try {
+    const r = await api('GET', '/notes/count');
+    bellCount = r.unread || 0;
+    const el = document.querySelector('#bell .bellnum');
+    if (el) { el.textContent = bellCount > 99 ? '99+' : String(bellCount); el.classList.toggle('hidden', !bellCount); }
+  } catch {}
+}
+const ago = (d) => {
+  const m = Math.round((Date.now() - new Date(d).getTime()) / 60000);
+  return m < 1 ? t('just now') : m < 60 ? m + ' min' : m < 1440 ? Math.round(m / 60) + ' h' : Math.round(m / 1440) + ' d';
+};
+async function notesView(app) {
+  const r = await api('GET', '/notes');
+  const NOTE_IC = { MATCH_LOCK: 'lock', LOCKED: 'check', NO_LOCK: 'warn', MATCH_PAUSED: 'ban', BUYER_LEFT: 'undo' };
+  const alerts = h('input', { type: 'checkbox', checked: r.ad_alerts });
+  alerts.addEventListener('change', act(async () => { await api('PUT', '/me/alerts', { on: alerts.checked }); toast(alerts.checked ? t('New-ad emails are on.') : t('New-ad emails are off.')); }));
+  app.append(
+    pageHead(t('Notifications'), t('Your orders and the newest ads.')),
+    h('div', { class: 'card dcard' }, h('h3', { class: 'ct' }, t('For you')),
+      r.notes.length ? h('div', { class: 'notes' }, r.notes.map((x) => h('button', { type: 'button', class: 'note', onclick: () => x.link && go(x.link) },
+        h('span', { class: 'nic' }, icon(NOTE_IC[x.kind] || 'bell')), h('span', { class: 'nbody' }, x.body), h('small', { class: 'mute' }, ago(x.created_at)))))
+        : h('p', { class: 'mute' }, t('Nothing yet. When someone takes your ad or an order changes, it shows here.'))),
+    h('div', { class: 'card dcard' }, h('h3', { class: 'ct' }, t('New ads')),
+      r.ads.length ? h('div', { class: 'notes' }, r.ads.map((a) => h('button', { type: 'button', class: 'note' + (a.is_new ? ' new' : ''), onclick: () => { marketSide = a.side; go('market'); } },
+        h('span', { class: 'nic ' + (a.side === 'SELL' ? 'sell' : 'buy') }, icon('megaphone')),
+        h('span', { class: 'nbody' }, h('b', {}, a.owner_name), ' ', a.side === 'SELL' ? t('sells') : t('buys'), ` ${usd2(a.remaining)} ${a.asset} @ ${money(a.price_htg)} HTG`,
+          a.side === 'SELL' ? h('span', { class: 'badge ' + (a.lock_mode === 'MATCH' ? 'warnb' : 'ok') }, a.lock_mode === 'MATCH' ? t('Locks when you order') : t('USDT locked')) : null,
+          a.is_new ? h('span', { class: 'pill good' }, t('New')) : null),
+        h('small', { class: 'mute' }, ago(a.created_at)))))
+        : h('p', { class: 'mute' }, t('No ads right now.'))),
+    h('div', { class: 'card dcard' }, h('label', { class: 'tick' }, alerts, h('span', {}, h('b', {}, t('Email me when someone posts an ad')),
+      h('small', { class: 'mute' }, ' ' + (r.email ? t('At most one email every 30 minutes. Every email has a link to stop them.') : t('Add an email in My account to get these.')))))));
+  try { await api('POST', '/notes/seen'); bellCount = 0; const el = document.querySelector('#bell .bellnum'); if (el) el.classList.add('hidden'); } catch {}
 }
 
 // Page title row, like a bank app: title, one line under it, and buttons on the right.
@@ -339,7 +387,7 @@ async function publicAds(app) {
         h('div', {}, h('strong', {}, a.owner), h('div', { class: 'mute' }, whoLine(a)), repBadges(a))),
       h('div', {}, h('div', { class: 'lab' }, 'Price'), h('div', { class: 'price' }, money(a.price_htg), h('small', {}, ' HTG'))),
       h('div', {}, h('div', { class: 'lab' }, 'Available · Limits'), h('div', {}, usd(a.remaining) + ' ' + a.asset),
-        h('div', { class: 'mute' }, `Per order: ${money(a.min_order_htg, 0)} – ${money(a.max_order_htg, 0)} HTG`), payChips(a)),
+        h('div', { class: 'mute' }, `Per order: ${money(a.min_order_htg, 0)} – ${money(a.max_order_htg, 0)} HTG`), payChips(a), lockBadge(a)),
       h('button', { class: 'btn sm ' + cls, onclick: need }, verb)))) : h('p', { class: 'mute' }, 'No ads yet.'));
   try {
     const [sell, buy] = await Promise.all([api('GET', '/public/ads?side=SELL'), api('GET', '/public/ads?side=BUY')]);
@@ -367,7 +415,7 @@ async function marketView(app) {
       h('div', {}, h('div', { class: 'lab' }, 'Available · Limits'),
         h('div', {}, usd(a.remaining) + ' ' + a.asset, h('span', { class: 'mute' }, ` ≈ ${money(Number(a.remaining) * Number(a.price_htg), 0)} HTG`)),
         h('div', { class: 'mute' }, `Per order: ${money(a.min_order_htg, 0)} – ${money(a.max_order_htg, 0)} HTG`),
-        payChips(a)),
+        payChips(a), lockBadge(a)),
       a.owner_id === me.user.id ? h('span', { class: 'mute' }, 'your ad') : h('button', { class: 'btn sm ' + (marketSide === 'SELL' ? 'good' : 'danger'), onclick: () => takeAd(a) }, (marketSide === 'SELL' ? t('Buy USDT') : t('Sell USDT')))))) : h('p', { class: 'mute' }, 'No ads yet.'));
   });
   [asset, pay, who].forEach((s) => s.addEventListener('change', load));
@@ -395,7 +443,15 @@ function repBadges(a, noLoc) {
   else if (a.response_min) out.push(b('', 'clock', 'replies in ~' + a.response_min + ' min'));
   if (a.department && !noLoc) out.push(b('loc', 'pin', (a.area ? a.area + ', ' : '') + a.department));
   if (!trades) out.push(h('span', { class: 'badge new' }, 'New trader'));
+  if (a.no_locks > 0) out.push(b('warnb', 'warn', a.no_locks + ' ' + t(a.no_locks === 1 ? 'missed lock' : 'missed locks')));
   return h('div', { class: 'badges' }, out);
+}
+// Sell ads: is the USDT already locked, or does the seller lock it after you order?
+function lockBadge(a) {
+  if (a.side !== 'SELL') return null;
+  return a.lock_mode === 'MATCH'
+    ? h('span', { class: 'badge warnb', title: t('The seller locks the USDT after you order. Pay only when the order says it is locked.') }, icon('clock'), h('span', {}, t('Locks when you order')))
+    : h('span', { class: 'badge ok', title: t('The USDT is already locked. You can pay as soon as you order.') }, icon('lock'), h('span', {}, t('USDT locked')));
 }
 const whoLine = (a) => `${a.trades} trade${a.trades === 1 ? '' : 's'}` + (a.rating ? ` · ${a.rating}★` : '');
 
@@ -572,6 +628,8 @@ function takeAd(a) {
       h('div', {}, h('b', {}, a.owner_name), h('div', { class: 'mute' }, whoLine(a) + ' · member since ' + new Date(a.member_since).toLocaleDateString([], { month: 'short', year: 'numeric' })), a.bio ? h('div', { class: 'bio' }, a.bio) : null, repBadges(a),
         h('a', { href: '#u/' + a.owner_id, class: 'plink' }, 'See full profile, posters and reviews ›'))),
     scamRule(true),
+    a.side === 'SELL' && a.lock_mode === 'MATCH' ? h('div', { class: 'alertbar info' }, '⏳ ', h('b', {}, t('This seller locks after you order.')),
+      ' ' + t(`They have ${cfg.match_lock_min || 30} minutes to lock the USDT. Do not pay until the order page says it is locked. If they do not lock, the order is cancelled and you can review them.`)) : null,
     h('div', { class: 'kv' }, kv([['Available', `${usd(a.remaining)} ${a.asset}  (≈ ${money(Number(a.remaining) * P, 0)} HTG)`],
       ['Per order', `${money(minH, 0)} – ${money(Number(a.max_order_htg), 0)} HTG  (≈ ${usd2(minH / P)} – ${usd2(Number(a.max_order_htg) / P)} ${a.asset})`], [a.side === 'SELL' ? 'Seller accepts' : 'Buyer pays with', types.map((x) => PAY_NAME[x]).join(', ')]])),
     h('label', {}, 'How much?'), unitSeg, amount,
@@ -600,8 +658,11 @@ const STATE_TEXT = {
 };
 // Status label. With a role it speaks to that person: "Your turn" vs "Waiting for…".
 const MY_TURN = { BUYER: { AWAITING_PAYMENT: 'Your turn: pay' }, SELLER: { PAID_CLAIMED: 'Your turn: check and release', AWAITING_PAYMENT: 'Waiting for payment' } };
-const statePill = (s, role) => {
-  const mine = role && MY_TURN[role] && MY_TURN[role][s];
+// Lock on match: while the seller has not locked yet, the seller must act and the buyer must wait (not pay).
+const MATCH_WAIT = { SELLER: 'Your turn: lock the USDT', BUYER: 'Seller is locking. Do not pay yet' };
+const turnText = (s, role, lockMode) => (s === 'ORDER_CREATED' && lockMode === 'MATCH' && MATCH_WAIT[role]) || (role && MY_TURN[role] && MY_TURN[role][s]);
+const statePill = (s, role, lockMode) => {
+  const mine = turnText(s, role, lockMode);
   return h('span', { class: 'pill ' + (mine && mine.startsWith('Your') ? 'good' : STATE_TEXT[s][1]) }, mine || t(STATE_TEXT[s][0]));
 };
 
@@ -822,7 +883,20 @@ function guide(v) {
   if (s === 'REFUNDING') return { tone: 'wait', title: 'Returning the USDT to the seller', text: 'This takes a moment.', actions: [] };
   if (s === 'COMPLETED') return { tone: 'done', title: buyer ? 'Done. The USDT is yours' : 'Done. Trade complete', text: 'Thank you. Please rate the other person.', actions: [], rate: true };
   if (s === 'REFUNDED') return { tone: '', title: 'Order closed', text: 'The USDT went back to the seller. No money moved.', actions: [] };
+  if (s === 'CANCELLED_TIMEOUT' && o.no_lock_fault) return { tone: '', title: 'Order cancelled', text: buyer
+      ? 'The seller did not lock the USDT in time. You paid nothing. You can leave a review so others know.'
+      : 'You did not lock the USDT in time. This counts against you: the buyer can review you, and 3 misses in 30 days pauses your "lock when a buyer orders" ads for 7 days.', actions: [], rate: buyer };
   if (s === 'CANCELLED_TIMEOUT') return { tone: '', title: 'Order cancelled', text: 'The lock did not finish in time. Nothing was charged.', actions: [] };
+  // Lock on match: the seller posted without locking. Now a buyer is waiting.
+  if (s === 'ORDER_CREATED' && v.lock_mode === 'MATCH' && seller) return { tone: 'go', title: `Lock ${v.lock_need} ${o.asset} now`, steps: [
+      `A buyer wants ${usd(o.amount)} ${o.asset} from your ad.`,
+      `You need ${v.lock_need} ${o.asset} in your wallet (amount + platform fee). Deposit it if you do not have it yet.`,
+      'Press "Lock it now". The buyer pays only after it is locked.',
+      'If time runs out, the order is cancelled and it counts against you.'],
+    actions: [h('button', { class: 'btn good', onclick: act(async () => { await api('POST', `/orders/${o.id}/lock`); toast('Locked. The buyer can pay now.'); route(); }) }, 'Lock it now'),
+      h('button', { class: 'btn alt', onclick: () => go('deposit') }, 'Deposit USDT')] };
+  if (s === 'ORDER_CREATED' && v.lock_mode === 'MATCH' && buyer) return { tone: 'wait', title: 'Waiting for the seller to lock the USDT', text: 'Do NOT pay yet. The seller must lock the USDT first. We will tell you (here and by message) the moment it is locked. If they do not lock in time, the order is cancelled and you can review them.',
+    actions: [h('button', { class: 'btn alt', onclick: () => openCancelWindow(v) }, 'Cancel order')] };
   return { tone: 'wait', title: 'Locking the USDT', text: 'One moment.', actions: [] };
 }
 
@@ -847,7 +921,7 @@ function renderOrder(col, v) {
         h('div', { class: 'timer' }, h('div', { class: 'lab' }, t('Time left')), h('div', { class: 'tnum', id: 'clock' }, '–'))),
       stepper(o.state),
       h('div', { class: 'cp' }, avatarEl(other.id, other.full_name, other.has_avatar),
-        h('div', {}, h('b', {}, other.full_name), h('div', { class: 'mute' }, r === 'BUYER' ? 'Seller' : 'Buyer', ' · ID checked ✓')), statePill(o.state, r))),
+        h('div', {}, h('b', {}, other.full_name), h('div', { class: 'mute' }, r === 'BUYER' ? 'Seller' : 'Buyer', ' · ID checked ✓')), statePill(o.state, r, v.lock_mode))),
     v.provider_down && ['AWAITING_PAYMENT', 'PAID_CLAIMED', 'DISPUTED'].includes(o.state) ? h('div', { class: 'alertbar' }, '⚠️ ', h('b', {}, (PAY_NAME[v.payment?.type] || 'This payment service') + ' has a known problem right now.'), ' Payments can arrive late or come back. Timers wait and disputes are paused. The crypto stays locked.') : null,
     o.delay_until && new Date(o.delay_until) > new Date() && o.state === 'PAID_CLAIMED' ? h('div', { class: 'alertbar info' }, '⏳ ', h('b', {}, 'Possible payment delay.'), ` The seller does not see the money yet. We gave more time until ${hm(o.delay_until)}. Buyer: keep your receipt and transaction number. Disputes open after that time if the money still has not arrived.`) : null,
     etaBox(v),
@@ -855,7 +929,9 @@ function renderOrder(col, v) {
       h('h2', {}, g.title),
       g.steps ? h('ol', { class: 'gsteps' }, g.steps.map((x) => h('li', {}, x))) : h('p', { class: 'gtext' }, g.text),
       rate, h('div', { class: 'gactions' }, g.actions)),
-    ['ORDER_CREATED', 'AWAITING_PAYMENT', 'PAID_CLAIMED', 'DISPUTED', 'RELEASING'].includes(o.state)
+    o.state === 'ORDER_CREATED' && v.lock_mode === 'MATCH'
+      ? h('div', { class: 'alertbar' }, '⏳ ', h('b', {}, 'Not locked yet.'), r === 'BUYER' ? ' Do not send any money until this page says the USDT is locked.' : ' Lock the USDT before the timer ends.')
+    : ['ORDER_CREATED', 'AWAITING_PAYMENT', 'PAID_CLAIMED', 'DISPUTED', 'RELEASING'].includes(o.state)
       ? h('div', { class: 'escrow' }, h('b', {}, '🔒 ' + usd(o.amount) + ' ' + o.asset + ' is locked'), h('span', {}, 'Nobody can touch it until the seller confirms the money arrived, the order is cancelled, or our team decides.')) : null,
     pay, dispute,
     o.state === 'COMPLETED' && r !== 'STAFF' ? h('div', { class: 'card' }, h('h3', { class: 'ct' }, 'A problem after the trade?'),
@@ -1324,7 +1400,11 @@ async function profileView(app, part) {
       h('div', { class: 'card' }, h('h3', { class: 'ct' }, t('My account')),
         kv([[t('Name on my ID'), u.full_name], [t('Phone'), u.phone], [t('Email'), u.email || '—'], [t('Level'), String(u.tier)],
           [t('ID check'), u.tier >= 1 ? t('Done') : t('Not done yet')], [t('Account type'), u.business_status === 'APPROVED' ? t('Commercial Seller') : t('Personal (buy and sell)')]]),
+        u.email ? h('label', { class: 'tick alerttick' }, (() => { const c = h('input', { type: 'checkbox', checked: u.ad_alerts !== false });
+            c.addEventListener('change', act(async () => { await api('PUT', '/me/alerts', { on: c.checked }); me.user.ad_alerts = c.checked; toast(c.checked ? t('New-ad emails are on.') : t('New-ad emails are off.')); })); return c; })(),
+          h('span', {}, h('b', {}, t('Email me when someone posts an ad')), h('small', { class: 'mute' }, ' ' + t('At most one email every 30 minutes.')))) : null,
         h('div', { class: 'pflinks' },
+          h('button', { class: 'mrow', onclick: () => go('notes') }, icon('bell'), h('b', {}, t('Notifications')), h('span', { class: 'mute' }, '›')),
           h('button', { class: 'mrow', onclick: () => go('receive') }, icon('inbox'), h('b', {}, t('Receive')), h('span', { class: 'mute' }, '›')),
           h('button', { class: 'mrow', onclick: () => go('linked') }, icon('link'), h('b', {}, t('Add extra accounts to receive')), h('span', { class: 'mute' }, '›')),
           h('button', { class: 'mrow', onclick: () => go('safety') }, icon('shield'), h('b', {}, t('Safety')), h('span', { class: 'mute' }, '›')),

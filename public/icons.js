@@ -3,6 +3,7 @@
    or removes it when there is no good icon. i18n-app.js runs it on every screen, after translating. */
 (() => {
   const P = {
+    bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 21a2 2 0 0 0 4 0"/>',
     lock: '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
     id: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="11" r="2"/><path d="M5.8 16c.9-1.7 5.5-1.7 6.4 0M14 10h4M14 14h3"/>',
     scale: '<path d="M12 3v17M7 20h10M4 7h16"/><path d="M6 7l-3 6.5a3 3 0 0 0 6 0zM18 7l-3 6.5a3 3 0 0 0 6 0z"/>',

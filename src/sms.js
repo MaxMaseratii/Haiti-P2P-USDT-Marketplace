@@ -8,6 +8,7 @@ import { config } from './config.js';
 let override = null;
 let mailOverride = null;
 export const setMailer = (fn) => { mailOverride = fn; }; // for tests
+export const mailReady = () => !!mailOverride || !!(config.brevoKey && config.mailFrom);
 
 // Send one email through Brevo's API. Used for login codes when SMS_PROVIDER=email.
 export async function sendEmail(to, subject, text) {

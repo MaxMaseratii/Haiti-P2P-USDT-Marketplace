@@ -3,7 +3,7 @@ import * as links from './links.js';
 import { tx, q } from '../db.js';
 import { config, isMock } from '../config.js';
 import { escrow } from '../escrow.js';
-import { bad, forbidden, notFound, conflict } from '../errors.js';
+import { bad, forbidden, notFound, conflict, HttpError } from '../errors.js';
 import * as wallet from './wallet.js';
 
 const num = (v, name, dec = 2, max = 1e9) => {
@@ -19,6 +19,13 @@ export async function createAd(user, b) {
   const side = b.side;
   if (!['SELL', 'BUY'].includes(side)) throw bad('Side must be SELL or BUY.');
   const asset = b.asset || 'USDT';
+  // SELL ads: NOW = the USDT is locked when the ad is posted. MATCH = post now, lock when a buyer orders.
+  const lockMode = side === 'SELL' && b.lock_mode === 'MATCH' ? 'MATCH' : 'NOW';
+  if (b.lock_mode && !['NOW', 'MATCH'].includes(b.lock_mode)) throw bad('Lock mode must be NOW or MATCH.');
+  if (lockMode === 'MATCH') {
+    const ban = await matchBan(user.id);
+    if (ban) throw new HttpError(403, `You did not lock the USDT ${ban.count} times for buyers. Lock-on-match ads come back on ${ban.until.toISOString().slice(0, 10)}. You can still post ads that lock now.`, 'MATCH_BANNED');
+  }
   if (!['USDT', 'USDC'].includes(asset)) throw bad('Asset must be USDT or USDC.');
   // An ad can accept several payment types. Old callers send one pay_type / payment_method_id.
   const TYPES = ['MONCASH', 'NATCASH', 'BANK'];
@@ -50,20 +57,20 @@ export async function createAd(user, b) {
     }
     if (!types.length || types.some((t) => !TYPES.includes(t))) throw bad('Pick how you get paid: MONCASH, NATCASH or BANK.');
     const feeRate = config.feeRate;
-    // SELL ads hold the seller's USDT now: amount + fee.
-    const reserve = side === 'SELL'
+    // SELL ads hold the seller's USDT now: amount + fee. Lock-on-match ads hold nothing until a buyer orders.
+    const reserve = side === 'SELL' && lockMode === 'NOW'
       ? (await c.query('SELECT ($1::numeric + trunc($1::numeric * $2::numeric, 6))::text AS r', [amount, feeRate])).rows[0].r
       : '0';
-    if (side === 'SELL') await wallet.lock(c, user.id, asset, reserve);
+    if (side === 'SELL' && lockMode === 'NOW') await wallet.lock(c, user.id, asset, reserve);
     const r = await c.query(
       `INSERT INTO ads (user_id, side, asset, price_htg, total_amount, remaining, min_order_htg, max_order_htg,
-                        pay_type, payment_method_id, fee_rate, reserved, pay_types, pay_methods)
-       VALUES ($1,$2,$3,$4,$5,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING *`,
-      [user.id, side, asset, price, amount, minHtg, maxHtg, types[0], pmIds2 ? pmIds2[0] : null, feeRate, reserve, types, pmIds2]);
+                        pay_type, payment_method_id, fee_rate, reserved, pay_types, pay_methods, lock_mode)
+       VALUES ($1,$2,$3,$4,$5,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING *`,
+      [user.id, side, asset, price, amount, minHtg, maxHtg, types[0], pmIds2 ? pmIds2[0] : null, feeRate, reserve, types, pmIds2, lockMode]);
     return r.rows[0];
   });
   // Real chain: hold the same amount in the contract so the seller cannot withdraw it while the ad is open.
-  if (side === 'SELL') {
+  if (side === 'SELL' && lockMode === 'NOW') {
     try { await escrow.syncReserve(user.id, asset); }
     catch (e) {
       console.error('reserve failed, closing ad', e.message);
@@ -87,7 +94,7 @@ export async function listAds({ side, asset, pay_type, min_htg, business } = {})
   // Best price first: buyers want the lowest SELL price, sellers want the highest BUY price.
   const order = side === 'BUY' ? 'a.price_htg DESC' : 'a.price_htg ASC';
   const r = await q(
-    `SELECT a.id, a.side, a.asset, a.price_htg, a.remaining, a.min_order_htg, a.max_order_htg, a.pay_type, a.pay_types, a.created_at,
+    `SELECT a.id, a.side, a.asset, a.price_htg, a.remaining, a.min_order_htg, a.max_order_htg, a.pay_type, a.pay_types, a.created_at, a.lock_mode,
             u.id AS owner_id, COALESCE(u.display_name, u.full_name) AS owner_name, (u.display_name IS NOT NULL) AS public_name, (u.business_status='APPROVED') AS is_business, u.business_type, (u.avatar_mime IS NOT NULL) AS has_avatar, u.bio,
             u.created_at AS member_since, u.department, u.area, u.response_min, ${STATS_SQL('u')}
      FROM ads a JOIN users u ON u.id=a.user_id
@@ -106,6 +113,10 @@ export async function setAdStatus(user, id, status) {
     if (!ad || (ad.user_id !== user.id && user.role !== 'ADMIN')) throw notFound(); // the admin may stop any ad
     if (ad.status === 'CLOSED') throw conflict('Ad is closed.');
     if (status === 'ACTIVE' && ad.remaining === '0.000000') throw conflict('Nothing left to sell.');
+    if (status === 'ACTIVE' && ad.side === 'SELL' && ad.lock_mode === 'MATCH') {
+      const ban = await matchBan(ad.user_id, c);
+      if (ban) throw new HttpError(403, `You missed ${ban.count} locks. You can resume this ad after ${new Date(ban.until).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}. Ads that lock now still work.`, 'MATCH_BANNED');
+    }
     if (status === 'CLOSED') {
       // Give back the USDT that is not inside an open order.
       if (ad.side === 'SELL' && Number(ad.reserved) > 0) await wallet.unlock(c, ad.user_id, ad.asset, ad.reserved);
@@ -119,4 +130,17 @@ export async function setAdStatus(user, id, status) {
     try { await escrow.syncReserve(closed.user_id, closed.asset); } catch (e) { console.error('reserve sync', e.message); } // the worker retries
   }
   return closed;
+}
+
+// A seller who did not lock for buyers MATCH_STRIKE_MAX times in MATCH_STRIKE_DAYS days cannot post or run
+// lock-on-match ads until MATCH_BAN_DAYS days after the last miss. Returns null when they may.
+export async function matchBan(userId, c = null) {
+  const run = c ? c.query.bind(c) : q;
+  const r = (await run(
+    `SELECT COUNT(*)::int AS n, MAX(updated_at) AS last FROM orders
+      WHERE seller_id=$1 AND no_lock_fault AND updated_at > now() - make_interval(days => $2)`,
+    [userId, config.matchStrikeDays])).rows[0];
+  if (r.n < config.matchStrikeMax) return null;
+  const until = new Date(new Date(r.last).getTime() + config.matchBanDays * 86400000);
+  return until > new Date() ? { count: r.n, until } : null;
 }

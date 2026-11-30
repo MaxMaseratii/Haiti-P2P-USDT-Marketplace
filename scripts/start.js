@@ -74,7 +74,19 @@ for (const sql of [
   "CREATE UNIQUE INDEX IF NOT EXISTS account_links_open ON account_links (owner_id, member_id) WHERE status <> 'ENDED'",
   'UPDATE payment_methods SET active=false WHERE is_receiver', // old unregistered family receivers are gone
   "UPDATE ads SET pay_types = ARRAY[pay_type::text] WHERE pay_types IS NULL",
-  "UPDATE ads SET pay_methods = ARRAY[payment_method_id] WHERE pay_methods IS NULL AND payment_method_id IS NOT NULL"]) await client.query(sql);
+  "UPDATE ads SET pay_methods = ARRAY[payment_method_id] WHERE pay_methods IS NULL AND payment_method_id IS NOT NULL",
+  // Lock-on-match sell ads, new-ad alerts and notifications
+  "ALTER TABLE ads ADD COLUMN IF NOT EXISTS lock_mode text NOT NULL DEFAULT 'NOW' CHECK (lock_mode IN ('NOW', 'MATCH'))",
+  'ALTER TABLE orders ADD COLUMN IF NOT EXISTS no_lock_fault boolean NOT NULL DEFAULT false',
+  'ALTER TABLE users ADD COLUMN IF NOT EXISTS ad_alerts boolean NOT NULL DEFAULT true',
+  'ALTER TABLE users ADD COLUMN IF NOT EXISTS alerts_sent_at timestamptz',
+  'ALTER TABLE users ADD COLUMN IF NOT EXISTS alert_key text',
+  'ALTER TABLE users ADD COLUMN IF NOT EXISTS notes_seen_at timestamptz',
+  `CREATE TABLE IF NOT EXISTS notifications (id bigserial PRIMARY KEY, user_id uuid NOT NULL REFERENCES users(id), kind text NOT NULL,
+     body text NOT NULL, link text, created_at timestamptz NOT NULL DEFAULT now())`,
+  'CREATE INDEX IF NOT EXISTS notifications_user ON notifications (user_id, created_at DESC)',
+  // Users who joined before alerts existed: start their alerts from now, not from the day they joined.
+  'UPDATE users SET alerts_sent_at = now() WHERE alerts_sent_at IS NULL AND created_at < now() - interval \'1 day\'']) await client.query(sql);
 // Login tokens are signed with TOKEN_SECRET. A missing or weak one would let anyone fake a login,
 // so make a strong random one and keep it in the database (logins survive restarts).
 await client.query('CREATE TABLE IF NOT EXISTS app_secrets (name text PRIMARY KEY, value text NOT NULL)');

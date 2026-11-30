@@ -1044,3 +1044,30 @@ body.dash .hb-btn { display:none; }
 .oline .om b, .aline .om b { white-space:nowrap; }
 .rline .om b.mono { white-space:normal; overflow-wrap:anywhere; }
 @media (max-width:999px) { .phead .pactions .btn.alt { display:none; } }
+
+/* Lock on match: sell ads that lock when a buyer orders */
+.badge.warnb { background:var(--warn-soft); color:var(--warn); border-color:transparent; }
+.badge .ic { vertical-align:-2px; margin-right:3px; }
+.ad .badge.ok, .ad .badge.warnb { display:inline-flex; align-items:center; margin-top:6px; }
+.lockpick { margin-top:14px; }
+.lockopts { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+.lockopt { text-align:left; border:1px solid var(--line); background:var(--card); color:var(--ink); border-radius:14px; padding:12px 14px; cursor:pointer; font:inherit; display:flex; flex-direction:column; gap:4px; }
+.lockopt small { color:var(--mute); font-size:12.5px; line-height:1.4; }
+.lockopt.on { border-color:var(--good); box-shadow:0 0 0 3px var(--good-soft); }
+@media (max-width:640px) { .lockopts { grid-template-columns:1fr; } }
+
+/* The bell */
+.ibtn.bell { position:relative; }
+.bellnum { position:absolute; top:-5px; right:-5px; min-width:18px; height:18px; padding:0 5px; border-radius:999px; background:var(--bad); color:#fff; font-size:11px; font-weight:800; display:grid; place-items:center; line-height:1; }
+.bellnum.hidden { display:none; }
+.notes { display:flex; flex-direction:column; }
+.note { display:flex; align-items:center; gap:12px; text-align:left; border:0; border-bottom:1px solid var(--line); background:none; color:var(--ink); padding:12px 4px; font:inherit; cursor:pointer; width:100%; }
+.note:last-child { border-bottom:0; }
+.note:hover { background:var(--soft); }
+.note .nic { width:34px; height:34px; border-radius:10px; background:var(--soft); display:grid; place-items:center; flex:none; color:var(--mute); }
+.note .nic.sell { background:var(--good-soft); color:var(--good); } .note .nic.buy { background:var(--bad-soft); color:var(--bad); }
+.note .nbody { flex:1; min-width:0; line-height:1.45; }
+.note .nbody .badge, .note .nbody .pill { margin-left:6px; }
+.note.new .nbody b { color:var(--good); }
+.note small { flex:none; }
+.tick.alerttick { margin:12px 0 4px; }

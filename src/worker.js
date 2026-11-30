@@ -1,6 +1,7 @@
 import { config } from './config.js';
 import { runTimers } from './services/orders.js';
 import { runQueue, selfTest } from './services/idcheck.js';
+import { sendAdAlerts } from './services/notes.js';
 
 let busy = false;
 export function startWorker() {
@@ -11,6 +12,8 @@ export function startWorker() {
       const r = await runTimers();
       if (r.lockCancelled || r.refunded || r.autoDisputed) console.log('timers', r);
     } catch (e) { console.error('worker error', e.message); }
+    // New-ad emails (at most one per person every ALERT_COOLDOWN_MIN minutes).
+    try { const a = await sendAdAlerts(); if (a.alerts) console.log('ad alerts', a); } catch (e) { console.error('ad alerts', e.message); }
     finally { busy = false; }
   };
   const h = setInterval(tick, config.workerIntervalSec * 1000);

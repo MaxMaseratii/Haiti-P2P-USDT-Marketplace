@@ -276,7 +276,7 @@ async function adsView(app) {
   const pmTick = (p) => tick(p.id, p.bank_name || PAY_NAME[p.type], `${p.account_ref} · ${p.account_name}` + (p.linked ? ' (extra)' : ''));
   const sellTicks = h('div', { class: 'ticks' }, pms.map(pmTick));
   const addAccBtn = h('button', { type: 'button', class: 'btn alt sm addaccbtn', onclick: () => addPayAccount((p) => { pms.push(p); sellTicks.append(pmTick(p)); paintPms(); }) },
-    icon('plus'), ' ', h('span', {}, t('Add MonCash, NatCash or bank account')));
+    icon('plus'), ' ', h('span', {}, t('Add a payment method to receive the amount in gourdes')));
   const noAcc = h('p', { class: 'mute small' }, t('Where should buyers send your gourdes? Add the account that gets the money.'));
   const paintPms = () => { noAcc.classList.toggle('hidden', pms.length > 0); };
   const sellBox = h('div', {}, h('label', {}, 'I accept payment in (tick all you want)'), noAcc, sellTicks, addAccBtn);
@@ -464,7 +464,7 @@ function addPayAccount(onSaved, posting) {
   const bank = bankPicker(), bankRow = h('div', { class: 'hidden' }, h('label', {}, t('Which bank?')), bank.el);
   type.addEventListener('change', () => bankRow.classList.toggle('hidden', type.value !== 'BANK'));
   const nm = h('input', { value: me.user.full_name }), nr = h('input', { inputmode: 'numeric', placeholder: t('Phone number or bank account number') });
-  modal(t('Where should buyers send your gourdes?'), h('div', { class: 'addaccmodal' },
+  modal(t('Add a payment method to receive the amount in gourdes'), h('div', { class: 'addaccmodal' },
     h('p', { class: 'mute' }, posting ? t('You sell USDT, so the buyer pays you in gourdes. Add the account where you want to get the money. Then we post your ad.')
       : t('Add the account where you want to get the gourdes.')),
     h('label', {}, t('Type')), type, bankRow,

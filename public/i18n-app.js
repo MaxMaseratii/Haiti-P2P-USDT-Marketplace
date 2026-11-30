@@ -762,6 +762,22 @@
     'The name must match your ID. Your USDT stays in your wallet: this is only where the gourdes arrive.': ['Non an dwe menm ak sou ID ou. USDT ou rete nan wallet ou: se sèlman la goud yo ap rive.', 'Le nom doit correspondre à votre pièce. Vos USDT restent dans votre portefeuille : c\'est seulement là qu\'arrivent les gourdes.'],
     'Save and post my ad': ['Anrejistre epi poste anons mwen', 'Enregistrer et publier mon annonce'],
     'Write the number.': ['Ekri nimewo a.', 'Écrivez le numéro.'], 'Account saved.': ['Kont lan anrejistre.', 'Compte enregistré.'],
+    // ---- steps before selling ----
+    'Before you post': ['Anvan w poste', 'Avant de publier'], 'Get ready to sell USDT': ['Prepare w pou vann USDT', 'Préparez-vous à vendre des USDT'],
+    'Verify your ID': ['Verifye ID ou', 'Vérifiez votre identité'], 'Verify my ID': ['Verifye ID mwen', 'Vérifier mon identité'],
+    'Everyone does it once. Photos of your ID and a short video. About 3 minutes.': ['Tout moun fè l yon sèl fwa. Foto ID ou ak yon ti videyo. Anviwon 3 minit.', 'Une seule fois. Photos de votre pièce et une courte vidéo. Environ 3 minutes.'],
+    'MonCash, NatCash or bank. Buyers send your gourdes there.': ['MonCash, NatCash oswa bank. Achtè yo voye goud ou yo la.', 'MonCash, NatCash ou banque. Les acheteurs y envoient vos gourdes.'],
+    'Connect your USDT wallet': ['Konekte wallet USDT ou', 'Connectez votre portefeuille USDT'],
+    'MetaMask or Trust Wallet, on Arbitrum. You sign once to prove it is yours. Free.': ['MetaMask oswa Trust Wallet, sou Arbitrum. Ou siyen yon sèl fwa pou montre se pou ou li ye. Gratis.', 'MetaMask ou Trust Wallet, sur Arbitrum. Vous signez une fois pour prouver qu\'il est à vous. Gratuit.'],
+    'Put USDT in your Ayiti P2P account': ['Mete USDT nan kont Ayiti P2P ou', 'Mettez des USDT sur votre compte Ayiti P2P'],
+    'Needed for "Lock now" ads. Not needed if you choose "Lock when a buyer orders".': ['Fòk ou genyen l pou anons "Kadnase kounye a". Ou pa bezwen l si w chwazi "Kadnase lè yon achtè kòmande".', 'Nécessaire pour « Verrouiller maintenant ». Pas nécessaire avec « Verrouiller à la commande ».'],
+    'ready to sell': ['pare pou vann', 'prêts à vendre'],
+    'Ready to sell': ['Ou pare pou vann', 'Prêt à vendre'], 'Ready to post': ['Ou pare pou poste', 'Prêt à publier'],
+    'Verify your ID first': ['Verifye ID ou anvan', 'Vérifiez d\'abord votre identité'],
+    'Everyone who trades checks their ID once. It takes 3 minutes: photos of your ID and a short video.': ['Tout moun ki fè echanj verifye ID yo yon sèl fwa. Sa pran 3 minit: foto ID ou ak yon ti videyo.', 'Chaque utilisateur vérifie son identité une fois. 3 minutes : photos de la pièce et une courte vidéo.'],
+    'Your wallet is an app like MetaMask or Trust Wallet. Open Ayiti P2P inside that app, then press "Connect my wallet".': ['Wallet ou se yon aplikasyon tankou MetaMask oswa Trust Wallet. Louvri Ayiti P2P andedan aplikasyon sa a, epi peze "Konekte wallet mwen".', 'Votre portefeuille est une appli comme MetaMask ou Trust Wallet. Ouvrez Ayiti P2P dans cette appli, puis appuyez sur « Connecter mon portefeuille ».'],
+    'Open in MetaMask': ['Louvri nan MetaMask', 'Ouvrir dans MetaMask'], 'Open in Trust Wallet': ['Louvri nan Trust Wallet', 'Ouvrir dans Trust Wallet'],
+    'On a computer: install the MetaMask extension, then come back to this page. Use the Arbitrum One network.': ['Sou yon òdinatè: enstale ekstansyon MetaMask la, epi tounen sou paj sa a. Sèvi ak rezo Arbitrum One.', 'Sur ordinateur : installez l\'extension MetaMask, puis revenez sur cette page. Réseau Arbitrum One.'],
   };
 
   // Text that has numbers or names inside. [English pattern, Kreyòl, Français]. $1, $2 … are the parts that change.

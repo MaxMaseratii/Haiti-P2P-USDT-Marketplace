@@ -744,7 +744,8 @@
     'people opened your link': ['moun louvri lyen ou', 'personnes ont ouvert votre lien'],
     // ---- ad form windows ----
     'Add MonCash, NatCash or bank account': ['Ajoute yon kont MonCash, NatCash oswa bank', 'Ajouter un compte MonCash, NatCash ou banque'],
-    'Where should buyers send your gourdes? Add the account that gets the money.': ['Ki kote achtè yo dwe voye goud yo? Ajoute kont ki pou resevwa lajan an.', 'Où les acheteurs doivent-ils envoyer vos gourdes ? Ajoutez le compte qui reçoit l\'argent.'],
+    'Add a payment method to receive the amount in gourdes': ['Ajoute yon mwayen peman pou w resevwa montan an goud la', 'Ajoutez un moyen de paiement pour recevoir le montant en gourdes'],
+    'Where should buyers send your gourdes? Add the account that gets the money.': ['Ajoute yon mwayen peman pou w resevwa montan an goud la (MonCash, NatCash oswa bank).', 'Où les acheteurs doivent-ils envoyer vos gourdes ? Ajoutez le compte qui reçoit l\'argent.'],
     'Where should buyers send your gourdes?': ['Ki kote achtè yo dwe voye goud ou yo?', 'Où les acheteurs envoient-ils vos gourdes ?'],
     'Tick the accounts that get the money. Buyers pay you there.': ['Make kont ki pou resevwa lajan an. Achtè yo peye w la.', 'Cochez les comptes qui reçoivent l\'argent. Les acheteurs vous paient là.'],
     'Use these and post': ['Sèvi ak yo epi poste', 'Utiliser et publier'], 'Tick at least one account.': ['Make omwen yon kont.', 'Cochez au moins un compte.'],

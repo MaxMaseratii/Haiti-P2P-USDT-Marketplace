@@ -42,6 +42,7 @@ export const publicUser = (u) => ({
   business_status: u.business_status || null, business_name: u.business_name || null, business_type: u.business_type || null, business_reg: u.business_reg || null,
   department: u.department || null, area: u.area || null, response_min: u.response_min || null,
   terms_ok: u.terms_version === config.termsVersion,
+  ad_alerts: u.ad_alerts !== false,
 });
 
 export async function acceptTerms(user) {
@@ -88,7 +89,8 @@ export const STATS_SQL = (u) => `
   (SELECT CASE WHEN good + bad = 0 THEN NULL ELSE ROUND(100.0 * good / (good + bad))::int END FROM (
      SELECT COUNT(*) FILTER (WHERE o.state='COMPLETED' AND NOT (o.seller_id=${u}.id AND COALESCE(d.status::text,'')='RESOLVED_BUYER')) AS good,
             COUNT(*) FILTER (WHERE (o.seller_id=${u}.id AND d.status='RESOLVED_BUYER') OR (o.buyer_id=${u}.id AND d.status='RESOLVED_SELLER')
-                                OR (o.buyer_id=${u}.id AND d.id IS NULL AND o.state IN ('REFUNDED','CANCELLED_TIMEOUT'))) AS bad
+                                OR (o.buyer_id=${u}.id AND d.id IS NULL AND o.state IN ('REFUNDED','CANCELLED_TIMEOUT') AND NOT o.no_lock_fault)
+                                OR (o.seller_id=${u}.id AND o.no_lock_fault)) AS bad
        FROM orders o LEFT JOIN disputes d ON d.order_id=o.id
       WHERE (o.seller_id=${u}.id OR o.buyer_id=${u}.id) AND o.state IN ('COMPLETED','REFUNDED','CANCELLED_TIMEOUT')) x) AS completion_pct,
   (SELECT ROUND(AVG(EXTRACT(EPOCH FROM (c.created_at - p.created_at)) / 60))::int
@@ -96,6 +98,7 @@ export const STATS_SQL = (u) => `
                    JOIN order_events c ON c.order_id=o.id AND c.to_state='COMPLETED'
     WHERE o.seller_id=${u}.id) AS avg_release_min,
   (SELECT COUNT(*)::int FROM disputes d JOIN orders o ON o.id=d.order_id WHERE o.seller_id=${u}.id OR o.buyer_id=${u}.id) AS disputes,
+  (SELECT COUNT(*)::int FROM orders o WHERE o.seller_id=${u}.id AND o.no_lock_fault) AS no_locks,
   (SELECT COALESCE(array_agg(p.id ORDER BY p.created_at), '{}') FROM user_photos p WHERE p.user_id=${u}.id) AS posters`;
 
 // The public business page: anyone can look before they buy.
@@ -109,7 +112,7 @@ export async function publicProfile(id) {
   const [reviews, ads] = await Promise.all([
     q(`SELECT r.stars, r.comment, r.created_at, COALESCE(x.display_name, split_part(x.full_name, ' ', 1)) AS by_name
          FROM ratings r JOIN users x ON x.id=r.rater_id WHERE r.rated_id=$1 ORDER BY r.created_at DESC LIMIT 12`, [id]),
-    q(`SELECT id, side, asset, price_htg, remaining, min_order_htg, max_order_htg, pay_type, pay_types FROM ads
+    q(`SELECT id, side, asset, price_htg, remaining, min_order_htg, max_order_htg, pay_type, pay_types, lock_mode FROM ads
         WHERE user_id=$1 AND status='ACTIVE' AND remaining > 0 ORDER BY created_at DESC`, [id]),
   ]);
   return { ...u, reviews: reviews.rows, ads: ads.rows };

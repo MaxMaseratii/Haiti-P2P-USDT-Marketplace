@@ -19,6 +19,7 @@ import { bad, forbidden, notFound, HttpError } from './errors.js';
 import * as users from './services/users.js';
 import * as wallet from './services/wallet.js';
 import * as ads from './services/ads.js';
+import * as notes from './services/notes.js';
 import * as links from './services/links.js';
 import * as orders from './services/orders.js';
 import * as disputes from './services/disputes.js';
@@ -48,6 +49,7 @@ api.get('/config', wrap(async () => ({
   networks: Object.entries(NETWORKS).map(([k, v]) => ({ id: k, label: v.label, fee: v.fee, auto: k === config.escrowNetwork })),
   withdraw_fee: config.withdrawFee,
   lock_fee: config.lockFee,
+  match_lock_min: config.matchLockMin,
   chain: isMock() ? null : { chain_id: config.evmChainId, contract: config.evmContract, app_wallet: evm.appWalletAddress(),
     tokens: { USDT: config.tokenUsdt, USDC: config.tokenUsdc || null } },
   terms_version: config.termsVersion,
@@ -137,6 +139,7 @@ api.get('/public/ads', wrap(async (req) => (await ads.listAds({ side: req.query.
   const [first, ...rest] = String(a.owner_name).trim().split(/\s+/);
   return { side: a.side, asset: a.asset, price_htg: a.price_htg, remaining: a.remaining, min_order_htg: a.min_order_htg,
     max_order_htg: a.max_order_htg, pay_type: a.pay_type, pay_types: a.pay_types || [a.pay_type], trades: a.trades, rating: a.rating,
+    lock_mode: a.lock_mode, no_locks: a.no_locks,
     id_verified: a.id_verified, has_avatar: a.has_avatar, is_business: a.is_business, business_type: a.business_type, id: a.owner_id, completion_pct: a.completion_pct, avg_release_min: a.avg_release_min,
     owner: a.public_name ? a.owner_name : rest.length ? `${first} ${rest[rest.length - 1][0]}.` : first };
 })));
@@ -173,8 +176,23 @@ api.post('/help/ask', otp.ipLimit, wrap(async (req) => {
   return help.ask(user || null, req.body || {});
 }));
 
+// One click in a new-ad email stops those emails (no login needed: the link has a random key per person).
+api.get('/alerts/off', wrap(async (req, res) => {
+  const done = await notes.stopByKey(req.query.k);
+  res.type('html').send(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ayiti P2P</title>
+<body style="font-family:Arial,sans-serif;max-width:520px;margin:15vh auto;padding:0 16px;line-height:1.5;color:#14211c">
+<h2>${done ? 'Ou p ap resevwa imèl nouvo anons ankò. · You will not get new-ad emails any more.' : 'Lyen sa a pa bon. · This link is not valid.'}</h2>
+<p>${done ? 'Ou ka limen yo ankò nan Pwofil. · You can switch them back on in Profile.' : ''}</p><p><a href="/#home">Ayiti P2P</a></p></body>`);
+}));
+
 // Everything below needs login.
 api.use(auth);
+
+// ---------- notifications (the bell) and new-ad emails ----------
+api.get('/notes', wrap(async (req) => notes.list(req.user)));
+api.get('/notes/count', wrap(async (req) => ({ unread: await notes.unread(req.user) })));
+api.post('/notes/seen', wrap(async (req) => notes.seen(req.user)));
+api.put('/me/alerts', wrap(async (req) => notes.setAlerts(req.user, req.body?.on === true)));
 
 api.get('/me', wrap(async (req) => ({
   user: users.publicUser(req.user),
@@ -247,6 +265,7 @@ api.get('/orders', wrap(async (req) => orders.myOrders(req.user.id)));
 api.get('/orders/:id', wrap(async (req) => orders.getOrderView(req.user, req.params.id)));
 api.post('/orders/:id/paid', wrap(async (req) => orders.markPaid(req.user, req.params.id)));
 api.post('/orders/:id/cancel', wrap(async (req) => orders.buyerCancel(req.user, req.params.id)));
+api.post('/orders/:id/lock', wrap(async (req) => orders.sellerLock(req.user, req.params.id)));
 api.get('/orders/:id/release-typed-data', wrap(async (req) => {
   if (isMock()) throw bad('Only needed on a real chain.');
   const o = await orders.getOrderRaw(req.params.id);

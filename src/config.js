@@ -66,6 +66,16 @@ export const config = {
   uploadDir: str('UPLOAD_DIR', 'uploads'),
   maxUploadBytes: num('MAX_UPLOAD_BYTES', 4 * 1024 * 1024),
   platformUserId: '00000000-0000-0000-0000-000000000001',
+  // Lock-on-match sell ads: the seller has this long to lock after a buyer orders.
+  matchLockMin: num('MATCH_LOCK_MIN', 30),
+  // A seller who misses this many locks in MATCH_STRIKE_DAYS days cannot use lock-on-match ads for MATCH_BAN_DAYS days.
+  matchStrikeMax: num('MATCH_STRIKE_MAX', 3),
+  matchStrikeDays: num('MATCH_STRIKE_DAYS', 30),
+  matchBanDays: num('MATCH_BAN_DAYS', 7),
+  // New-ad emails: at most one email per person every ALERT_COOLDOWN_MIN minutes (new ads in that time come together),
+  // and at most ALERT_EMAILS_PER_TICK emails per worker round (Brevo free plan: 300 emails a day).
+  alertCooldownMin: num('ALERT_COOLDOWN_MIN', 30),
+  alertEmailsPerTick: num('ALERT_EMAILS_PER_TICK', 50),
 };
 
 export const isMock = () => config.escrowMode === 'MOCK';

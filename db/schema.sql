@@ -390,3 +390,17 @@ CREATE TABLE app_settings (key text PRIMARY KEY, value text NOT NULL, updated_at
 
 CREATE TABLE support_tickets (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), user_id uuid REFERENCES users(id), contact text, lang text, message text NOT NULL,
   page text, reply text, replied_by uuid REFERENCES users(id), replied_at timestamptz, status text NOT NULL DEFAULT 'OPEN', created_at timestamptz NOT NULL DEFAULT now());
+
+-- Lock-on-match sell ads: the seller posts first and locks the USDT only when a buyer orders.
+-- A seller who does not lock in time gets a no-lock mark on that order (shown on their profile).
+ALTER TABLE ads ADD COLUMN lock_mode text NOT NULL DEFAULT 'NOW' CHECK (lock_mode IN ('NOW', 'MATCH'));
+ALTER TABLE orders ADD COLUMN no_lock_fault boolean NOT NULL DEFAULT false;
+
+-- New-ad alerts (email + the bell in the app) and personal notifications.
+ALTER TABLE users ADD COLUMN ad_alerts boolean NOT NULL DEFAULT true;
+ALTER TABLE users ADD COLUMN alerts_sent_at timestamptz;
+ALTER TABLE users ADD COLUMN alert_key text;
+ALTER TABLE users ADD COLUMN notes_seen_at timestamptz;
+CREATE TABLE notifications (id bigserial PRIMARY KEY, user_id uuid NOT NULL REFERENCES users(id), kind text NOT NULL,
+  body text NOT NULL, link text, created_at timestamptz NOT NULL DEFAULT now());
+CREATE INDEX notifications_user ON notifications (user_id, created_at DESC);

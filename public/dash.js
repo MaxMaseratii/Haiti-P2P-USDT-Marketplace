@@ -23,12 +23,12 @@ const tokenMark = (asset) => asset === 'USDT' ? h('span', { class: 'dtok' }, h('
 // One order line: what, when, how much, where it stands.
 function orderLine(o) {
   const buy = o.buyer_id === me.user.id, role = buy ? 'BUYER' : 'SELLER';
-  const turn = MY_TURN[role] && MY_TURN[role][o.state] && MY_TURN[role][o.state].startsWith('Your');
+  const turn = (turnText(o.state, role, o.lock_mode) || '').startsWith('Your');
   return h('button', { type: 'button', class: 'oline' + (turn ? ' turn' : ''), onclick: () => go('order/' + o.id) },
     h('span', { class: 'oic ' + (buy ? 'in' : 'out') }, icon(buy ? 'arrow-d' : 'arrow-u')),
     h('span', { class: 'om' }, h('b', {}, h('span', {}, buy ? 'Bought' : 'Sold'), ' ' + usd2(o.amount) + ' ' + o.asset),
       h('small', {}, new Date(o.created_at).toLocaleString([], { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) + ' · #' + String(o.id).slice(0, 6).toUpperCase())),
-    h('span', { class: 'oa' }, h('b', {}, money(o.total_htg, 0) + ' HTG'), statePill(o.state, role)));
+    h('span', { class: 'oa' }, h('b', {}, money(o.total_htg, 0) + ' HTG'), statePill(o.state, role, o.lock_mode)));
 }
 
 // ---------- the dashboard ----------
@@ -277,7 +277,21 @@ async function adsView(app) {
       : h('p', { class: 'mute' }, h('span', {}, 'Add a verified MonCash, NatCash or bank account first.'), ' ', h('a', { href: '#profile/pay' }, 'Payment accounts')));
   const buyBox = h('div', { class: 'hidden' }, h('label', {}, 'I can pay with (tick all you want)'),
     h('div', { class: 'ticks' }, ['MONCASH', 'NATCASH', 'BANK'].map((tp) => tick(tp, PAY_NAME[tp]))));
+  // Sell ads: lock the USDT now, or post fast and lock when a buyer orders.
+  let lockMode = 'NOW';
+  const lockSeg = h('div', { class: 'lockpick' });
+  const feeTxt = h('span', {});
+  const paintLock = () => {
+    const opt = (v, title, sub) => h('button', { type: 'button', class: 'lockopt' + (lockMode === v ? ' on' : ''), onclick: () => { lockMode = v; paintLock(); } },
+      h('b', {}, t(title)), h('small', {}, t(sub)));
+    lockSeg.replaceChildren(h('label', {}, t('When do you lock the USDT?')),
+      h('div', { class: 'lockopts' },
+        opt('NOW', 'Lock now (more trust)', 'Your USDT is locked when you post. Buyers see "USDT locked" and can pay right away.'),
+        opt('MATCH', 'Lock when a buyer orders (faster)', `Post without USDT. When a buyer orders you have ${cfg.match_lock_min || 30} minutes to deposit and lock. If you miss it, the buyer can review you, and 3 misses in 30 days pauses these ads for 7 days.`)));
+    feeTxt.textContent = side === 'BUY' ? t('Buy ads lock nothing. The seller locks for each order.') : lockMode === 'MATCH' ? t('Nothing is locked now. You lock for each order.') : t('Sell ads lock your USDT now.');
+  };
   const paintSide = () => {
+    sellBox.classList.toggle('hidden', side !== 'SELL'); lockSeg.classList.toggle('hidden', side !== 'SELL'); paintLock();
     sideSeg.replaceChildren(h('button', { type: 'button', class: 'sell' + (side === 'SELL' ? ' on' : ''), onclick: () => { side = 'SELL'; paintSide(); } }, 'I sell USDT/USDC (I get HTG)'),
       h('button', { type: 'button', class: 'buy' + (side === 'BUY' ? ' on' : ''), onclick: () => { side = 'BUY'; paintSide(); } }, 'I buy USDT/USDC (I pay HTG)'));
     sellBox.classList.toggle('hidden', side !== 'SELL'); buyBox.classList.toggle('hidden', side !== 'BUY');
@@ -294,19 +308,19 @@ async function adsView(app) {
       h('div', {}, h('label', {}, 'Price (HTG for 1)'), inp('price_htg', '140')),
       h('div', {}, h('label', {}, 'Amount'), inp('amount', '100'))),
     worth,
-    sellBox, buyBox,
+    sellBox, buyBox, lockSeg,
     h('details', { class: 'dmore' }, h('summary', {}, h('span', {}, 'Smallest and biggest order'), ' ', h('em', {}, 'Optional')),
       h('p', { class: 'mute small' }, 'Leave empty: people can take from 500 HTG up to the whole ad.'),
       h('div', { class: 'row' },
         h('div', {}, h('label', {}, 'Smallest order (HTG)'), inp('min_order_htg', '500')),
         h('div', {}, h('label', {}, 'Biggest order (HTG)'), inp('max_order_htg')))),
     h('div', { class: 'feebox' },
-      h('p', {}, icon('lock'), ' ', h('span', {}, 'Sell ads lock your USDT now.'), ' ', h('span', {}, 'The seller pays'), ` ${Number(cfg.fee_rate) * 100}%.`),
+      h('p', {}, icon('lock'), ' ', feeTxt, ' ', h('span', {}, 'The seller pays'), ` ${Number(cfg.fee_rate) * 100}%.`),
       Number(cfg.lock_fee) > 0 ? h('p', {}, icon('receipt'), ' ', h('span', {}, 'The buyer pays the lock fee per order:'), ` ${cfg.lock_fee} USDT.`) : null),
     h('div', { class: 'gactions' },
       h('button', { class: 'btn', onclick: act(async () => {
         const b = { side, asset: assetSel.value, price_htg: f.price_htg.value, amount: f.amount.value, min_order_htg: f.min_order_htg.value, max_order_htg: f.max_order_htg.value };
-        if (side === 'SELL') b.payment_method_ids = [...sellBox.querySelectorAll('input:checked')].map((x) => x.value);
+        if (side === 'SELL') { b.payment_method_ids = [...sellBox.querySelectorAll('input:checked')].map((x) => x.value); b.lock_mode = lockMode; }
         else b.pay_types = [...buyBox.querySelectorAll('input:checked')].map((x) => x.value);
         if (!(b.payment_method_ids || b.pay_types).length) throw new Error(t('Tick at least one payment method.'));
         await api('POST', '/ads', b); toast(t('Ad posted.')); window.__adForm = false; me = await api('GET', '/me'); route();
@@ -322,7 +336,7 @@ async function adsView(app) {
     h('div', { class: 'adtop' }, h('span', { class: 'aside ' + (a.side === 'SELL' ? 'out' : 'in') }, a.side === 'SELL' ? 'Sell' : 'Buy'), h('b', {}, a.asset),
       h('span', { class: 'pill ' + (a.status === 'ACTIVE' ? 'good' : a.status === 'PAUSED' ? 'warn' : '') }, a.status === 'ACTIVE' ? 'Active' : a.status === 'PAUSED' ? 'Paused' : 'Closed')),
     h('div', { class: 'adprice' }, money(a.price_htg), h('small', {}, ' HTG')),
-    kv([['Left', usd2(a.remaining) + ' ' + a.asset], ['Locked', usd2(a.reserved) + ' ' + a.asset], ['Per order', money(a.min_order_htg, 0) + ' – ' + money(a.max_order_htg, 0) + ' HTG']]),
+    kv([['Left', usd2(a.remaining) + ' ' + a.asset], a.side === 'BUY' ? null : a.lock_mode === 'MATCH' ? ['Lock', t('When a buyer orders')] : ['Locked', usd2(a.reserved) + ' ' + a.asset], ['Per order', money(a.min_order_htg, 0) + ' – ' + money(a.max_order_htg, 0) + ' HTG']]),
     payChips(a),
     a.status === 'CLOSED' ? null : h('div', { class: 'gactions' },
       a.status === 'ACTIVE' ? h('button', { class: 'btn alt sm', onclick: set(a, 'PAUSED') }, 'Pause') : h('button', { class: 'btn alt sm', onclick: set(a, 'ACTIVE') }, 'Resume'),

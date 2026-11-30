@@ -50,6 +50,7 @@ api.get('/config', wrap(async () => ({
   withdraw_fee: config.withdrawFee,
   lock_fee: config.lockFee,
   match_lock_min: config.matchLockMin,
+  site_url: config.siteUrl,
   chain: isMock() ? null : { chain_id: config.evmChainId, contract: config.evmContract, app_wallet: evm.appWalletAddress(),
     tokens: { USDT: config.tokenUsdt, USDC: config.tokenUsdc || null } },
   terms_version: config.termsVersion,
@@ -143,6 +144,14 @@ api.get('/public/ads', wrap(async (req) => (await ads.listAds({ side: req.query.
     id_verified: a.id_verified, has_avatar: a.has_avatar, is_business: a.is_business, business_type: a.business_type, id: a.owner_id, completion_pct: a.completion_pct, avg_release_min: a.avg_release_min,
     owner: a.public_name ? a.owner_name : rest.length ? `${first} ${rest[rest.length - 1][0]}.` : first };
 })));
+
+// One ad, for a shared link. Same short name as the market. Works logged in or not.
+api.get('/public/ad/:id', wrap(async (req) => {
+  const a = await ads.getPublicAd(req.params.id);
+  if (!a) throw notFound('This ad does not exist.');
+  const { owner_name, public_name, posters, ...rest } = a;
+  return { ...rest, pay_types: a.pay_types || [a.pay_type], owner_name: public_name ? owner_name : shortName(owner_name) };
+}));
 
 // Public business pages: anyone can look at a trader before buying. Personal names are shortened (Jean B.).
 const shortName = (n) => { const [first, ...rest] = String(n).trim().split(/\s+/); return rest.length ? `${first} ${rest[rest.length - 1][0]}.` : first; };

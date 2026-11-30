@@ -5,6 +5,7 @@ import { api } from './routes.js';
 import { geoGuard, readToken } from './auth.js';
 import { HttpError } from './errors.js';
 import { config } from './config.js';
+import { shareLinkPage } from './share.js';
 
 // The visitor's real address. The site sits behind Cloudflare, so req.ip is a Cloudflare server
 // (shared by thousands of people). Cloudflare puts the real one in CF-Connecting-IP.
@@ -60,6 +61,8 @@ export function buildApp() {
   app.use('/api/kyc/file', express.raw({ type: () => true, limit: '26mb' })); // ID photos and video arrive as raw bytes
   app.use(express.json({ limit: '100kb' }));
   app.use('/api', geoGuard, api);
+  // Share links: ayitip2p.com/a/<ad id> -> preview card for social apps, then the ad in the app.
+  app.get('/a/:id', (req, res, next) => shareLinkPage(req, res).catch(next));
   app.use(express.static(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public')));
 
   app.use((err, _req, res, _next) => {

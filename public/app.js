@@ -67,6 +67,11 @@ async function route() {
     renderNav();
     try { return await publicProfileView(app, location.hash.split('/')[1]); } catch (e) { return app.append(h('div', { class: 'card' }, h('p', {}, e.message))); }
   }
+  if (location.hash.startsWith('#ad/')) { // a shared ad link: works logged in or not
+    if (token && !me) { try { me = await api('GET', '/me'); } catch {} }
+    renderNav();
+    try { return await sharedAdView(app, location.hash.split('/')[1]); } catch (e) { return app.append(h('div', { class: 'card' }, h('p', {}, e.message))); }
+  }
   if (!token && location.hash === '#safety') { renderNav(); return safetyView(app); }
   if (location.hash === '#login') { if (token) return go('home'); renderNav(); return loginView(app); }
   if (!token) { renderNav(); return authView(app); }
@@ -85,10 +90,10 @@ const PAGES = {
   deposit: ['home', 'download', 'Deposit to sell'], receive: ['home', 'inbox', 'Receive'], withdraw: ['home', 'upload', 'Withdraw'],
   profile: ['profile', 'user', 'My account'], 'profile/account': ['profile', 'user', 'My account'], 'profile/business': ['profile/business', 'building', 'Business profile'],
   'profile/pay': ['profile/pay', 'bank', 'Payment accounts'], 'profile/password': ['profile/password', 'lock', 'Password'],
-  linked: ['linked', 'link', 'Add extra accounts to receive'], safety: ['safety', 'shield', 'Safety'], notes: ['notes', 'bell', 'Notifications'],
+  linked: ['linked', 'link', 'Add extra accounts to receive'], safety: ['safety', 'shield', 'Safety'], notes: ['notes', 'bell', 'Notifications'], ad: ['market', 'chart', 'MarketPlace'],
   staff: ['staff', 'scale', 'Staff'], admin: ['admin', 'gear', 'Admin'], dispute: ['staff', 'scale', 'Dispute'],
 };
-const isPublicHash = () => { const x = location.hash; return x === '#welcome' || x === '#login' || x.startsWith('#u/') || (!token && x.startsWith('#legal')); };
+const isPublicHash = () => { const x = location.hash; return x === '#welcome' || x === '#login' || x.startsWith('#u/') || (!token && x.startsWith('#ad/')) || (!token && x.startsWith('#legal')); };
 // The Live MarketPlace: logged in = the real market page. Not logged in = the live market on the home page.
 function goLive() {
   if (token) return go('market');
@@ -282,7 +287,7 @@ function authCard(startMode = 'signup') {
   const email = h('input', { type: 'email', placeholder: 'you@gmail.com', autocomplete: 'email' });
   const code = h('input', { placeholder: byEmail ? 'Email code' : 'SMS code', inputmode: 'numeric', autocomplete: 'one-time-code' });
   const pwNew = pwInput('new-password'), pwIn = pwInput('current-password'), pwReset = pwInput('new-password');
-  const done = (r) => { token = r.token; localStorage.setItem('token', token); me = null; go('home'); };
+  const done = (r) => { token = r.token; localStorage.setItem('token', token); me = null; let back = null; try { back = sessionStorage.getItem('afterLogin'); sessionStorage.removeItem('afterLogin'); } catch {} go(back || 'home'); };
   let mode = startMode, how = 'pw'; // log in: 'pw' password, 'code' email code, 'reset' forgot password
   const agree = h('input', { type: 'checkbox', class: 'chk' });
   const agreeBox = h('label', { class: 'agree' }, agree, h('span', {}, 'I am 18 or older. I read and accept the ', h('a', { href: '#legal/terms', target: '_blank' }, 'Terms and Conditions'), ' and the ', h('a', { href: '#legal/privacy', target: '_blank' }, 'Privacy Policy'),
@@ -395,6 +400,99 @@ async function publicAds(app) {
   } catch (e) { wrap.append(h('p', { class: 'mute' }, 'Could not load ads.')); }
 }
 
+// ---------- share an ad ----------
+// Every ad has a short link: ayitip2p.com/a/<id>. On WhatsApp, Facebook, X or Telegram it shows a preview card,
+// and a click opens the ad here. People share their own ads (or any ad) so more buyers and sellers see them.
+const adLink = (a) => (cfg.site_url || location.origin) + '/a/' + a.id;
+function shareMsg(a, mine) {
+  const L = typeof lang !== 'undefined' ? lang : 'en';
+  // Personal names go out short (Jean B.), like on the public market. Business names stay whole.
+  const full = String(a.owner_name || a.owner || '').trim(), parts = full.split(/\s+/);
+  const name = a.public_name || parts.length < 2 ? full : `${parts[0]} ${parts[parts.length - 1][0]}.`;
+  const amt = `${usd2(a.remaining)} ${a.asset}`, price = `${money(a.price_htg)} HTG`;
+  const pays = (a.pay_types || [a.pay_type]).map((x) => PAY_NAME[x] || x).join(', ');
+  const W = {
+    ht: { sell: mine ? `Mwen vann ${amt} @ ${price} sou Ayiti P2P.` : `${name} ap vann ${amt} @ ${price} sou Ayiti P2P.`,
+          buy: mine ? `Mwen achte ${amt} @ ${price} sou Ayiti P2P.` : `${name} ap achte ${amt} @ ${price} sou Ayiti P2P.`,
+          payS: `Peye ak ${pays}.`, payB: `Peman ak ${pays}.`, now: 'USDT a deja kadnase: ou peye san pè.', match: 'USDT a ap kadnase lè w kòmande. Peye sèlman apre li kadnase.', go: 'Kòmande la a' },
+    fr: { sell: mine ? `Je vends ${amt} à ${price} sur Ayiti P2P.` : `${name} vend ${amt} à ${price} sur Ayiti P2P.`,
+          buy: mine ? `J'achète ${amt} à ${price} sur Ayiti P2P.` : `${name} achète ${amt} à ${price} sur Ayiti P2P.`,
+          payS: `Payez avec ${pays}.`, payB: `Paiement par ${pays}.`, now: 'Les USDT sont déjà verrouillés : vous payez sans risque.', match: 'Les USDT sont verrouillés à la commande. Payez seulement après.', go: 'Commandez ici' },
+    en: { sell: mine ? `I'm selling ${amt} at ${price} on Ayiti P2P.` : `${name} is selling ${amt} at ${price} on Ayiti P2P.`,
+          buy: mine ? `I'm buying ${amt} at ${price} on Ayiti P2P.` : `${name} is buying ${amt} at ${price} on Ayiti P2P.`,
+          payS: `Pay with ${pays}.`, payB: `Paid by ${pays}.`, now: 'The USDT is already locked: you pay safely.', match: 'The USDT is locked when you order. Pay only after that.', go: 'Order here' },
+  }[L] || null;
+  const w = W || { sell: '', buy: '' };
+  const lines = a.side === 'SELL' ? [w.sell, w.payS, a.lock_mode === 'MATCH' ? w.match : w.now] : [w.buy, w.payB];
+  return { text: lines.join(' '), go: w.go };
+}
+function shareAd(a, intro) {
+  const url = adLink(a);
+  const mine = !!(me && me.user && (a.owner_id || a.user_id) === me.user.id);
+  const m = shareMsg(a, mine);
+  const box = h('textarea', { class: 'sharetext', rows: 4 });
+  box.value = `${m.text}\n👉 ${m.go}: ${url}`;
+  const msg = () => box.value, plain = () => box.value.replace(url, '').replace(/\n?👉[^\n]*:\s*$/, '').trim();
+  const enc = encodeURIComponent;
+  const copy = async (txt, ok) => { try { await navigator.clipboard.writeText(txt); toast(ok); } catch { box.select(); document.execCommand && document.execCommand('copy'); toast(ok); } };
+  const app = (cls, label, href) => h('a', { class: 'shareapp ' + cls, href, target: '_blank', rel: 'noopener' }, h('span', { class: 'sdot' }), h('span', {}, label));
+  const linkRow = h('div', { class: 'sharelink' }, h('input', { value: url, readonly: true, onclick: (e) => e.target.select() }),
+    h('button', { type: 'button', class: 'btn sm', onclick: () => copy(url, t('Link copied.')) }, icon('copy'), ' ', h('span', {}, t('Copy link'))));
+  const body = h('div', { class: 'sharebox' },
+    intro ? h('p', { class: 'shareintro' }, intro) : null,
+    h('p', { class: 'mute' }, t('Post this on your social media. People who click it land on this ad on Ayiti P2P.')),
+    box,
+    h('div', { class: 'shareapps' },
+      app('wa', 'WhatsApp', 'https://wa.me/?text=' + enc(msg())),
+      app('fb', 'Facebook', 'https://www.facebook.com/sharer/sharer.php?u=' + enc(url)),
+      app('x', 'X', 'https://twitter.com/intent/tweet?text=' + enc(plain()) + '&url=' + enc(url)),
+      app('tg', 'Telegram', 'https://t.me/share/url?url=' + enc(url) + '&text=' + enc(plain())),
+      h('button', { type: 'button', class: 'shareapp ig', onclick: () => copy(msg(), t('Text copied. Paste it in your Instagram or TikTok post, story or bio.')) }, h('span', { class: 'sdot' }), h('span', {}, 'Instagram / TikTok')),
+      navigator.share ? h('button', { type: 'button', class: 'shareapp more', onclick: () => navigator.share({ title: 'Ayiti P2P', text: plain(), url }).catch(() => {}) }, icon('share'), h('span', {}, t('Other apps'))) : null),
+    linkRow);
+  // The links use the text as it is when clicked (people can edit it first).
+  box.addEventListener('input', () => {
+    const [wa, , x, tg] = body.querySelectorAll('a.shareapp');
+    wa.href = 'https://wa.me/?text=' + enc(msg());
+    x.href = 'https://twitter.com/intent/tweet?text=' + enc(plain()) + '&url=' + enc(url);
+    tg.href = 'https://t.me/share/url?url=' + enc(url) + '&text=' + enc(plain());
+  });
+  modal(t('Share this ad'), body, [{ label: t('Close') }]);
+}
+
+// A shared link (ayitip2p.com/a/<id> opens #ad/<id>). Logged in: straight to the order screen.
+// Not logged in: the ad, and a way to sign up or log in that comes back to this ad.
+async function sharedAdView(app, id) {
+  const a = await api('GET', '/public/ad/' + id);
+  const gone = !a.open;
+  if (!gone && token && me && a.owner_id !== me.user.id) return takeAd(a);
+  const P = Number(a.price_htg), pays = (a.pay_types || [a.pay_type]);
+  const later = (hash) => () => {
+    try { sessionStorage.setItem('afterLogin', 'ad/' + a.id); } catch {}
+    if (hash === 'login') return go('login');
+    location.hash = 'welcome'; setTimeout(() => document.getElementById('join')?.scrollIntoView({ behavior: 'smooth' }), 600);
+  };
+  const sell = a.side === 'SELL';
+  app.append(h('div', { class: 'card narrow sharedad' },
+    h('div', { class: 'sadtop' }, h('span', { class: 'aside ' + (sell ? 'out' : 'in') }, sell ? t('Sells') : t('Buys')), h('b', {}, a.asset),
+      gone ? h('span', { class: 'pill' }, t('No longer available')) : h('span', { class: 'pill good' }, t('Open'))),
+    h('div', { class: 'tcard' }, avatarEl(a.owner_id, a.owner_name, a.has_avatar),
+      h('div', {}, h('b', {}, a.owner_name, a.id_verified ? h('span', { class: 'vtick', title: 'ID verified' }, '✓') : null), h('div', { class: 'mute' }, whoLine(a)), repBadges(a),
+        h('a', { href: '#u/' + a.owner_id, class: 'plink' }, t('See full profile, posters and reviews ›')))),
+    h('div', { class: 'sadprice' }, h('div', { class: 'lab' }, t('Price')), h('div', { class: 'price' }, money(P), h('small', {}, ' HTG')), h('div', { class: 'mute' }, h('span', {}, t('for 1')), ' ' + a.asset)),
+    h('div', { class: 'kv' }, kv([[t('Available'), `${usd2(a.remaining)} ${a.asset}  (≈ ${money(Number(a.remaining) * P, 0)} HTG)`],
+      [t('Per order'), `${money(a.min_order_htg, 0)} – ${money(a.max_order_htg, 0)} HTG`], [sell ? t('Seller accepts') : t('Buyer pays with'), pays.map((x) => PAY_NAME[x] || x).join(', ')]])),
+    payChips(a), lockBadge(a),
+    gone ? h('p', { class: 'mute' }, t('This ad is closed or sold out. See the other ads on the MarketPlace.')) : scamRule(true),
+    h('div', { class: 'gactions' },
+      gone ? h('button', { class: 'btn', onclick: () => (token ? go('market') : goLive()) }, t('See all ads'))
+        : token && me && a.owner_id === me.user.id ? [h('button', { class: 'btn', onclick: () => shareAd(a) }, icon('share'), ' ', h('span', {}, t('Share this ad'))), h('button', { class: 'btn alt', onclick: () => go('ads') }, t('My ads'))]
+        : [h('button', { class: 'btn ' + (sell ? 'good' : 'danger'), onclick: later('welcome') }, sell ? t('Create a free account to buy') : t('Create a free account to sell')),
+           h('button', { class: 'btn alt', onclick: later('login') }, t('Log in'))]),
+    !gone && !token ? h('p', { class: 'mute center' }, t('After you log in, you come right back to this ad.')) : null,
+    !gone ? h('button', { type: 'button', class: 'linkbtn sharebtn', onclick: () => shareAd(a) }, icon('share'), ' ', h('span', {}, t('Share this ad'))) : null));
+}
+
 // ---------- market ----------
 let marketSide = 'SELL'; // SELL ads = you buy USDT
 async function marketView(app) {
@@ -416,7 +514,9 @@ async function marketView(app) {
         h('div', {}, usd(a.remaining) + ' ' + a.asset, h('span', { class: 'mute' }, ` ≈ ${money(Number(a.remaining) * Number(a.price_htg), 0)} HTG`)),
         h('div', { class: 'mute' }, `Per order: ${money(a.min_order_htg, 0)} – ${money(a.max_order_htg, 0)} HTG`),
         payChips(a), lockBadge(a)),
-      a.owner_id === me.user.id ? h('span', { class: 'mute' }, 'your ad') : h('button', { class: 'btn sm ' + (marketSide === 'SELL' ? 'good' : 'danger'), onclick: () => takeAd(a) }, (marketSide === 'SELL' ? t('Buy USDT') : t('Sell USDT')))))) : h('p', { class: 'mute' }, 'No ads yet.'));
+      h('div', { class: 'adbtns' },
+        a.owner_id === me.user.id ? h('span', { class: 'mute' }, 'your ad') : h('button', { class: 'btn sm ' + (marketSide === 'SELL' ? 'good' : 'danger'), onclick: () => takeAd(a) }, (marketSide === 'SELL' ? t('Buy USDT') : t('Sell USDT'))),
+        h('button', { type: 'button', class: 'ibtn sm', title: t('Share this ad'), 'aria-label': t('Share this ad'), onclick: () => shareAd(a) }, icon('share')))))) : h('p', { class: 'mute' }, 'No ads yet.'));
   });
   [asset, pay, who].forEach((s) => s.addEventListener('change', load));
   app.append(h('div', { class: 'card' },
@@ -622,7 +722,8 @@ function takeAd(a) {
       if (!r.verified) { toast('Saved, but the name does not match your ID yet. Staff must approve it.', true); }
       takeAd(a);
     }) }, 'Save account'));
-  const body = [h('button', { class: 'back', onclick: route }, '← Back to market'),
+  const body = [h('div', { class: 'backrow' }, h('button', { class: 'back', onclick: () => location.hash.startsWith('#ad/') ? go('market') : route() }, '← Back to market'),
+      h('button', { type: 'button', class: 'linkbtn sharebtn', onclick: () => shareAd(a) }, icon('share'), ' ', h('span', {}, t('Share this ad')))),
     h('h2', {}, `${a.side === 'SELL' ? t('Buy USDT') : t('Sell USDT')} @ ${money(a.price_htg)} HTG`),
     h('div', { class: 'tcard' }, avatarEl(a.owner_id, a.owner_name, a.has_avatar),
       h('div', {}, h('b', {}, a.owner_name), h('div', { class: 'mute' }, whoLine(a) + ' · member since ' + new Date(a.member_since).toLocaleDateString([], { month: 'short', year: 'numeric' })), a.bio ? h('div', { class: 'bio' }, a.bio) : null, repBadges(a),

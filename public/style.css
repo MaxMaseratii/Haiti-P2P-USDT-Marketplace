@@ -1071,3 +1071,33 @@ body.dash .hb-btn { display:none; }
 .note.new .nbody b { color:var(--good); }
 .note small { flex:none; }
 .tick.alerttick { margin:12px 0 4px; }
+
+/* Share an ad */
+.backrow { display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; }
+.sharebtn { display:inline-flex; align-items:center; gap:4px; font-weight:700; }
+.adbtns { display:flex; align-items:center; gap:8px; }
+.ibtn.sm { width:34px; height:34px; border-radius:9px; }
+.sharebox { display:flex; flex-direction:column; gap:12px; }
+.shareintro { font-weight:700; color:var(--good); margin:0; }
+.sharebox .mute { margin:0; }
+.sharetext { width:100%; resize:vertical; font:inherit; font-size:14px; line-height:1.45; }
+.shareapps { display:grid; grid-template-columns:repeat(3, 1fr); gap:8px; }
+.shareapp { display:flex; align-items:center; justify-content:center; gap:8px; padding:11px 8px; border-radius:12px; border:1px solid var(--line); background:var(--card); color:var(--ink); font:inherit; font-weight:700; font-size:14px; text-decoration:none; cursor:pointer; }
+.shareapp:hover { background:var(--soft); }
+.shareapp .sdot { width:10px; height:10px; border-radius:50%; flex:none; }
+.shareapp.wa .sdot { background:#25d366; } .shareapp.fb .sdot { background:#1877f2; } .shareapp.x .sdot { background:var(--ink); }
+.shareapp.tg .sdot { background:#229ed9; } .shareapp.ig .sdot { background:linear-gradient(45deg,#f9ce34,#ee2a7b,#6228d7); }
+.shareapp.ig { grid-column:span 2; }
+.sharelink { display:flex; gap:8px; }
+.sharelink input { flex:1; min-width:0; font-size:13px; }
+.sharelink .btn { white-space:nowrap; display:inline-flex; align-items:center; gap:4px; }
+@media (max-width:520px) { .shareapps { grid-template-columns:1fr 1fr; } .shareapp.ig { grid-column:span 2; } .shareapp.more { grid-column:span 2; } }
+.sharedad { display:flex; flex-direction:column; gap:14px; }
+.sharedad .sadtop { display:flex; align-items:center; gap:10px; }
+.sharedad .sadtop .pill { margin-left:auto; }
+.sharedad .sadprice .price { font-size:34px; }
+.sharedad .badge { align-self:flex-start; }
+.sharedad .gactions { display:flex; gap:10px; flex-wrap:wrap; }
+.sharedad .gactions .btn { flex:1; min-width:180px; }
+.sharedad .sharebtn { align-self:center; }
+.linkviews { display:flex; align-items:center; gap:4px; margin-top:6px; }

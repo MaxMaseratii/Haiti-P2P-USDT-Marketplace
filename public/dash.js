@@ -323,7 +323,9 @@ async function adsView(app) {
         if (side === 'SELL') { b.payment_method_ids = [...sellBox.querySelectorAll('input:checked')].map((x) => x.value); b.lock_mode = lockMode; }
         else b.pay_types = [...buyBox.querySelectorAll('input:checked')].map((x) => x.value);
         if (!(b.payment_method_ids || b.pay_types).length) throw new Error(t('Tick at least one payment method.'));
-        await api('POST', '/ads', b); toast(t('Ad posted.')); window.__adForm = false; me = await api('GET', '/me'); route();
+        const made = await api('POST', '/ads', b); toast(t('Ad posted.')); window.__adForm = false; me = await api('GET', '/me'); await route();
+        // Right away: share it, so more people see it than only the ones already on the site.
+        if (made && made.id) shareAd(made, t('Your ad is live. Share it on your social media so more people see it.'));
       }) }, icon('megaphone'), ' ', h('span', {}, 'Post an ad')),
       mine.length ? h('button', { class: 'btn alt', onclick: () => { form.classList.add('hidden'); window.__adForm = false; } }, 'Cancel') : null));
   const updWorth = () => { const v = Number(f.price_htg.value) * Number(f.amount.value); worth.textContent = v > 0 ? '= ' + money(v, 0) + ' HTG' : ''; };
@@ -338,7 +340,9 @@ async function adsView(app) {
     h('div', { class: 'adprice' }, money(a.price_htg), h('small', {}, ' HTG')),
     kv([['Left', usd2(a.remaining) + ' ' + a.asset], a.side === 'BUY' ? null : a.lock_mode === 'MATCH' ? ['Lock', t('When a buyer orders')] : ['Locked', usd2(a.reserved) + ' ' + a.asset], ['Per order', money(a.min_order_htg, 0) + ' – ' + money(a.max_order_htg, 0) + ' HTG']]),
     payChips(a),
+    a.status === 'ACTIVE' && a.link_views > 0 ? h('div', { class: 'mute small linkviews' }, icon('eye'), ' ', h('span', {}, a.link_views + ' ' + t(a.link_views === 1 ? 'person opened your link' : 'people opened your link'))) : null,
     a.status === 'CLOSED' ? null : h('div', { class: 'gactions' },
+      a.status === 'ACTIVE' ? h('button', { class: 'btn sm', onclick: () => shareAd(a) }, icon('share'), ' ', h('span', {}, t('Share'))) : null,
       a.status === 'ACTIVE' ? h('button', { class: 'btn alt sm', onclick: set(a, 'PAUSED') }, 'Pause') : h('button', { class: 'btn alt sm', onclick: set(a, 'ACTIVE') }, 'Resume'),
       h('button', { class: 'btn alt sm dangertxt', onclick: () => modal(t('Close this ad?'), h('p', {}, t('What is left goes back to your available balance.')), [{ label: t('Keep') }, { label: t('Close'), cls: 'danger', run: set(a, 'CLOSED') }]) }, 'Close')));
   app.append(

@@ -27,7 +27,7 @@
   const errText = (e) => e?.shortMessage || e?.info?.error?.message || e?.reason || e?.message || String(e);
   const store = { get: (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private window */ } } };
 
-  let net = 'real', provider = null, signer = null, me = null, op = null, deployed = store.get('hp2p-deployed'), C = null;
+  let net = 'bnb', provider = null, signer = null, me = null, op = null, deployed = store.get('hp2p-deployed'), C = null;
 
   async function contracts() { if (!C) C = await (await fetch('owner/contracts.json')).json(); return C; }
   async function connect() {
@@ -68,7 +68,7 @@
       : `Real money on ${NETS[net].name}. Your wallet asks you to confirm. It costs a few cents of ${NETS[net].gas}. USDT on this network has ${NETS[net].dec} decimals.`;
     provider = signer = me = null; say('who', 'Network changed. Connect again.');
   });
-  $('deployNote').textContent = 'Real money. Your wallet asks you to confirm. It costs a few cents of ETH.';
+  $('deployNote').textContent = 'Real money on BNB Chain. People still receive USDT. Your wallet asks you to confirm. It costs a few cents of BNB.';
 
   // 2. connect
   act('connect', connect, 'who');
@@ -208,6 +208,9 @@
     $('cAddr').value = c.chain.contract;
     if (c.chain.app_wallet) $('topAddr').textContent = c.chain.app_wallet;
     const id = Number(c.chain.chain_id);
-    net = id === 56 ? 'bnb' : id === 137 ? 'polygon' : id === 10 ? 'optimism' : id === 421614 ? 'test' : 'real';
+    const pick = id === 56 ? 'bnb' : id === 137 ? 'polygon' : id === 10 ? 'optimism' : null;
+    if (!pick) return;
+    net = pick;
+    [...$('netSeg').children].forEach((x) => x.classList.toggle('on', x.dataset.net === net));
   }).catch(() => {});
 })();

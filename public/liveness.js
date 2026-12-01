@@ -82,19 +82,26 @@ function livenessCapture(opt) {
 
   let okSince = 0, base = null, firstSide = 0, lastOkAt = Date.now();
   function startRecording() {
-    if (recording) return; recording = true; started = Date.now();
+    if (recording) return; where = 'recorder'; recording = true; started = Date.now();
     const mime = ['video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4'].find((m) => window.MediaRecorder && MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(m));
-    rec = new MediaRecorder(stream, mime ? { mimeType: mime, videoBitsPerSecond: 700000 } : undefined);
+    try { rec = new MediaRecorder(stream, mime ? { mimeType: mime, videoBitsPerSecond: 700000 } : undefined); }
+    catch (e1) { try { rec = new MediaRecorder(stream); } catch (e2) { recording = false; throw e2; } }
     rec.ondataavailable = (e) => e.data.size && parts.push(e.data);
-    rec.onstop = () => { if (stopped) return; const blob = new Blob(parts, { type: rec.mimeType || 'video/webm' }); const secs = Math.round((Date.now() - started) / 1000); cleanup(); opt.onDone(blob, faces, secs); };
-    rec.start(1000); setTimeout(() => grab('FACE1'), 1200);
+    rec.onstop = () => { if (stopped) return; where = 'save'; const blob = new Blob(parts, { type: rec.mimeType || 'video/webm' }); const secs = Math.round((Date.now() - started) / 1000); cleanup(); opt.onDone(blob, faces, secs); };
+    rec.start(1000); where = 'video'; setTimeout(() => { try { grab('FACE1'); } catch (e) {} }, 1200);
   }
   function finish() { if (rec && rec.state !== 'inactive') rec.stop(); }
   function cleanup() { stopped = true; clearInterval(tick); clearInterval(loop); if (stream) stream.getTracks().forEach((tr) => tr.stop()); root.remove(); document.body.classList.remove('lv-open'); }
   close.onclick = () => { cleanup(); if (opt.onCancel) opt.onCancel(); };
 
   function next(s) { step = s; stepAt = Date.now(); base = null; }
-  function frame() {
+  let where = 'start', bad = 0;
+  function fail(e) {
+    if (stopped) return; const msg = (e && e.name ? e.name + ': ' : '') + (e && e.message ? e.message : String(e)) + ' [' + where + ']';
+    cleanup(); if (opt.onFail) opt.onFail(new Error(msg)); else if (opt.onCancel) opt.onCancel(new Error(msg));
+  }
+  function frame() { try { frameInner(); bad = 0; } catch (e) { if (++bad >= 3) fail(e); } }
+  function frameInner() {
     if (stopped) return;
     const l = look(); if (!l) return; detect();
     // A phone that cannot judge the picture must not trap the person: after 14 s start anyway (the staff still review the video).
@@ -129,11 +136,11 @@ function livenessCapture(opt) {
       const dx = base ? l.cx - base.cx : 0, spent = Date.now() - stepAt;
       if (step === 'left') {
         say('Turn your head slowly to ONE side', 'Then look back at the camera.');
-        if ((base && Math.abs(dx) > 0.045 && spent > 700) || spent > 9000) { firstSide = Math.sign(dx) || 1; mark('left'); grab('FACE2'); next('back'); }
+        if ((base && Math.abs(dx) > 0.045 && spent > 700) || spent > 9000) { firstSide = Math.sign(dx) || 1; mark('left'); try { grab('FACE2'); } catch (e) {} next('back'); }
       } else {
         say('Now turn to the OTHER side', '');
         const opposite = firstSide ? Math.sign(dx) === -firstSide : true;
-        if ((base && Math.abs(dx) > 0.045 && opposite && spent > 700) || spent > 9000) { mark('right'); grab('FACE3'); next('read'); script.classList.remove('hidden'); }
+        if ((base && Math.abs(dx) > 0.045 && opposite && spent > 700) || spent > 9000) { mark('right'); try { grab('FACE3'); } catch (e) {} next('read'); script.classList.remove('hidden'); }
       }
     } else if (step === 'back') {
       say('Good. Look at the camera.', '');
@@ -148,11 +155,13 @@ function livenessCapture(opt) {
   (async () => {
     try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } }, audio: true }); }
     catch (e) { cleanup(); if (opt.onCancel) opt.onCancel(new Error('Camera blocked. Allow the camera and microphone for this site, then try again.')); return; }
-    video.srcObject = stream; try { await video.play(); } catch (e) { /* autoplay is on */ }
-    say('Put your face in the oval', 'Good light on your face.');
-    loop = setInterval(frame, 220);
-    tick = setInterval(() => { if (!recording) return; const s = Math.round((Date.now() - started) / 1000); timer.textContent = '● ' + s + 's'; if (s >= 40) finish(); }, 1000);
-  })();
+    try {
+      where = 'camera'; video.srcObject = stream; try { await video.play(); } catch (e) { /* autoplay is on */ }
+      say('Put your face in the oval', 'Good light on your face.'); where = 'check';
+      loop = setInterval(frame, 220);
+      tick = setInterval(() => { try { if (!recording) return; const s = Math.round((Date.now() - started) / 1000); timer.textContent = '● ' + s + 's'; if (s >= 40) finish(); } catch (e) { fail(e); } }, 1000);
+    } catch (e) { fail(e); }
+  })().catch((e) => fail(e));
   return { close: () => { cleanup(); } };
 }
 window.livenessCapture = livenessCapture;

@@ -1530,21 +1530,27 @@ async function idCheckCard() {
   }));
   const canRecord = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder);
   // The full-screen face check (public/liveness.js) checks the light, finds the face, asks for a turn each way and the reading.
+  // If the face check cannot run on this phone, the phone's own camera records instead, so nobody is stuck.
+  const nativeCamera = (err) => { if (err) console.warn('face check failed:', err.message); toast(t('We open your phone camera instead. Record the video and read the sentence.')); try { vFile.click(); } catch {}
+    vBox.classList.remove('hidden'); vBox.replaceChildren(h('button', { class: 'btn big-btn', type: 'button', onclick: () => vFile.click() }, '🎥 ' + t('Open the phone camera'))); };
   const record = () => {
-    livenessCapture({
-      script: st.script,
-      onCancel: (err) => { if (err) toast(err.message); },
-      // Not wrapped in act(): act() drops the arguments, and this needs the video, the photos and the seconds.
-      onDone: async (blob, faces, secs) => {
-        try {
-          vBox.classList.remove('hidden'); vBox.replaceChildren(h('video', { src: URL.createObjectURL(blob), controls: true, playsinline: true }));
-          if (secs < 10) throw new Error('Too short. Follow the steps on the screen and say the whole sentence.');
-          await uploadVideo(blob);
-          const all = Object.keys(faces).length >= 3 ? faces : await framesFromVideo(blob, faces);
-          for (const kind of ['FACE1', 'FACE2', 'FACE3']) if (all[kind]) await sendFile(kind, all[kind]).catch(() => {});
-        } catch (e) { toast(e.message, true); }
-      },
-    });
+    try {
+      livenessCapture({
+        script: st.script,
+        onCancel: (err) => { if (err) toast(err.message); },
+        onFail: nativeCamera,
+        // Not wrapped in act(): act() drops the arguments, and this needs the video, the photos and the seconds.
+        onDone: async (blob, faces, secs) => {
+          try {
+            vBox.classList.remove('hidden'); vBox.replaceChildren(h('video', { src: URL.createObjectURL(blob), controls: true, playsinline: true }));
+            if (secs < 10) throw new Error('Too short. Follow the steps on the screen and say the whole sentence.');
+            await uploadVideo(blob);
+            const all = Object.keys(faces).length >= 3 ? faces : await framesFromVideo(blob, faces);
+            for (const kind of ['FACE1', 'FACE2', 'FACE3']) if (all[kind]) await sendFile(kind, all[kind]).catch(() => {});
+          } catch (e) { toast(e.message + (e.name === 'TypeError' ? ' [video]' : ''), true); }
+        },
+      });
+    } catch (e) { document.querySelectorAll('.lv').forEach((n) => n.remove()); document.body.classList.remove('lv-open'); nativeCamera(e); }
   };
 
   const send = h('button', { class: 'btn big-btn', type: 'button', onclick: act(async () => {

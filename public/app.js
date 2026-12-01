@@ -744,6 +744,12 @@ function takeAd(a) {
   }
   body.push(h('button', { class: 'btn big-btn', onclick: act(async () => {
     if (a.side === 'BUY' && !mine.length) throw new Error('Add a payment account first.');
+    // Getting gourdes: the USDT is locked from your Ayiti P2P account. Not there yet? Show how, only now.
+    if (a.side === 'BUY') {
+      const need = tail ? Number(a.remaining) : usdtOf();
+      const have = Number(((me.wallet || []).find((w) => w.asset === a.asset) || {}).available || 0);
+      if (have < need) return needUsdt(a.asset, need, have);
+    }
     const o = await api('POST', '/orders', { ad_id: a.id, amount: tail ? String(a.remaining) : usdtOf().toFixed(2), payment_method_id: a.side === 'BUY' ? pm.value : undefined, pay_type: a.side === 'SELL' ? payWith : undefined });
     go('order/' + o.id);
   }) }, 'Continue'));

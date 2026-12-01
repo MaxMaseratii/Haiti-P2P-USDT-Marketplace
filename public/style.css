@@ -1174,3 +1174,26 @@ body.dash .hb-btn { display:none; }
 .acclist { display:flex; flex-direction:column; gap:6px; margin-top:6px; }
 .accrow { display:flex; align-items:center; gap:8px; }
 @media (max-width:640px) { .adshub .hubbar { flex-direction:column; align-items:stretch; } .hubtools { justify-content:space-between; } }
+
+/* The 4 big choices */
+.ftiles { display:grid; grid-template-columns:repeat(4, 1fr); gap:14px; margin:0 0 18px; }
+.ftile { display:flex; flex-direction:column; align-items:flex-start; gap:12px; text-align:left; font:inherit; color:var(--ink); background:var(--card); border:1px solid var(--line); border-radius:20px; padding:20px; cursor:pointer; position:relative; min-height:170px; transition:transform .12s, box-shadow .12s, border-color .12s; }
+.ftile:hover { transform:translateY(-2px); box-shadow:0 10px 24px rgba(0,0,0,.07); }
+.ftile .fti { width:46px; height:46px; border-radius:14px; display:grid; place-items:center; }
+.ftile .fti .ic svg { width:24px; height:24px; }
+.ftile .ftt { display:flex; flex-direction:column; gap:6px; }
+.ftile .ftt b { font-size:18px; letter-spacing:-.01em; }
+.ftile .ftt small { color:var(--mute); font-size:13px; line-height:1.45; }
+.ftile .ftgo { position:absolute; top:18px; right:20px; font-size:22px; color:var(--mute); }
+.ftile.t1 .fti { background:var(--good-soft); color:var(--good); } .ftile.t1:hover { border-color:var(--good); }
+.ftile.t2 .fti { background:#e8f0ff; color:#1f5fd1; } .ftile.t2:hover { border-color:#1f5fd1; }
+.ftile.t3 .fti { background:var(--bad-soft); color:var(--bad); } .ftile.t3:hover { border-color:var(--bad); }
+.ftile.t4 .fti { background:var(--warn-soft); color:var(--warn); } .ftile.t4:hover { border-color:var(--warn); }
+@media (max-width:1100px) { .ftiles { grid-template-columns:1fr 1fr; } }
+@media (max-width:520px) { .ftiles { gap:10px; } .ftile { padding:14px; min-height:150px; gap:10px; } .ftile .ftt b { font-size:16px; } .ftile .ftt small { font-size:12px; } .ftile .ftgo { top:12px; right:14px; } }
+.rampbox { display:flex; flex-direction:column; gap:12px; }
+.ramplist { display:flex; flex-direction:column; gap:8px; }
+.rampcard { display:flex; align-items:center; gap:12px; text-align:left; font:inherit; color:var(--ink); background:var(--card); border:1px solid var(--line); border-radius:14px; padding:12px 14px; cursor:pointer; }
+.rampcard:hover { border-color:var(--good); }
+.rampdot { width:38px; height:38px; border-radius:11px; color:#fff; font-weight:800; display:grid; place-items:center; flex:none; }
+.rampt { flex:1; display:flex; flex-direction:column; gap:2px; }

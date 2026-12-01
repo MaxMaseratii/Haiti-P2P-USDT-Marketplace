@@ -134,10 +134,14 @@ async function depositView(app) {
   const amt = h('input', { inputmode: 'decimal', placeholder: '100' });
   const step = (n, title, sub, ...body) => h('div', { class: 'card dcard dstep' }, h('div', { class: 'dch' }, h('div', { class: 'dsn' }, String(n)), h('div', {}, h('h2', {}, title), sub ? h('p', {}, sub) : null)), ...body);
   const walletBox = u.wallet_addr
-    ? h('div', {}, h('div', { class: 'addr' }, h('span', { class: 'dstat ok' }, h('i'), 'Connected'), h('code', {}, u.wallet_addr), copyBtn(u.wallet_addr)),
+    ? h('div', {},
+      binanceSwitch(route),
+      h('div', { class: 'addr' }, h('span', { class: 'dstat ok' }, h('i'), 'Connected'), h('code', {}, u.wallet_addr), copyBtn(u.wallet_addr)),
       chain ? h('button', { class: 'btn alt sm', onclick: () => connectWallet(route) }, 'Change wallet') : null)
-    : h('div', {}, h('p', { class: 'mute' }, 'Use a wallet like MetaMask or Trust Wallet, on the Arbitrum network. You sign once to prove it is yours. It costs nothing.'),
-      h('button', { class: 'btn', onclick: () => connectWallet(route) }, icon('wallet'), ' ', h('span', {}, 'Connect my wallet')));
+    : h('div', {},
+      binanceSwitch(route),
+      h('p', { class: 'mute' }, t('Or use another wallet, such as MetaMask or Trust Wallet, on Arbitrum. You sign once. It costs nothing.')),
+      h('button', { class: 'btn alt', onclick: () => connectWallet(route) }, icon('wallet'), ' ', h('span', {}, 'Connect another wallet')));
   app.append(
     pageHead('Deposit to sell', 'Put USDT or USDC in your Ayiti P2P account. Then post an ad to sell it.', backHome()),
     h('div', { class: 'dgrid' },
@@ -265,9 +269,9 @@ async function withdrawView(app) {
 
 // ---------- Anons: post an ad, see my ads ----------
 async function adsView(app) {
-  const mine = await api('GET', '/my/ads');
+  const mine = await api('GET', '/my/ads').catch(() => []);
   const f = {};
-  const pms = me.payment_methods.filter((p) => p.verified && p.active !== false);
+  const pms = (me.payment_methods || []).filter((p) => p.verified && p.active !== false);
   const tick = (value, label, sub) => h('label', { class: 'tick' }, h('input', { type: 'checkbox', value, checked: true }), h('span', {}, h('b', {}, label), sub ? h('small', { class: 'mute' }, ' ' + sub) : null));
   let side = window.__adSide === 'BUY' ? 'BUY' : 'SELL'; window.__adSide = null;
   // The steps to finish before posting, right on this page (each one with its own button).
@@ -403,7 +407,7 @@ async function adsView(app) {
   const openForm = () => { form.classList.remove('hidden'); form.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
   app.append(
     pageHead('Ads', 'Post an ad and see your ads.', h('button', { class: 'btn sm', onclick: openForm }, icon('plus'), ' ', h('span', {}, 'Post an ad'))),
-    mine.length ? adsHub(mine) : null,
+    adsHub(mine || []),
     form);
 }
 
@@ -506,7 +510,7 @@ async function payLink(l, fee) {
   const data = { domain: td.domain, types: { EIP712Domain: [
     { name: 'name', type: 'string' }, { name: 'version', type: 'string' }, { name: 'chainId', type: 'uint256' }, { name: 'verifyingContract', type: 'address' }],
     ...td.types }, primaryType: 'Withdraw', message: td.value };
-  const signature = await window.ethereum.request({ method: 'eth_signTypedData_v4', params: [account, JSON.stringify(data)] });
+  const signature = await walletProvider().request({ method: 'eth_signTypedData_v4', params: [account, JSON.stringify(data)] });
   await api('POST', `/links/${l.id}/pay`, { deadline: td.value.deadline, signature });
   toast(t('Paid. The account is active.'));
 }
@@ -636,13 +640,53 @@ function readySteps(side, refresh, home) {
         : h('button', { type: 'button', class: 'btn sm ' + (x.optional ? 'alt' : 'good'), onclick: run[x.k] }, t(x.btn)))));
 }
 
+function binanceOn() {
+  return localStorage.getItem('ayiti_wallet') === 'binance' && !!(me && me.user && me.user.wallet_addr);
+}
+function binanceSwitch(refresh) {
+  const on = binanceOn();
+  return h('button', { type: 'button', class: 'bntog' + (on ? ' on' : ''), onclick: act(() => (on ? binanceOff(refresh) : connectBinance(refresh))) },
+    h('img', { src: 'img/brand/binance.png', alt: '' }),
+    h('span', { class: 'bnt' },
+      h('b', {}, t('Binance Wallet')),
+      h('small', {}, t('Cheaper than Transak. On 200 dollars you get 196.02 USDT. Transak gives 183.'))),
+    h('span', { class: 'switch' + (on ? ' on' : ''), 'aria-hidden': 'true' }, h('i')));
+}
+function binanceOff(refresh) {
+  localStorage.removeItem('ayiti_wallet');
+  toast(t('Binance Wallet is off. Your address stays until you connect another wallet.'));
+  refresh();
+}
+async function connectBinance(refresh) {
+  if (!cfg.chain) return toast(t('Test mode: no real wallet here.'), true);
+  const p = binanceProvider();
+  if (!p) return binanceOpen();
+  try {
+    await linkWalletWithSignature(p);
+    localStorage.setItem('ayiti_wallet', 'binance');
+    toast(t('Binance Wallet linked.'));
+    me = await api('GET', '/me');
+    refresh();
+  } catch (e) { return walletProblem(e, refresh); }
+}
+function binanceOpen() {
+  const url = (cfg.site_url || location.origin) + '/#deposit';
+  const deep = 'https://app.binance.com/cedefi/dapp-browser?url=' + encodeURIComponent(url);
+  return modal(t('Connect Binance Wallet'), h('div', { class: 'walletnote' },
+    h('p', {}, t('Open this page inside Binance Wallet, then turn the switch on and sign once. It is free.')),
+    h('a', { class: 'btn good', href: deep, target: '_blank', rel: 'noopener' }, t('Open in Binance')),
+    h('p', { class: 'mute small' }, t('On a computer: install the Binance Wallet extension, reload this page, and turn the switch on. Use Arbitrum.'))),
+    [{ label: t('Close') }]);
+}
+
 // Connect the USDT wallet. On a phone without a wallet app in the browser, explain how to open the site inside the wallet app.
 function connectWallet(refresh) {
   if (!cfg.chain) return toast(t('Test mode: no real wallet here.'), true);
   if (!window.ethereum) {
     const here = (cfg.site_url || location.origin).replace(/^https?:\/\//, '') + '/#ads';
     return modal(t('Connect your USDT wallet'), h('div', { class: 'walletnote' },
-      h('p', {}, t('Your wallet is an app like MetaMask or Trust Wallet. Open Ayiti P2P inside that app, then press "Connect my wallet".')),
+      binanceSwitch(refresh),
+      h('p', {}, t('Or open Ayiti P2P inside MetaMask or Trust Wallet, then press Connect my wallet.')),
       h('div', { class: 'walletapps' },
         h('a', { class: 'shareapp', href: 'https://metamask.app.link/dapp/' + here, target: '_blank', rel: 'noopener' }, h('span', { class: 'sdot mm' }), h('span', {}, t('Open in MetaMask'))),
         h('a', { class: 'shareapp', href: 'https://link.trustwallet.com/open_url?coin_id=60&url=' + encodeURIComponent('https://' + here), target: '_blank', rel: 'noopener' }, h('span', { class: 'sdot tw' }), h('span', {}, t('Open in Trust Wallet')))),
@@ -650,7 +694,10 @@ function connectWallet(refresh) {
       [{ label: t('Close') }]);
   }
   return (async () => {
-    try { await linkWalletWithSignature(); }
+    try {
+      localStorage.removeItem('ayiti_wallet');
+      await linkWalletWithSignature();
+    }
     catch (e) { return walletProblem(e, refresh); }
     toast(t('Wallet linked.')); me = await api('GET', '/me'); refresh();
   })();
@@ -738,9 +785,10 @@ function buyCardBox() {
 // Ayiti P2P sends people to the company's own site (external link). The company checks the ID, takes the card or
 // bank payment and sends USDT to the person's own wallet. Ayiti P2P never touches that money.
 const RAMPS = [
-  { id: 'ramp', name: 'Ramp', url: 'https://ramp.network/buy', pays: 'Card, bank, Apple Pay, Google Pay', price: 'about 2.9%', get: 'about 97 USDT', color: '#21bf73' },
-  { id: 'transak', name: 'Transak', url: 'https://transak.com/buy', pays: 'Card, bank, Apple Pay, Google Pay', price: 'about 3.5%', get: 'about 96 USDT', color: '#1461db' },
-  { id: 'moonpay', name: 'MoonPay', url: 'https://www.moonpay.com/buy', pays: 'Card, bank, Apple Pay, Google Pay', price: 'about 4.5%', get: 'about 95 USDT', color: '#7d00ff' },
+  { id: 'binance', name: 'Binance', url: 'https://www.binance.com/en/crypto/buy/USD/USDT', pays: 'Binance account', price: 'about 4 dollars', get: '196.02 USDT', note: 'on 200 dollars', color: '#F0B90B', best: true },
+  { id: 'transak', name: 'Transak', url: 'https://transak.com/buy', pays: 'Card, bank, Apple Pay, Google Pay', price: 'about 17 dollars', get: '183 USDT', note: 'on 200 dollars', color: '#1461db' },
+  { id: 'ramp', name: 'Ramp', url: 'https://ramp.network/buy', pays: 'Card, bank, Apple Pay, Google Pay', price: 'about 2.9%', get: 'about 97 USDT', note: 'typical, on 100', color: '#21bf73' },
+  { id: 'moonpay', name: 'MoonPay', url: 'https://www.moonpay.com/buy', pays: 'Card, bank, Apple Pay, Google Pay', price: 'about 4.5%', get: 'about 95 USDT', note: 'typical, on 100', color: '#7d00ff' },
 ];
 function changeMoneyBox() {
   return h('div', { class: 'card dcard buycard' },
@@ -749,14 +797,15 @@ function changeMoneyBox() {
     h('button', { class: 'btn good', onclick: rampPicker }, icon('card'), ' ', h('span', {}, t('See prices'))));
 }
 function rampPicker() {
-  const card = (r) => h('button', { type: 'button', class: 'rampcard', onclick: () => setTimeout(() => rampGo(r), 0) },
+  const card = (r) => h('button', { type: 'button', class: 'rampcard' + (r.best ? ' best' : ''), onclick: () => setTimeout(() => rampGo(r), 0) },
     h('span', { class: 'rampdot', style: 'background:' + r.color }, r.name[0]),
     h('span', { class: 'rampt' }, h('b', {}, r.name), h('small', { class: 'mute' }, r.pays)),
-    h('span', { class: 'rampt' }, h('b', { class: 'rampprice' }, r.get), h('small', { class: 'mute' }, r.price + ' on 100 USDT')));
-  modal(t('Prices to buy 100 USDT'), h('div', { class: 'rampbox' },
-    h('p', {}, t('These are typical prices, the way Transak and the others show them. The company shows the exact price before you pay. Pick one, then the steps, then their page.')),
+    h('span', { class: 'rampt' }, h('b', { class: 'rampprice' }, r.get), h('small', { class: 'mute' }, r.price + ' · ' + r.note)));
+  modal(t('Prices to change 200 dollars into USDT'), h('div', { class: 'rampbox' },
+    binanceSwitch(() => route()),
+    h('p', {}, t('A real check: 200 dollars. Binance returned 196.02 USDT. Transak would have returned 183. Binance is cheaper than Transak and the other card companies. Prices move. The company shows the exact price before you pay.')),
     h('div', { class: 'ramplist' }, RAMPS.map(card)),
-    h('p', { class: 'mute small' }, t('These are licensed companies, not Ayiti P2P. They check your ID. Ayiti P2P never sees your card or bank.'))),
+    h('p', { class: 'mute small' }, t('These companies are not Ayiti P2P. They check your ID. Ayiti P2P never sees your card or bank.'))),
     [{ label: t('Close') }]);
 }
 function rampGo(r) {
@@ -764,12 +813,20 @@ function rampGo(r) {
   const addr = w ? h('div', { class: 'addr' }, h('code', {}, w), copyBtn(w)) : null;
   modal(t('You are going to') + ' ' + r.name, h('div', { class: 'rampbox' },
     h('p', {}, t('You leave Ayiti P2P for a moment. On their site:')),
-    h('ol', { class: 'wsteps' },
-      h('li', {}, t('Choose to buy USDT (or USDC).')),
-      h('li', {}, h('b', {}, t('Network: Arbitrum.')), ' ', t('Never another network: the money can be lost.')),
-      h('li', {}, w ? t('Paste your wallet address (copy it here):') : t('Give the address of your own wallet (MetaMask or Trust Wallet). Connect it on Ayiti P2P first.'), addr),
-      h('li', {}, t('Pay. The USDT comes to your wallet, usually in a few minutes.')),
-      h('li', {}, t('Come back here and press "Deposit" to put it in your Ayiti P2P account.'))),
+    h('ol', { class: 'wsteps' }, r.id === 'binance'
+      ? [
+        h('li', {}, t('Buy USDT in Binance. On 200 dollars you keep about 196.02. A card company such as Transak would leave you about 183.')),
+        h('li', {}, h('b', {}, t('Withdraw on Arbitrum only.')), ' ', t('Another network can lose the money.')),
+        h('li', {}, w ? t('Paste this wallet address:') : t('Turn on Binance Wallet here first, so the address is yours.'), addr),
+        h('li', {}, t('Come back and press Deposit to put the USDT in your Ayiti P2P account.')),
+      ]
+      : [
+        h('li', {}, t('Choose to buy USDT (or USDC).')),
+        h('li', {}, h('b', {}, t('Network: Arbitrum.')), ' ', t('Never another network: the money can be lost.')),
+        h('li', {}, w ? t('Paste your wallet address (copy it here):') : t('Give the address of your own wallet. Turn on Binance Wallet, or connect MetaMask.'), addr),
+        h('li', {}, t('Pay. The USDT comes to your wallet, usually in a few minutes.')),
+        h('li', {}, t('Come back here and press "Deposit" to put it in your Ayiti P2P account.')),
+      ]),
     h('p', { class: 'mute small' }, t('This link opens their own website. Ayiti P2P is not part of the payment.'))),
     [{ label: t('Cancel') },
      w ? null : { label: t('Connect my wallet'), cls: 'alt', run: () => setTimeout(() => connectWallet(() => route()), 0) },

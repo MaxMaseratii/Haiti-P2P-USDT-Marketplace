@@ -1169,19 +1169,43 @@ function renderChat(col, v, msgs) {
 // ---------- real chain helpers (ESCROW_MODE=EVM) ----------
 const pad = (hex) => hex.replace(/^0x/, '').toLowerCase().padStart(64, '0');
 const toUnits = (v) => { const [i, f = ''] = String(v).split('.'); return BigInt(i + f.padEnd(6, '0').slice(0, 6)); };
-async function eth() {
-  if (!window.ethereum) throw new Error('No wallet found. Install a wallet like MetaMask.');
-  const [account] = await window.ethereum.request({ method: 'eth_requestAccounts' });
+// The wallet that signs. The Binance switch uses Binance only (window.binancew3w), never MetaMask by mistake.
+function binanceProvider() {
+  const w3 = window.binancew3w && window.binancew3w.ethereum;
+  if (w3) return w3;
+  const list = window.ethereum && window.ethereum.providers;
+  if (Array.isArray(list)) {
+    const hit = list.find((p) => p && p.isBinance);
+    if (hit) return hit;
+  }
+  if (window.ethereum && window.ethereum.isBinance) return window.ethereum;
+  return null;
+}
+function walletProvider() {
+  if (localStorage.getItem('ayiti_wallet') === 'binance') {
+    const b = binanceProvider();
+    if (b) return b;
+    const err = new Error(t('Open Ayiti P2P inside Binance Wallet, then turn the Binance switch on.'));
+    err.code = 'BINANCE_APP';
+    throw err;
+  }
+  return window.ethereum || null;
+}
+async function eth(provider) {
+  const p = provider || walletProvider();
+  if (!p) throw new Error('No wallet found. Install a wallet like MetaMask.');
+  const [account] = await p.request({ method: 'eth_requestAccounts' });
   const want = '0x' + Number(cfg.chain.chain_id).toString(16);
-  if ((await window.ethereum.request({ method: 'eth_chainId' })) !== want)
-    await window.ethereum.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: want }] });
+  if ((await p.request({ method: 'eth_chainId' })) !== want)
+    await p.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: want }] });
   return account;
 }
-async function linkWalletWithSignature() {
-  const account = await eth();
+async function linkWalletWithSignature(provider) {
+  const p = provider || walletProvider();
+  const account = await eth(p);
   const { message } = await api('GET', '/me/wallet-link-message');
   const hex = '0x' + [...new TextEncoder().encode(message)].map((b) => b.toString(16).padStart(2, '0')).join('');
-  const signature = await window.ethereum.request({ method: 'personal_sign', params: [hex, account] });
+  const signature = await p.request({ method: 'personal_sign', params: [hex, account] });
   await api('PUT', '/me/wallet-address', { wallet_addr: account, signature });
 }
 async function signRelease(orderId) {
@@ -1190,12 +1214,12 @@ async function signRelease(orderId) {
   const data = { domain: td.domain, types: { EIP712Domain: [
     { name: 'name', type: 'string' }, { name: 'version', type: 'string' }, { name: 'chainId', type: 'uint256' }, { name: 'verifyingContract', type: 'address' }],
     ...td.types }, primaryType: 'Release', message: td.value };
-  const sig = await window.ethereum.request({ method: 'eth_signTypedData_v4', params: [account, JSON.stringify(data)] });
+  const sig = await walletProvider().request({ method: 'eth_signTypedData_v4', params: [account, JSON.stringify(data)] });
   return { sig, deadline: td.deadline };
 }
 async function chainDeposit(asset, amount) {
   const account = await eth(); const token = cfg.chain.tokens[asset]; const v = toUnits(amount).toString(16);
-  const send = (to, data) => window.ethereum.request({ method: 'eth_sendTransaction', params: [{ from: account, to, data }] });
+  const send = (to, data) => walletProvider().request({ method: 'eth_sendTransaction', params: [{ from: account, to, data }] });
   await send(token, '0x095ea7b3' + pad(cfg.chain.contract) + pad(v));            // approve(escrow, amount)
   toast('Approved. Now confirm the deposit in your wallet.');
   await send(cfg.chain.contract, '0x47e7ef24' + pad(token) + pad(v));             // deposit(token, amount)
@@ -1209,7 +1233,7 @@ async function chainWithdraw(asset, amount, to) {
   const data = { domain: td.domain, types: { EIP712Domain: [
     { name: 'name', type: 'string' }, { name: 'version', type: 'string' }, { name: 'chainId', type: 'uint256' }, { name: 'verifyingContract', type: 'address' }],
     ...td.types }, primaryType: 'Withdraw', message: td.value };
-  const signature = await window.ethereum.request({ method: 'eth_signTypedData_v4', params: [account, JSON.stringify(data)] });
+  const signature = await walletProvider().request({ method: 'eth_signTypedData_v4', params: [account, JSON.stringify(data)] });
   const r = await api('POST', '/wallet/withdraw-gasless', { asset, amount, to, deadline: td.value.deadline, signature });
   toast(`Sent. ${r.receive} ${asset} is on the way. Your balance updates after a few blocks.`);
 }

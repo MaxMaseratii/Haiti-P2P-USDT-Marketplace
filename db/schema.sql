@@ -407,3 +407,17 @@ CREATE INDEX notifications_user ON notifications (user_id, created_at DESC);
 ALTER TABLE ads ADD COLUMN link_views integer NOT NULL DEFAULT 0;
 -- Where the buyer wants the USDT sent after release (the buyer sends it with one signature).
 ALTER TABLE orders ADD COLUMN payout_where text;
+-- Several wallets per account, each with a name. users.wallet_addr is the one in use now.
+-- The contract keeps USDT per address, so old wallets stay linked: their USDT and their orders stay reachable.
+CREATE TABLE user_wallets (
+  addr       text NOT NULL,
+  user_id    uuid NOT NULL REFERENCES users(id),
+  name       text,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX user_wallets_addr ON user_wallets (lower(addr));
+CREATE INDEX user_wallets_user ON user_wallets (user_id);
+-- Which wallet holds a SELL ad's reserve, and which wallets an order locked with (as on the chain).
+ALTER TABLE ads ADD COLUMN wallet_addr text;
+ALTER TABLE orders ADD COLUMN seller_addr text;
+ALTER TABLE orders ADD COLUMN buyer_addr text;

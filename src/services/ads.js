@@ -64,9 +64,10 @@ export async function createAd(user, b) {
     if (side === 'SELL' && lockMode === 'NOW') await wallet.lock(c, user.id, asset, reserve);
     const r = await c.query(
       `INSERT INTO ads (user_id, side, asset, price_htg, total_amount, remaining, min_order_htg, max_order_htg,
-                        pay_type, payment_method_id, fee_rate, reserved, pay_types, pay_methods, lock_mode)
-       VALUES ($1,$2,$3,$4,$5,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING *`,
-      [user.id, side, asset, price, amount, minHtg, maxHtg, types[0], pmIds2 ? pmIds2[0] : null, feeRate, reserve, types, pmIds2, lockMode]);
+                        pay_type, payment_method_id, fee_rate, reserved, pay_types, pay_methods, lock_mode, wallet_addr)
+       VALUES ($1,$2,$3,$4,$5,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING *`,
+      [user.id, side, asset, price, amount, minHtg, maxHtg, types[0], pmIds2 ? pmIds2[0] : null, feeRate, reserve, types, pmIds2, lockMode,
+        side === 'SELL' && lockMode === 'NOW' ? user.wallet_addr || null : null]);
     const names = (await c.query(`SELECT ${PAY_NAMES('a')} FROM ads a WHERE a.id=$1`, [r.rows[0].id])).rows[0].pay_names;
     return { ...r.rows[0], pay_names: names };
   });
@@ -76,7 +77,7 @@ export async function createAd(user, b) {
     catch (e) {
       console.error('reserve failed, closing ad', e.message);
       await setAdStatus(user, ad.id, 'CLOSED').catch(() => {});
-      throw conflict('Could not hold the funds on chain. Check your deposit has arrived and try again.', 'RESERVE_FAILED');
+      throw conflict('Could not hold the funds on chain. The USDT must be in the wallet you use now (Profile, My wallets). Check your deposit has arrived and try again.', 'RESERVE_FAILED');
     }
   }
   return ad;

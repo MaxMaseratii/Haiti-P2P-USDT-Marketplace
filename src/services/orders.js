@@ -174,6 +174,9 @@ export async function sellerLock(user, orderId) {
   const need = Number(o.amount) + Number(o.fee_amount);
   const have = Number(await wallet.available({ query: (...a) => q(...a) }, user.id, o.asset));
   if (have < need) throw bad(`You need ${need.toFixed(2)} ${o.asset} available to lock. You have ${have.toFixed(2)}. Deposit ${(need - have).toFixed(2)} more, then press Lock again.`, 'BALANCE');
+  // The contract keeps USDT per wallet: one of the seller's wallets must hold all of it.
+  if (!isMock() && !(await evm.sellerWalletFor(user.id, o.asset, need.toFixed(6))))
+    throw bad(`Your ${o.asset} is split between your wallets. One wallet must have ${need.toFixed(2)} ${o.asset}. Withdraw from one and deposit into the other, then press Lock again.`, 'WALLET_SPLIT');
   await confirmLock(orderId);
   const after = await getOrderRaw(orderId);
   if (after.state === 'ORDER_CREATED') throw conflict('The lock did not go through yet. Try again in a minute.', 'LOCK_PENDING');
@@ -305,7 +308,8 @@ export async function sellerConfirm(user, orderId, { sig, deadline } = {}) {
     if (!isMock()) {
       // On a real chain the seller approves the release with a wallet signature (no gas needed).
       if (sig) {
-        evm.verifyReleaseSig(o, user.wallet_addr, sig, Number(deadline));
+        // The wallet the order was locked with signs, even if the seller uses another wallet now.
+        evm.verifyReleaseSig(o, await evm.orderSeller(o), sig, Number(deadline));
         extra = { release_sig: sig, release_deadline: Number(deadline) };
       } else if (!config.arbiterKey) throw bad('Sign the release with your wallet.', 'SIG');
     }

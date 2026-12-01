@@ -144,7 +144,7 @@ async function depositView(app) {
     pageHead('Deposit to sell', 'Put USDT or USDC in your Ayiti P2P account. Then post an ad to sell it.', backHome()),
     h('div', { class: 'dgrid' },
       h('div', { class: 'dcol' },
-        cfg.onramp ? buyCardBox() : null,
+        cfg.onramp ? buyCardBox() : changeMoneyBox(),
         step(1, 'Connect my wallet', 'The wallet you send from.', walletBox),
         step(2, 'Transfer from your wallet to your Ayiti P2P account', 'Choose USDT or USDC and how much.',
           h('div', { class: 'row' }, h('div', {}, h('label', {}, 'Asset'), asset), h('div', {}, h('label', {}, 'Amount'), amt)),
@@ -402,26 +402,103 @@ async function adsView(app) {
   f.price_htg.addEventListener('input', updWorth); f.amount.addEventListener('input', updWorth);
   window.__adForm = false;
 
-  const live = mine.filter((a) => a.status !== 'CLOSED'), closed = mine.filter((a) => a.status === 'CLOSED');
-  const set = (a, status) => act(async () => { await api('POST', `/ads/${a.id}/status`, { status }); me = await api('GET', '/me'); route(); });
-  const adCard = (a) => h('div', { class: 'adcard' + (a.status === 'CLOSED' ? ' off' : '') },
-    h('div', { class: 'adtop' }, h('span', { class: 'aside ' + (a.side === 'SELL' ? 'out' : 'in') }, a.side === 'SELL' ? 'Sell' : 'Buy'), h('b', {}, a.asset),
-      h('span', { class: 'pill ' + (a.status === 'ACTIVE' ? 'good' : a.status === 'PAUSED' ? 'warn' : '') }, a.status === 'ACTIVE' ? 'Active' : a.status === 'PAUSED' ? 'Paused' : 'Closed')),
-    h('div', { class: 'adprice' }, money(a.price_htg), h('small', {}, ' HTG')),
-    kv([['Left', usd2(a.remaining) + ' ' + a.asset], a.side === 'BUY' ? null : a.lock_mode === 'MATCH' ? ['Lock', t('When a buyer orders')] : ['Locked', usd2(a.reserved) + ' ' + a.asset], ['Per order', money(a.min_order_htg, 0) + ' – ' + money(a.max_order_htg, 0) + ' HTG']]),
-    payChips(a),
-    a.status === 'ACTIVE' && a.link_views > 0 ? h('div', { class: 'mute small linkviews' }, icon('eye'), ' ', h('span', {}, a.link_views + ' ' + t(a.link_views === 1 ? 'person opened your link' : 'people opened your link'))) : null,
-    a.status === 'CLOSED' ? null : h('div', { class: 'gactions' },
-      a.status === 'ACTIVE' ? h('button', { class: 'btn sm', onclick: () => shareAd(a) }, icon('share'), ' ', h('span', {}, t('Share'))) : null,
-      h('button', { class: 'btn alt sm', onclick: () => editAd(a) }, icon('edit'), ' ', h('span', {}, t('Edit'))),
-      a.status === 'ACTIVE' ? h('button', { class: 'btn alt sm', onclick: set(a, 'PAUSED') }, 'Pause') : h('button', { class: 'btn alt sm', onclick: set(a, 'ACTIVE') }, 'Resume'),
-      h('button', { class: 'btn alt sm dangertxt', onclick: () => modal(t('Close this ad?'), h('p', {}, t('What is left goes back to your available balance.')), [{ label: t('Keep') }, { label: t('Close'), cls: 'danger', run: set(a, 'CLOSED') }]) }, 'Close')));
+  const openForm = () => { form.classList.remove('hidden'); form.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
   app.append(
-    pageHead('Ads', 'Post an ad and see your ads.', h('button', { class: 'btn sm', onclick: () => { form.classList.remove('hidden'); form.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }, icon('plus'), ' ', h('span', {}, 'Post an ad'))),
-    // Your ads first: easy to find, change, pause or share. The form to post a new one comes after.
-    ...(live.length ? [dcard('My ads', null, h('span', { class: 'mute small' }, String(live.length)), h('div', { class: 'adgrid' }, live.map(adCard)))] : []),
-    form,
-    ...(closed.length ? [h('details', { class: 'card dcard dmore' }, h('summary', {}, h('span', {}, 'Closed ads'), ' ', h('em', {}, String(closed.length))), h('div', { class: 'adgrid' }, closed.slice(0, 12).map(adCard)))] : []));
+    pageHead('Ads', 'Post an ad and see your ads.', h('button', { class: 'btn sm', onclick: openForm }, icon('plus'), ' ', h('span', {}, 'Post an ad'))),
+    mine.length ? adsHub(mine) : null,
+    form);
+}
+
+// ---------- My ads hub: see, sort, change, share ----------
+// Like the Files app: pick the view (cards, list, table), the order, and which ads to show. The choice is remembered.
+const AD_PREF_KEY = 'adsHub';
+const adPrefs = () => { try { return { view: 'grid', sort: 'new', show: 'open', ...JSON.parse(localStorage.getItem(AD_PREF_KEY) || '{}') }; } catch { return { view: 'grid', sort: 'new', show: 'open' }; } };
+const saveAdPrefs = (p) => { try { localStorage.setItem(AD_PREF_KEY, JSON.stringify(p)); } catch {} };
+const adStatusPill = (a) => h('span', { class: 'pill ' + (a.status === 'ACTIVE' ? 'good' : a.status === 'PAUSED' ? 'warn' : '') }, a.status === 'ACTIVE' ? 'Active' : a.status === 'PAUSED' ? 'Paused' : 'Closed');
+const adSidePill = (a) => h('span', { class: 'aside ' + (a.side === 'SELL' ? 'out' : 'in') }, a.side === 'SELL' ? 'Sell' : 'Buy');
+const adPays = (a) => [...new Set((a.pay_names && a.pay_names.length ? a.pay_names : (a.pay_types || [a.pay_type])).map((x) => PAY_NAME[x] || x))].join(', ');
+const adSetStatus = (a, status) => act(async () => { await api('POST', `/ads/${a.id}/status`, { status }); me = await api('GET', '/me'); route(); });
+const adCloseAsk = (a) => modal(t('Close this ad?'), h('p', {}, t('What is left goes back to your available balance.')), [{ label: t('Keep') }, { label: t('Close'), cls: 'danger', run: adSetStatus(a, 'CLOSED') }]);
+
+function adsHub(all) {
+  const pref = adPrefs();
+  const body = h('div', {});
+  const SORTS = { new: 'Newest first', old: 'Oldest first', priceHi: 'Price: high to low', priceLo: 'Price: low to high', amount: 'Biggest amount', views: 'Most link opens' };
+  const SHOWS = { open: 'Open ads', SELL: 'I sell', BUY: 'I buy', PAUSED: 'Paused', CLOSED: 'Closed', all: 'All' };
+  const VIEWS = [['grid', 'grid', 'Cards'], ['list', 'list', 'List'], ['table', 'columns', 'Table']];
+  const sortSel = h('select', { class: 'hubsel', 'aria-label': t('Order') }, Object.entries(SORTS).map(([k, v]) => h('option', { value: k, selected: pref.sort === k }, v)));
+  const seg = h('div', { class: 'viewseg', role: 'group', 'aria-label': t('View') });
+  const chips = h('div', { class: 'hubchips' });
+  const paintChips = () => chips.replaceChildren(...Object.entries(SHOWS).map(([k, v]) => {
+    const n = filtered(k).length;
+    return h('button', { type: 'button', class: 'chip' + (pref.show === k ? ' on' : ''), onclick: () => { pref.show = k; saveAdPrefs(pref); paint(); } }, h('span', {}, v), h('em', {}, String(n)));
+  }));
+  const paintSeg = () => seg.replaceChildren(...VIEWS.map(([k, ic, label]) => h('button', { type: 'button', class: pref.view === k ? 'on' : '', title: t(label), 'aria-label': t(label), 'aria-pressed': String(pref.view === k), onclick: () => { pref.view = k; saveAdPrefs(pref); paint(); } }, icon(ic))));
+  function filtered(show) {
+    return all.filter((a) => show === 'all' ? true : show === 'open' ? a.status !== 'CLOSED' : show === 'SELL' || show === 'BUY' ? a.side === show && a.status !== 'CLOSED' : a.status === show);
+  }
+  function sorted(list) {
+    const by = { new: (a, b) => new Date(b.created_at) - new Date(a.created_at), old: (a, b) => new Date(a.created_at) - new Date(b.created_at),
+      priceHi: (a, b) => b.price_htg - a.price_htg, priceLo: (a, b) => a.price_htg - b.price_htg, amount: (a, b) => b.remaining - a.remaining, views: (a, b) => (b.link_views || 0) - (a.link_views || 0) }[pref.sort];
+    return [...list].sort(by);
+  }
+  sortSel.addEventListener('change', () => { pref.sort = sortSel.value; saveAdPrefs(pref); paint(); });
+
+  const cardView = (a) => h('button', { type: 'button', class: 'adtile' + (a.status === 'CLOSED' ? ' off' : ''), onclick: () => adDetails(a) },
+    h('div', { class: 'adtop' }, adSidePill(a), h('b', {}, a.asset), adStatusPill(a)),
+    h('div', { class: 'adprice' }, money(a.price_htg), h('small', {}, ' HTG')),
+    h('div', { class: 'adline' }, h('span', {}, usd2(a.remaining) + ' ' + a.asset), h('span', { class: 'mute' }, ' · ' + adPays(a))),
+    h('div', { class: 'adfoot mute small' }, a.side === 'SELL' ? (a.lock_mode === 'MATCH' ? t('Locks when a buyer orders') : t('USDT locked')) : t('Buy ad'),
+      a.link_views ? h('span', {}, ' · ', icon('eye'), ' ' + a.link_views) : null),
+    h('span', { class: 'adopen' }, t('See and change'), ' ›'));
+  const listView = (a) => h('button', { type: 'button', class: 'adrow' + (a.status === 'CLOSED' ? ' off' : ''), onclick: () => adDetails(a) },
+    adSidePill(a), h('b', { class: 'arp' }, money(a.price_htg) + ' HTG'), h('span', { class: 'ara' }, usd2(a.remaining) + ' ' + a.asset),
+    h('span', { class: 'mute arpay' }, adPays(a)), adStatusPill(a), h('span', { class: 'mute' }, '›'));
+  const tableView = (list) => h('div', { class: 'tablewrap' }, h('table', { class: 'adtable' },
+    h('thead', {}, h('tr', {}, ['Type', 'Price', 'Left', 'Per order', 'Payment', 'Lock', 'Opens', 'Status', ''].map((x) => h('th', {}, x)))),
+    h('tbody', {}, list.map((a) => h('tr', { class: a.status === 'CLOSED' ? 'off' : '', onclick: () => adDetails(a) },
+      h('td', {}, adSidePill(a)), h('td', {}, h('b', {}, money(a.price_htg)), ' HTG'), h('td', {}, usd2(a.remaining) + ' ' + a.asset),
+      h('td', {}, money(a.min_order_htg, 0) + ' – ' + money(a.max_order_htg, 0)), h('td', {}, adPays(a)),
+      h('td', {}, a.side === 'SELL' ? (a.lock_mode === 'MATCH' ? t('When a buyer orders') : t('Now')) : '—'), h('td', {}, String(a.link_views || 0)),
+      h('td', {}, adStatusPill(a)), h('td', {}, h('span', { class: 'linkbtn' }, t('Open'))))))));
+  function paint() {
+    paintChips(); paintSeg();
+    const list = sorted(filtered(pref.show));
+    body.replaceChildren(!list.length ? h('p', { class: 'mute hubnone' }, t('No ads here.'))
+      : pref.view === 'table' ? tableView(list)
+      : pref.view === 'list' ? h('div', { class: 'adlist' }, list.map(listView))
+      : h('div', { class: 'adgrid' }, list.map(cardView)));
+  }
+  paint();
+  return h('div', { class: 'card dcard adshub' },
+    h('div', { class: 'dch' }, h('div', {}, h('h2', {}, 'My ads'), h('p', {}, t('Tap an ad to see everything about it and change it.')))),
+    h('div', { class: 'hubbar' }, chips, h('div', { class: 'hubtools' }, sortSel, seg)),
+    body);
+}
+
+// Everything about one ad, and every action on it, in one window.
+function adDetails(a) {
+  const sell = a.side === 'SELL';
+  const accts = (me.payment_methods || []).filter((p) => (a.pay_methods || []).includes(p.id));
+  const open = a.status !== 'CLOSED';
+  modal((sell ? t('Sell') : t('Buy')) + ' ' + a.asset + ' · ' + money(a.price_htg) + ' HTG', h('div', { class: 'addetail' },
+    h('div', { class: 'adtop' }, adSidePill(a), adStatusPill(a), h('span', { class: 'mute small' }, new Date(a.created_at).toLocaleDateString())),
+    kv([
+      ['Price', money(a.price_htg) + ' HTG ' + t('for 1') + ' ' + a.asset],
+      ['Left', usd2(a.remaining) + ' ' + a.asset + '  (≈ ' + money(Number(a.remaining) * Number(a.price_htg), 0) + ' HTG)'],
+      ['Per order', money(a.min_order_htg, 0) + ' – ' + money(a.max_order_htg, 0) + ' HTG'],
+      sell ? ['Lock', a.lock_mode === 'MATCH' ? t('When a buyer orders') : usd2(a.reserved) + ' ' + a.asset + ' ' + t('locked now')] : null,
+      ['People who opened your link', String(a.link_views || 0)],
+    ]),
+    h('div', {}, h('label', {}, sell ? t('I get paid in') : t('I can pay with')),
+      sell && accts.length ? h('div', { class: 'acclist' }, accts.map((p) => h('div', { class: 'accrow' }, payBadge(p.type), p.bank_name ? h('b', {}, p.bank_name) : null, h('span', { class: 'mute' }, ' ' + p.account_ref))))
+        : h('p', {}, adPays(a)))),
+    open ? [
+      { label: t('Close ad'), cls: 'alt dangertxt', run: () => setTimeout(() => adCloseAsk(a), 0) },
+      a.status === 'ACTIVE' ? { label: t('Pause'), cls: 'alt', run: adSetStatus(a, 'PAUSED') } : { label: t('Resume'), cls: 'alt', run: adSetStatus(a, 'ACTIVE') },
+      { label: t('Share'), cls: 'alt', run: () => setTimeout(() => shareAd(a), 0) },
+      { label: t('Edit'), cls: 'good', run: () => setTimeout(() => editAd(a), 0) },
+    ] : [{ label: t('Close') }]);
 }
 
 // ---------- extra accounts to receive (another verified person's MonCash/NatCash/bank) ----------
@@ -657,4 +734,46 @@ function buyCardBox() {
     h('div', { class: 'row' }, h('div', {}, h('label', {}, t('I pay')), amt), h('div', {}, h('label', {}, t('Currency')), fiat)),
     h('button', { class: 'btn good', onclick: act(go2) }, icon('card'), ' ', h('span', {}, t('Buy USDT with a card'))),
     h('p', { class: 'mute small' }, t('Service by Transak, a licensed company. They check your ID and handle the card. Ayiti P2P never sees your card.')));
+}
+
+// ---------- change any money into USDT, with a licensed company ----------
+// Ayiti P2P sends people to the company's own site (external link). The company checks the ID, takes the card or
+// bank payment and sends USDT to the person's own wallet. Ayiti P2P never touches that money.
+const RAMPS = [
+  { id: 'transak', name: 'Transak', url: 'https://transak.com/buy', pays: 'Card, bank transfer, Apple Pay, Google Pay', color: '#1461db' },
+  { id: 'moonpay', name: 'MoonPay', url: 'https://www.moonpay.com/buy', pays: 'Card, bank transfer, Apple Pay, Google Pay, PayPal (some countries)', color: '#7d00ff' },
+  { id: 'ramp', name: 'Ramp', url: 'https://ramp.network/buy', pays: 'Card, bank transfer, Apple Pay, Google Pay', color: '#21bf73' },
+];
+function changeMoneyBox() {
+  return h('div', { class: 'card dcard buycard' },
+    h('div', { class: 'dch' }, h('div', { class: 'dsn' }, icon('card')), h('div', {}, h('h2', {}, t('No USDT yet? Change your money into USDT')),
+      h('p', {}, t('Dollars, euros or another currency, with a card or a bank account. A licensed company does it and sends the USDT to your own wallet.')))),
+    h('button', { class: 'btn good', onclick: rampPicker }, icon('card'), ' ', h('span', {}, t('Choose a company'))));
+}
+function rampPicker() {
+  const card = (r) => h('button', { type: 'button', class: 'rampcard', onclick: () => setTimeout(() => rampGo(r), 0) },
+    h('span', { class: 'rampdot', style: 'background:' + r.color }, r.name[0]),
+    h('span', { class: 'rampt' }, h('b', {}, r.name), h('small', { class: 'mute' }, r.pays)),
+    h('span', { class: 'mute' }, '›'));
+  modal(t('Change your money into USDT'), h('div', { class: 'rampbox' },
+    h('p', {}, t('Pick a company. Each one shows its exact price before you pay: compare 2 of them, the cheapest changes from day to day.')),
+    h('div', { class: 'ramplist' }, RAMPS.map(card)),
+    h('p', { class: 'mute small' }, t('These are licensed companies, not Ayiti P2P. They check your ID. Ayiti P2P never sees your card or bank.'))),
+    [{ label: t('Close') }]);
+}
+function rampGo(r) {
+  const w = me.user.wallet_addr;
+  const addr = w ? h('div', { class: 'addr' }, h('code', {}, w), copyBtn(w)) : null;
+  modal(t('You are going to') + ' ' + r.name, h('div', { class: 'rampbox' },
+    h('p', {}, t('You leave Ayiti P2P for a moment. On their site:')),
+    h('ol', { class: 'wsteps' },
+      h('li', {}, t('Choose to buy USDT (or USDC).')),
+      h('li', {}, h('b', {}, t('Network: Arbitrum.')), ' ', t('Never another network: the money can be lost.')),
+      h('li', {}, w ? t('Paste your wallet address (copy it here):') : t('Give the address of your own wallet (MetaMask or Trust Wallet). Connect it on Ayiti P2P first.'), addr),
+      h('li', {}, t('Pay. The USDT comes to your wallet, usually in a few minutes.')),
+      h('li', {}, t('Come back here and press "Deposit" to put it in your Ayiti P2P account.'))),
+    h('p', { class: 'mute small' }, t('This link opens their own website. Ayiti P2P is not part of the payment.'))),
+    [{ label: t('Cancel') },
+     w ? null : { label: t('Connect my wallet'), cls: 'alt', run: () => setTimeout(() => connectWallet(() => route()), 0) },
+     { label: t('Go to') + ' ' + r.name + ' ›', cls: 'good', run: () => { window.open(r.url, '_blank', 'noopener'); } }].filter(Boolean));
 }

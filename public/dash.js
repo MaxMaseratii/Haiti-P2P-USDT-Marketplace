@@ -669,13 +669,44 @@ async function connectBinance(refresh) {
     refresh();
   } catch (e) { return walletProblem(e, refresh); }
 }
+function binanceChoice() {
+  return localStorage.getItem('ayiti_binance_site') || 'auto';
+}
+// Binance is not one website. The address changes with the country: en-GB, fr, binance.us, and so on.
+function binanceBase() {
+  const pick = binanceChoice();
+  const lang = (navigator.language || 'en').replace('_', '-');
+  if (pick === 'us' || (pick === 'auto' && lang === 'en-US')) return 'https://www.binance.us';
+  if (pick === 'gb' || (pick === 'auto' && /^en-GB$/i.test(lang))) return 'https://www.binance.com/en-GB';
+  if (pick === 'fr' || (pick === 'auto' && /^fr/i.test(lang))) return 'https://www.binance.com/fr';
+  if (pick === 'com') return 'https://www.binance.com/en';
+  const short = lang.split('-')[0].toLowerCase();
+  return 'https://www.binance.com/' + (short && short !== 'en' ? short : 'en');
+}
+function binanceBuyUrl() {
+  const base = binanceBase();
+  if (base.indexOf('binance.us') >= 0) return 'https://www.binance.us/';
+  return base + '/crypto/buy/USD/USDT';
+}
+// Opens the Binance app browser. The country website path /cedefi/dapp-browser crashes ("something went wrong").
+function binanceWalletLink(dappUrl) {
+  const path = '/webview/webview?type=default&needLogin=false&url=' + btoa(dappUrl);
+  return 'https://app.binance.com/en/web3wallet?_dp=' + encodeURIComponent(btoa(path));
+}
+function binanceSitePicker(redraw) {
+  const sites = [['auto', t('My country')], ['gb', 'United Kingdom'], ['fr', 'France'], ['us', 'United States'], ['com', 'Binance.com']];
+  return h('div', { class: 'chips' }, sites.map(([id, label]) =>
+    h('button', { type: 'button', class: 'chip' + (binanceChoice() === id ? ' on' : ''), onclick: () => { localStorage.setItem('ayiti_binance_site', id); redraw(); } }, label)));
+}
 function binanceOpen() {
   const url = (cfg.site_url || location.origin) + '/#deposit';
-  const deep = 'https://app.binance.com/cedefi/dapp-browser?url=' + encodeURIComponent(url);
+  const deep = binanceWalletLink(url);
   return modal(t('Connect Binance Wallet'), h('div', { class: 'walletnote' },
-    h('p', {}, t('Open this page inside Binance Wallet, then turn the switch on and sign once. It is free.')),
-    h('a', { class: 'btn good', href: deep, target: '_blank', rel: 'noopener' }, t('Open in Binance')),
-    h('p', { class: 'mute small' }, t('On a computer: install the Binance Wallet extension, reload this page, and turn the switch on. Use Arbitrum.'))),
+    h('p', {}, t('Binance has a different website for each country. Pick yours, then open the app. The old link crashed.')),
+    binanceSitePicker(() => binanceOpen()),
+    h('p', { class: 'mute small' }, binanceBase()),
+    h('a', { class: 'btn good', href: deep }, t('Open in Binance')),
+    h('p', { class: 'mute small' }, t('Inside Binance: Wallet, then Browser, then turn the Binance switch on and sign once. It is free. On a computer, install the Binance Wallet extension and reload this page.'))),
     [{ label: t('Close') }]);
 }
 
@@ -785,7 +816,7 @@ function buyCardBox() {
 // Ayiti P2P sends people to the company's own site (external link). The company checks the ID, takes the card or
 // bank payment and sends USDT to the person's own wallet. Ayiti P2P never touches that money.
 const RAMPS = [
-  { id: 'binance', name: 'Binance', url: 'https://www.binance.com/en/crypto/buy/USD/USDT', pays: 'Binance account', price: 'about 4 dollars', get: '196.02 USDT', note: 'on 200 dollars', color: '#F0B90B', best: true },
+  { id: 'binance', name: 'Binance', url: '', pays: 'Binance account', price: 'about 4 dollars', get: '196.02 USDT', note: 'on 200 dollars', color: '#F0B90B', best: true },
   { id: 'transak', name: 'Transak', url: 'https://transak.com/buy', pays: 'Card, bank, Apple Pay, Google Pay', price: 'about 17 dollars', get: '183 USDT', note: 'on 200 dollars', color: '#1461db' },
   { id: 'ramp', name: 'Ramp', url: 'https://ramp.network/buy', pays: 'Card, bank, Apple Pay, Google Pay', price: 'about 2.9%', get: 'about 97 USDT', note: 'typical, on 100', color: '#21bf73' },
   { id: 'moonpay', name: 'MoonPay', url: 'https://www.moonpay.com/buy', pays: 'Card, bank, Apple Pay, Google Pay', price: 'about 4.5%', get: 'about 95 USDT', note: 'typical, on 100', color: '#7d00ff' },
@@ -811,8 +842,11 @@ function rampPicker() {
 function rampGo(r) {
   const w = me.user.wallet_addr;
   const addr = w ? h('div', { class: 'addr' }, h('code', {}, w), copyBtn(w)) : null;
+  const openUrl = r.id === 'binance' ? binanceBuyUrl() : r.url;
   modal(t('You are going to') + ' ' + r.name, h('div', { class: 'rampbox' },
-    h('p', {}, t('You leave Ayiti P2P for a moment. On their site:')),
+    r.id === 'binance' ? h('p', {}, t('Binance has a different website for each country. This opens yours.')) : h('p', {}, t('You leave Ayiti P2P for a moment. On their site:')),
+    r.id === 'binance' ? binanceSitePicker(() => rampGo(r)) : null,
+    r.id === 'binance' ? h('p', { class: 'mute small' }, openUrl) : null,
     h('ol', { class: 'wsteps' }, r.id === 'binance'
       ? [
         h('li', {}, t('Buy USDT in Binance. On 200 dollars you keep about 196.02. A card company such as Transak would leave you about 183.')),
@@ -830,7 +864,7 @@ function rampGo(r) {
     h('p', { class: 'mute small' }, t('This link opens their own website. Ayiti P2P is not part of the payment.'))),
     [{ label: t('Cancel') },
      w ? null : { label: t('Connect my wallet'), cls: 'alt', run: () => setTimeout(() => connectWallet(() => route()), 0) },
-     { label: t('Go to') + ' ' + r.name + ' ›', cls: 'good', run: () => { window.open(r.url, '_blank', 'noopener'); } }].filter(Boolean));
+     { label: t('Go to') + ' ' + r.name + ' ›', cls: 'good', run: () => { window.open(openUrl, '_blank', 'noopener'); } }].filter(Boolean));
 }
 
 // ---------- the 4 big choices on the dashboard ----------

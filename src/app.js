@@ -63,7 +63,11 @@ export function buildApp() {
   app.use('/api', geoGuard, api);
   // Share links: ayitip2p.com/a/<ad id> -> preview card for social apps, then the ad in the app.
   app.get('/a/:id', (req, res, next) => shareLinkPage(req, res).catch(next));
-  app.use(express.static(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public')));
+  // Pages, scripts and styles: the browser must check for a new version every time (cheap: 304 if unchanged).
+  // Without this, phones keep an old copy for days and new features do not show after an update.
+  app.use(express.static(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public'), {
+    setHeaders: (res, file) => { if (/\.(html|js|css|json)$/.test(file)) res.setHeader('Cache-Control', 'no-cache'); },
+  }));
 
   app.use((err, _req, res, _next) => {
     if (err instanceof HttpError) return res.status(err.status).json({ error: err.message, code: err.code });

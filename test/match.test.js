@@ -314,3 +314,30 @@ test('new-ad emails link each ad to its share page', async () => {
   assert.ok(m);
   assert.ok(m.text.includes('https://ayitip2p.com/a/' + a.id));
 });
+
+test('wallet already in another account: clear reason, and a proven owner can move it', async () => {
+  const users = await import('../src/services/users.js');
+  const { tx } = await import('../src/db.js');
+  const W1 = '0x' + 'a1'.repeat(20), W2 = '0x' + 'b2'.repeat(20), FEE = '0x' + 'fe'.repeat(20);
+  const me = { id: U.seller.id };
+  // Test mode (nothing proven): never moves, says which account by the last 4 digits of its phone.
+  await pool.query('UPDATE users SET wallet_addr=$2 WHERE id=$1', [U.watcher.id, W1]);
+  const r = await call('PUT', '/me/wallet-address', { wallet_addr: W1 }, tk('seller'));
+  assert.equal(r.status, 409);
+  assert.equal(r.body.code, 'WALLET_TAKEN');
+  assert.match(r.body.error, /account with phone •••• \d{4}\./);
+  // Proven by signature (real chain): moved when the other account has nothing running on it.
+  await tx((c) => users.claimWallet(c, me, W1, true));
+  assert.equal((await pool.query('SELECT wallet_addr FROM users WHERE id=$1', [U.watcher.id])).rows[0].wallet_addr, null);
+  assert.ok((await ok('GET', '/notes', null, tk('watcher'))).notes.some((n) => n.kind === 'WALLET_MOVED'));
+  // ...but not while that account still has USDT in it.
+  await pool.query('UPDATE users SET wallet_addr=$2 WHERE id=$1', [U.buyer.id, W2]);
+  const busy = await tx((c) => users.claimWallet(c, me, W2, true)).catch((e) => e);
+  assert.equal(busy.code, 'WALLET_TAKEN');
+  assert.match(busy.message, /still has USDT, an open order or a locked ad/);
+  // The platform fee wallet can never become a trading wallet.
+  await pool.query(`UPDATE users SET wallet_addr=$1 WHERE id='00000000-0000-0000-0000-000000000001'`, [FEE]);
+  const fee = await tx((c) => users.claimWallet(c, me, FEE, true)).catch((e) => e);
+  assert.equal(fee.code, 'FEE_WALLET');
+  assert.equal((await call('PUT', '/me/wallet-address', { wallet_addr: FEE }, tk('seller'))).body.code, 'FEE_WALLET');
+});

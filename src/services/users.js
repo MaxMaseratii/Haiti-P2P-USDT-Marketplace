@@ -1,7 +1,8 @@
 import crypto from 'node:crypto';
 import { NETWORKS, validAddress, validBinanceUid } from '../networks.js';
 import { tx, q } from '../db.js';
-import { bad, conflict, forbidden, notFound } from '../errors.js';
+import { bad, conflict, forbidden, notFound, HttpError } from '../errors.js';
+import * as notes from './notes.js';
 import { checkPhone } from '../auth.js';
 import { isBlocked, screenUser, addBlock } from './screening.js';
 import { namesMatch } from './names.js';
@@ -172,7 +173,8 @@ export const BANKS = ['Sogebank', 'Unibank', 'BNC', 'BUH', 'Capital Bank', 'Soge
 export async function setWallet(user, addr, signature) {
   if (!addr || addr.length < 20) throw bad('Wallet address looks wrong.');
   // On a real chain deposits are credited to the account that owns the wallet, so the user must prove it.
-  if (!isMock()) {
+  const proven = !isMock();
+  if (proven) {
     addr = evm.verifyWalletLink(user.id, addr, signature);
     if (user.wallet_addr && user.wallet_addr.toLowerCase() !== addr.toLowerCase()
         && (await q(`SELECT 1 FROM wallet_balances WHERE user_id=$1 AND (available > 0 OR locked > 0) LIMIT 1`, [user.id])).rowCount)
@@ -180,9 +182,35 @@ export async function setWallet(user, addr, signature) {
   }
   return tx(async (c) => {
     if (await isBlocked(c, 'WALLET', addr)) throw forbidden('This wallet is blocked.');
+    await claimWallet(c, user, addr, proven);
     try { await c.query('UPDATE users SET wallet_addr=$2 WHERE id=$1', [user.id, addr]); }
-    catch (e) { if (e.code === '23505') throw conflict('This wallet is already linked to another account.'); throw e; }
+    catch (e) { if (e.code === '23505') throw new HttpError(409, 'This wallet is already linked to another account.', 'WALLET_TAKEN'); throw e; }
+    return { ok: true };
   });
+}
+
+const maskPhone = (p) => { const d = String(p || '').replace(/\D/g, ''); return d.length > 4 ? '•••• ' + d.slice(-4) : '••••'; };
+
+// The wallet is already tied to another account. Explain it clearly, and when the person has just proven (by signing)
+// that the wallet is theirs, move it to this account if the other account has nothing running on it.
+export async function claimWallet(c, user, addr, proven) {
+  const other = (await c.query('SELECT id, phone, banned FROM users WHERE lower(wallet_addr)=lower($1) AND id<>$2 FOR UPDATE', [addr, user.id])).rows[0];
+  if (!other) return;
+  // The platform fee wallet: the contract keeps the fees under this address. It can never be a trading wallet,
+  // or fees and personal USDT would mix in the contract.
+  if (other.id === config.platformUserId)
+    throw new HttpError(409, 'This wallet receives the Ayiti P2P platform fees, so it cannot be your trading wallet. Use another wallet (in MetaMask: tap the account name at the top, then "Add account").', 'FEE_WALLET');
+  if (other.banned) throw new HttpError(403, 'This wallet belongs to a blocked account. Contact support.', 'WALLET_BLOCKED');
+  const where = `the account with phone ${maskPhone(other.phone)}`;
+  if (!proven) throw new HttpError(409, `This wallet is already linked to ${where}.`, 'WALLET_TAKEN');
+  const busy = (await c.query(
+    `SELECT EXISTS (SELECT 1 FROM wallet_balances WHERE user_id=$1 AND (available > 0 OR locked > 0))
+         OR EXISTS (SELECT 1 FROM orders WHERE (buyer_id=$1 OR seller_id=$1) AND state <> ALL($2::order_state[]))
+         OR EXISTS (SELECT 1 FROM ads WHERE user_id=$1 AND status IN ('ACTIVE','PAUSED') AND reserved > 0) AS busy`,
+    [other.id, ['COMPLETED', 'REFUNDED', 'CANCELLED_TIMEOUT']])).rows[0].busy;
+  if (busy) throw new HttpError(409, `This wallet is linked to ${where}, and that account still has USDT, an open order or a locked ad. Log in to that account, finish or withdraw, then try again.`, 'WALLET_TAKEN');
+  await c.query('UPDATE users SET wallet_addr=NULL WHERE id=$1', [other.id]);
+  await notes.add(c, other.id, 'WALLET_MOVED', `Your USDT wallet ${addr.slice(0, 6)}…${addr.slice(-4)} was moved to another Ayiti P2P account. The owner of the wallet signed to prove it. If this was not you, contact support.`, null);
 }
 
 // ---- KYC (manual review in the MVP) ----

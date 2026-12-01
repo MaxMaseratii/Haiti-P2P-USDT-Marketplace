@@ -137,9 +137,9 @@ async function depositView(app) {
   const step = (n, title, sub, ...body) => h('div', { class: 'card dcard dstep' }, h('div', { class: 'dch' }, h('div', { class: 'dsn' }, String(n)), h('div', {}, h('h2', {}, title), sub ? h('p', {}, sub) : null)), ...body);
   const walletBox = u.wallet_addr
     ? h('div', {}, h('div', { class: 'addr' }, h('span', { class: 'dstat ok' }, h('i'), 'Connected'), h('code', {}, u.wallet_addr), copyBtn(u.wallet_addr)),
-      chain ? h('button', { class: 'btn alt sm', onclick: act(async () => { await linkWalletWithSignature(); toast(t('Wallet linked.')); me = await api('GET', '/me'); route(); }) }, 'Change wallet') : null)
+      chain ? h('button', { class: 'btn alt sm', onclick: () => connectWallet(route) }, 'Change wallet') : null)
     : h('div', {}, h('p', { class: 'mute' }, 'Use a wallet like MetaMask or Trust Wallet, on the Arbitrum network. You sign once to prove it is yours. It costs nothing.'),
-      h('button', { class: 'btn', onclick: act(async () => { if (!chain) throw new Error(t('Test mode: no real wallet here.')); await linkWalletWithSignature(); toast(t('Wallet linked.')); me = await api('GET', '/me'); route(); }) }, icon('wallet'), ' ', h('span', {}, 'Connect my wallet')));
+      h('button', { class: 'btn', onclick: () => connectWallet(route) }, icon('wallet'), ' ', h('span', {}, 'Connect my wallet')));
   app.append(
     pageHead('Deposit to sell', 'Put USDT or USDC in your Ayiti P2P account. Then post an ad to sell it.', backHome()),
     h('div', { class: 'dgrid' },
@@ -545,5 +545,30 @@ function connectWallet(refresh) {
       h('p', { class: 'mute small' }, t('On a computer: install the MetaMask extension, then come back to this page. Use the Arbitrum One network.'))),
       [{ label: t('Close') }]);
   }
-  return act(async () => { await linkWalletWithSignature(); toast(t('Wallet linked.')); me = await api('GET', '/me'); refresh(); })();
+  return (async () => {
+    try { await linkWalletWithSignature(); }
+    catch (e) { return walletProblem(e, refresh); }
+    toast(t('Wallet linked.')); me = await api('GET', '/me'); refresh();
+  })();
+}
+
+// When the wallet cannot be linked: say why in plain words, and what to do, in a window (not a quick message).
+function walletProblem(e, refresh) {
+  const again = { label: t('Try again'), cls: 'good', run: () => setTimeout(() => connectWallet(refresh), 0) };
+  if (e.code === 'FEE_WALLET') return modal(t('Use another wallet'), h('div', { class: 'walletnote' },
+    h('p', {}, t('This wallet receives the Ayiti P2P platform fees. It cannot also be your trading wallet: the fees and your own USDT would mix.')),
+    h('p', {}, h('b', {}, t('Make a second account in MetaMask (free, 1 minute):'))),
+    h('ol', { class: 'wsteps' },
+      h('li', {}, t('Open MetaMask.')),
+      h('li', {}, t('Tap the account name at the top ("Account 1").')),
+      h('li', {}, t('Tap "Add account", then "Create". You get "Account 2".')),
+      h('li', {}, t('Keep "Account 2" selected, come back here and press "Try again".'))),
+    h('p', { class: 'mute small' }, t('Send your USDT to Account 2 (on Arbitrum) when you want to trade with it.'))),
+    [{ label: t('Close') }, again]);
+  if (e.code === 'WALLET_TAKEN' || e.code === 'WALLET_BLOCKED') return modal(t('This wallet is in another account'), h('div', { class: 'walletnote' },
+    h('p', {}, e.message),
+    h('p', { class: 'mute' }, t('One wallet = one Ayiti P2P account. You can also pick another wallet (in MetaMask: "Add account") and press "Try again".'))),
+    [{ label: t('Close') }, again]);
+  if (e.code === 4001 || /reject|denied/i.test(e.message || '')) return toast(t('You cancelled in the wallet. Press "Connect my wallet" again when ready.'), true);
+  return toast(e.message || String(e), true);
 }

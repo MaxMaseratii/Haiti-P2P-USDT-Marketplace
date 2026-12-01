@@ -1127,3 +1127,4 @@ body.dash .hb-btn { display:none; }
 .walletnote { display:flex; flex-direction:column; gap:12px; }
 .walletapps { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
 .shareapp .sdot.mm { background:#f6851b; } .shareapp .sdot.tw { background:#3375bb; }
+.wsteps { margin:0; padding-left:20px; display:flex; flex-direction:column; gap:6px; line-height:1.45; }

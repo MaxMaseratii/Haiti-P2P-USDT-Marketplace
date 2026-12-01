@@ -1234,6 +1234,8 @@ async function eth(provider) {
 async function linkWalletWithSignature(provider) {
   const p = provider || walletProvider();
   const account = await eth(p);
+  if (typeof walletChanging !== 'undefined' && walletChanging && me.user.wallet_addr && me.user.wallet_addr.toLowerCase() === String(account).toLowerCase())
+    throw Object.assign(new Error('Same wallet'), { code: 'SAME_WALLET' });
   const { message } = await api('GET', '/me/wallet-link-message');
   const hex = '0x' + [...new TextEncoder().encode(message)].map((b) => b.toString(16).padStart(2, '0')).join('');
   const signature = await p.request({ method: 'personal_sign', params: [hex, account] });
@@ -1611,6 +1613,7 @@ async function profileView(app, part) {
   if (part === 'account') {
     app.append(
       ...(u.tier < 1 ? [await idCheckCard()] : []),
+      walletCard(),
       h('div', { class: 'card' }, h('h3', { class: 'ct' }, t('My account')),
         kv([[t('Name on my ID'), u.full_name], [t('Phone'), u.phone], [t('Email'), u.email || '—'], [t('Level'), String(u.tier)],
           [t('ID check'), u.tier >= 1 ? t('Done') : t('Not done yet')], [t('Account type'), u.business_status === 'APPROVED' ? t('Commercial Seller') : t('Personal (buy and sell)')]]),

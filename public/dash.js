@@ -137,7 +137,7 @@ async function depositView(app) {
     ? h('div', {},
       binanceSwitch(route),
       h('div', { class: 'addr' }, h('span', { class: 'dstat ok' }, h('i'), 'Connected'), h('code', {}, u.wallet_addr), copyBtn(u.wallet_addr)),
-      chain ? h('button', { class: 'btn alt sm', onclick: () => connectWallet(route) }, 'Change wallet') : null)
+      chain ? h('button', { class: 'btn alt sm', onclick: () => changeWallet(route) }, 'Change wallet') : null)
     : h('div', {},
       binanceSwitch(route),
       h('p', { class: 'mute' }, t('Or use another wallet, such as MetaMask or Trust Wallet, on Arbitrum. You sign once. It costs nothing.')),
@@ -717,6 +717,34 @@ function binanceOpen() {
     [{ label: t('Close') }]);
 }
 
+// Change the USDT wallet. The USDT in the contract belongs to the old wallet, so the server only allows it
+// when the old wallet is empty and nothing is running. The person picks the new account in their wallet app first.
+let walletChanging = false;
+function changeWallet(refresh) {
+  if (!cfg.chain) return toast(t('Test mode: no real wallet here.'), true);
+  const u = me.user;
+  const pick = (fn) => () => { walletChanging = true; setTimeout(() => Promise.resolve(fn(refresh)).finally(() => { walletChanging = false; }), 0); };
+  return modal(t('Change wallet'), h('div', { class: 'walletnote' },
+    u.wallet_addr ? h('p', {}, h('span', {}, t('Wallet now:')), ' ', h('code', { class: 'nt' }, short(u.wallet_addr))) : null,
+    h('p', {}, t('Before you change: withdraw all your USDT and finish your orders. USDT left in the old wallet stays with the old wallet.')),
+    h('ol', { class: 'wsteps' },
+      h('li', {}, t('In your wallet app, choose the new wallet or account.')),
+      h('li', {}, t('Come back here and press Binance Wallet or Another wallet.')),
+      h('li', {}, t('Sign once. It is free.')))),
+    [{ label: t('Close') }, { label: t('Another wallet'), run: pick(connectWallet) }, { label: t('Binance Wallet'), cls: 'binbtn', run: pick(connectBinance) }]);
+}
+// "My USDT wallet": what is linked now, the Binance switch, and the button to change it.
+function walletCard() {
+  const u = me.user;
+  return h('div', { class: 'card' }, h('h3', { class: 'ct' }, icon('wallet'), ' ', t('My USDT wallet')),
+    u.wallet_addr
+      ? h('div', { class: 'addr' }, h('span', { class: 'dstat ok' }, h('i'), t('Connected')), h('code', { class: 'nt' }, u.wallet_addr), copyBtn(u.wallet_addr))
+      : h('p', { class: 'mute' }, t('No wallet yet. Binance Wallet is the easiest.')),
+    binanceSwitch(route),
+    cfg.chain ? h('button', { class: 'btn alt', onclick: () => (u.wallet_addr ? changeWallet(route) : connectWallet(route)) }, icon('wallet'), ' ', h('span', {}, u.wallet_addr ? 'Change wallet' : 'Connect another wallet')) : null,
+    h('p', { class: 'mute small' }, t('Network: Arbitrum One. Your USDT is released to this wallet.')));
+}
+
 // Connect the USDT wallet. On a phone without a wallet app in the browser, explain how to open the site inside the wallet app.
 function connectWallet(refresh) {
   if (!cfg.chain) return toast(t('Test mode: no real wallet here.'), true);
@@ -758,6 +786,17 @@ function walletProblem(e, refresh) {
     h('p', {}, e.message),
     h('p', { class: 'mute' }, t('One wallet = one Ayiti P2P account. You can also pick another wallet (in MetaMask: "Add account") and press "Try again".'))),
     [{ label: t('Close') }, again]);
+  if (e.code === 'SAME_WALLET') return modal(t('This is the same wallet'), h('div', { class: 'walletnote' },
+    h('p', {}, t('Your wallet app gave the wallet you already use. First choose the other account in your wallet app, then try again.')),
+    h('ol', { class: 'wsteps' },
+      h('li', {}, t('Binance: tap the wallet name at the top and pick the other wallet.')),
+      h('li', {}, t('MetaMask: tap the account name at the top and pick the other account.')),
+      h('li', {}, t('Come back here and press "Change wallet" again.')))),
+    [{ label: t('Close') }]);
+  if (e.code === 'WALLET_HAS_FUNDS') return modal(t('Withdraw first'), h('div', { class: 'walletnote' }, h('p', {}, t(e.message))),
+    [{ label: t('Close') }, { label: t('Withdraw'), cls: 'good', run: () => go('withdraw') }]);
+  if (e.code === 'WALLET_BUSY') return modal(t('Finish first'), h('div', { class: 'walletnote' }, h('p', {}, t(e.message))),
+    [{ label: t('Close') }, { label: t('My orders'), cls: 'good', run: () => go('orders') }]);
   if (e.code === 4001 || /reject|denied/i.test(e.message || '')) return toast(t('You cancelled in the wallet. Press "Connect my wallet" again when ready.'), true);
   return toast(e.message || String(e), true);
 }

@@ -278,10 +278,11 @@ async function adsView(app) {
   // Selling USDT: the buyer sends the gourdes to one of these accounts. No account yet? Add it right here, in a window.
   const pmTick = (p) => tick(p.id, p.bank_name || PAY_NAME[p.type], `${p.account_ref} · ${p.account_name}` + (p.linked ? ' (extra)' : ''));
   const sellTicks = h('div', { class: 'ticks' }, pms.map(pmTick));
-  const addAccBtn = h('button', { type: 'button', class: 'btn alt sm addaccbtn', onclick: () => addPayAccount((p) => { pms.push(p); sellTicks.append(pmTick(p)); paintPms(); }) },
-    icon('plus'), ' ', h('span', {}, t('Add a payment method to receive the amount in gourdes')));
+  const addAccTxt = h('span', {});
+  const addAccBtn = h('button', { type: 'button', class: 'btn alt sm addaccbtn', onclick: () => addPayAccount((list) => { list.forEach((p) => { pms.push(p); sellTicks.append(pmTick(p)); }); paintPms(); }) },
+    icon('plus'), ' ', addAccTxt);
   const noAcc = h('p', { class: 'mute small' }, t('Where should buyers send your gourdes? Add the account that gets the money.'));
-  const paintPms = () => { noAcc.classList.toggle('hidden', pms.length > 0); };
+  const paintPms = () => { noAcc.classList.toggle('hidden', pms.length > 0); addAccTxt.textContent = t(pms.length ? 'Add another payment method' : 'Add a payment method to receive the amount in gourdes'); };
   const sellBox = h('div', {}, h('label', {}, 'I accept payment in (tick all you want)'), noAcc, sellTicks, addAccBtn);
   paintPms();
   const buyBox = h('div', { class: 'hidden' }, h('label', {}, 'I can pay with (tick all you want)'),
@@ -378,7 +379,7 @@ async function adsView(app) {
           [{ label: t('Cancel') }, { label: t('Verify my ID'), cls: 'good', run: () => go('profile') }]);
         if (side === 'SELL' && cfg.chain && !me.user.wallet_addr) return connectWallet(() => { window.__adForm = true; route(); });
         // Selling with no account to receive the gourdes: open the window to add one, then post.
-        if (side === 'SELL' && !pms.length) return addPayAccount((p) => { pms.push(p); sellTicks.append(pmTick(p)); paintPms(); act(postIt)(); }, true);
+        if (side === 'SELL' && !pms.length) return addPayAccount((list) => { list.forEach((p) => { pms.push(p); sellTicks.append(pmTick(p)); }); paintPms(); act(postIt)(); }, true);
         if (side === 'SELL' && !b.payment_method_ids.length) return pickAccounts();
         if (!(b.payment_method_ids || b.pay_types).length) throw new Error(t('Tick at least one payment method.'));
         await postIt();
@@ -465,27 +466,40 @@ async function linkedView(app) {
           h('p', { class: 'mute small' }, 'Not monthly. Your own accounts are always free.')))));
 }
 
-// A window to add the account that receives the gourdes (MonCash, NatCash or bank). The name must match the ID.
-// onSaved(account) runs when the account is ready to use. `posting` = we are in the middle of posting an ad.
+// A window to add where the gourdes arrive: tick one or more (MonCash, NatCash, bank) and write each number.
+// The name must match the ID. onSaved(accounts) runs with the accounts that are ready to use.
+// `posting` = we are in the middle of posting an ad.
 function addPayAccount(onSaved, posting) {
-  const type = h('select', {}, ['MONCASH', 'NATCASH', 'BANK'].map((tp) => h('option', { value: tp }, PAY_NAME[tp] || tp)));
-  const bank = bankPicker(), bankRow = h('div', { class: 'hidden' }, h('label', {}, t('Which bank?')), bank.el);
-  type.addEventListener('change', () => bankRow.classList.toggle('hidden', type.value !== 'BANK'));
-  const nm = h('input', { value: me.user.full_name }), nr = h('input', { inputmode: 'numeric', placeholder: t('Phone number or bank account number') });
+  const nm = h('input', { value: me.user.full_name });
+  const bank = bankPicker();
+  const rows = ['MONCASH', 'NATCASH', 'BANK'].map((tp) => {
+    const box = h('input', { type: 'checkbox' });
+    const nr = h('input', { inputmode: 'numeric', placeholder: tp === 'BANK' ? t('Bank account number') : t('Phone number') });
+    const more = h('div', { class: 'pmore hidden' }, tp === 'BANK' ? h('div', {}, h('label', {}, t('Which bank?')), bank.el) : null, nr);
+    const card = h('div', { class: 'pmrow' }, h('label', { class: 'pmhead' }, box, payBadge(tp)), more);
+    box.addEventListener('change', () => { more.classList.toggle('hidden', !box.checked); card.classList.toggle('on', box.checked); if (box.checked) nr.focus(); });
+    return { tp, box, nr, card };
+  });
   modal(t('Add a payment method to receive the amount in gourdes'), h('div', { class: 'addaccmodal' },
-    h('p', { class: 'mute' }, posting ? t('You sell USDT, so the buyer pays you in gourdes. Add the account where you want to get the money. Then we post your ad.')
-      : t('Add the account where you want to get the gourdes.')),
-    h('label', {}, t('Type')), type, bankRow,
-    h('label', {}, t('Name on the account')), nm,
-    h('label', {}, t('Number')), nr,
+    h('p', { class: 'mute' }, posting ? t('You sell USDT, so the buyer pays you in gourdes. Tick every way you accept (one or more) and write the number. Then we post your ad.')
+      : t('Tick every way you accept (one or more) and write the number.')),
+    h('div', { class: 'pmrows' }, rows.map((r) => r.card)),
+    h('label', {}, t('Name on the accounts')), nm,
     h('p', { class: 'mute small' }, t('The name must match your ID. Your USDT stays in your wallet: this is only where the gourdes arrive.'))),
-    [{ label: t('Cancel') }, { label: posting ? t('Save and post my ad') : t('Save account'), cls: 'good', run: async () => {
-      if (!nr.value.trim()) throw new Error(t('Write the number.'));
-      const r = await api('POST', '/payment-methods', { type: type.value, account_name: nm.value.trim(), account_ref: nr.value.trim(), bank_name: type.value === 'BANK' ? bank.value() : undefined });
+    [{ label: t('Cancel') }, { label: posting ? t('Save and post my ad') : t('Save'), cls: 'good', run: async () => {
+      const picked = rows.filter((r) => r.box.checked);
+      if (!picked.length) throw new Error(t('Tick at least one: MonCash, NatCash or bank.'));
+      const empty = picked.find((r) => !r.nr.value.trim());
+      if (empty) { empty.nr.focus(); throw new Error(t('Write the number for') + ' ' + (empty.tp === 'BANK' ? bank.value() : PAY_NAME[empty.tp]) + '.'); }
+      const ok = [];
+      for (const r of picked) {
+        const a = await api('POST', '/payment-methods', { type: r.tp, account_name: nm.value.trim(), account_ref: r.nr.value.trim(), bank_name: r.tp === 'BANK' ? bank.value() : undefined });
+        if (a.verified) ok.push(a);
+      }
       me = await api('GET', '/me');
-      if (!r.verified) { toast(t('Saved, but the name does not match your ID yet. Staff must approve it.'), true); return; }
-      toast(t('Account saved.'));
-      setTimeout(() => onSaved(r), 0);
+      if (ok.length < picked.length) toast(t('Saved, but the name does not match your ID yet. Staff must approve it.'), true);
+      else toast(t('Account saved.'));
+      if (ok.length) setTimeout(() => onSaved(ok), 0);
     } }]);
 }
 
@@ -529,7 +543,8 @@ function readySteps(side, refresh, home) {
     steps.map((x, i) => h('div', { class: 'rstep' + (x.done ? ' done' : '') + (x.optional ? ' opt' : '') },
       h('span', { class: 'rsn' }, x.done ? icon('check') : String(i + 1)),
       h('span', { class: 'rst' }, h('b', {}, t(x.title)), x.optional && !x.done ? h('em', { class: 'rsopt' }, t('Optional')) : null, h('small', {}, t(x.sub))),
-      x.done ? null : h('button', { type: 'button', class: 'btn sm ' + (x.optional ? 'alt' : 'good'), onclick: run[x.k] }, t(x.btn)))));
+      x.done ? (x.k === 'pay' ? h('button', { type: 'button', class: 'linkbtn', onclick: run.pay }, '+ ' + t('Add another')) : null)
+        : h('button', { type: 'button', class: 'btn sm ' + (x.optional ? 'alt' : 'good'), onclick: run[x.k] }, t(x.btn)))));
 }
 
 // Connect the USDT wallet. On a phone without a wallet app in the browser, explain how to open the site inside the wallet app.

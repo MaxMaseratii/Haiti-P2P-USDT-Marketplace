@@ -1197,3 +1197,9 @@ body.dash .hb-btn { display:none; }
 .rampcard:hover { border-color:var(--good); }
 .rampdot { width:38px; height:38px; border-radius:11px; color:#fff; font-weight:800; display:grid; place-items:center; flex:none; }
 .rampt { flex:1; display:flex; flex-direction:column; gap:2px; }
+
+.rateboard{margin:12px 0;padding:14px 14px 8px;border:1px solid var(--line);border-radius:14px;background:var(--soft)}
+.ratetable{width:100%;border-collapse:collapse;font-size:14px}
+.ratetable td{padding:6px 0;border-bottom:1px solid var(--line)}
+.rateout{margin-top:8px;font-size:14px;line-height:1.45}
+.rampprice{font-weight:700}

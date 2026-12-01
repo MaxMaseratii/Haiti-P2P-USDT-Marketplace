@@ -496,6 +496,47 @@ async function sharedAdView(app, id) {
 
 // ---------- market ----------
 let marketSide = 'SELL'; // SELL ads = you buy USDT
+function rateBoard() {
+  const host = h('div', { class: 'rateboard' });
+  const amt = h('input', { inputmode: 'decimal', value: '200' });
+  const cur = h('select', {}, ['USD', 'EUR', 'GBP', 'DOP', 'CLP'].map((c) => h('option', { value: c }, c)));
+  const seller = h('input', { inputmode: 'decimal', placeholder: 'Gourdes per 1 USDT' });
+  const out = h('div', { class: 'rateout mute' }, t('Loading the bank rate…'));
+  let board = null;
+  const paint = () => {
+    if (!board) return;
+    const table = h('table', { class: 'ratetable' }, board.rows.map((r) => h('tr', {},
+      h('td', {}, h('b', {}, r.code)), h('td', {}, r.name),
+      h('td', { style: 'text-align:right' }, Number(r.htg).toLocaleString(undefined, { maximumFractionDigits: 2 }) + ' HTG'))));
+    const n = Number(amt.value || 0);
+    const row = board.rows.find((r) => r.code === cur.value) || board.rows[0];
+    const dollars = n && row ? n * (board.usd / row.htg) : 0;
+    const p = Number(seller.value || 0);
+    const parts = [table, h('p', { class: 'mute small' }, board.source)];
+    if (n > 0 && p > 0 && dollars > 0) {
+      const gap = (p / board.usd - 1) * 100;
+      const fee = Number(cfg.fee_rate || 0.005) * 100;
+      const lock = (Number(cfg.lock_fee || 0.25) / dollars) * 100;
+      const all = gap + fee + lock;
+      const save = dollars * (0.05 - all / 100);
+      parts.push(h('p', {},
+        h('b', {}, 'This offer: '), all.toFixed(2) + '% off the bank dollar rate',
+        ' (seller ' + gap.toFixed(2) + '% + Ayiti ' + fee.toFixed(1) + '% + lock). ',
+        h('b', {}, 'You save '), '$' + save.toFixed(2), ' versus a normal 5% send. A cheap app is about 2.6%. Cash pickup is about 7%.'));
+    } else parts.push(h('p', { class: 'mute' }, 'Type an amount and a seller rate in gourdes per USDT.'));
+    out.replaceChildren(...parts);
+  };
+  amt.addEventListener('input', paint);
+  cur.addEventListener('change', paint);
+  seller.addEventListener('input', paint);
+  api('GET', '/rates').then((b) => { board = b; if (!seller.value) seller.placeholder = String(Math.round(b.usd * 100) / 100); paint(); }).catch(() => { out.textContent = 'The bank rate could not be loaded.'; });
+  host.append(
+    h('h3', { class: 'ct' }, 'Bank rate'),
+    h('p', { class: 'mute' }, 'Haitian bank rate for the dollar, the euro, the pound, the Dominican peso and the Chilean peso.'),
+    h('div', { class: 'row r3' }, h('div', {}, h('label', {}, 'Amount'), amt), h('div', {}, h('label', {}, 'Currency'), cur), h('div', {}, h('label', {}, 'Seller rate, HTG per USDT'), seller)),
+    out);
+  return host;
+}
 async function marketView(app) {
   const asset = h('select', {}, h('option', { value: '' }, 'USDT + USDC'), h('option', {}, 'USDT'), h('option', {}, 'USDC'));
   const pay = h('select', {}, h('option', { value: '' }, 'All payment types'), h('option', {}, 'MONCASH'), h('option', {}, 'NATCASH'), h('option', {}, 'BANK'));
@@ -525,7 +566,7 @@ async function marketView(app) {
     h('div', { class: 'seg' },
       h('button', { class: 'buy' + (marketSide === 'SELL' ? ' on' : ''), onclick: () => { marketSide = 'SELL'; route(); } }, t('Buy USDT')),
       h('button', { class: 'sell' + (marketSide === 'BUY' ? ' on' : ''), onclick: () => { marketSide = 'BUY'; route(); } }, t('Sell USDT'))),
-    h('div', { class: 'row r3' }, asset, pay, who), scamRule(true), box));
+    h('div', { class: 'row r3' }, asset, pay, who), rateBoard(), scamRule(true), box));
   load();
 }
 
@@ -730,14 +771,21 @@ function takeAd(a) {
       h('div', {}, h('b', {}, a.owner_name), h('div', { class: 'mute' }, whoLine(a) + ' · member since ' + new Date(a.member_since).toLocaleDateString([], { month: 'short', year: 'numeric' })), a.bio ? h('div', { class: 'bio' }, a.bio) : null, repBadges(a),
         h('a', { href: '#u/' + a.owner_id, class: 'plink' }, 'See full profile, posters and reviews ›'))),
     scamRule(true),
-    a.side === 'SELL' && a.lock_mode === 'MATCH' ? h('div', { class: 'alertbar info' }, '⏳ ', h('b', {}, t('This seller locks after you order.')),
-      ' ' + t(`They have ${cfg.match_lock_min || 30} minutes to lock the USDT. Do not pay until the order page says it is locked. If they do not lock, the order is cancelled and you can review them.`)) : null,
+    a.side === 'SELL' && a.lock_mode === 'MATCH' ? h('div', { class: 'alertbar info' }, '⏳ ', h('b', {}, t('The USDT is not on hold yet.')),
+      ' ', t('You do not both need to be here. You choose how long the seller has to transfer it. Do not pay until this page says it is on hold.')) : null,
     h('div', { class: 'kv' }, kv([['Available', `${usd(a.remaining)} ${a.asset}  (≈ ${money(Number(a.remaining) * P, 0)} HTG)`],
       ['Per order', `${money(minH, 0)} – ${money(Number(a.max_order_htg), 0)} HTG  (≈ ${usd2(minH / P)} – ${usd2(Number(a.max_order_htg) / P)} ${a.asset})`], [a.side === 'SELL' ? 'Seller accepts' : 'Buyer pays with', types.map((x) => PAY_NAME[x]).join(', ')]])),
     h('label', {}, 'How much?'), unitSeg, amount,
     tail ? h('div', { class: 'mute' }, `Only ${usd(a.remaining)} ${a.asset} is left. You take all of it.`) : h('div', { class: 'mute' }, `From ${money(minH, 0)} to ${money(maxH, 0)} HTG.`),
     h('div', { class: 'sumbox' }, h('div', { class: 'mute' }, a.side === 'SELL' ? 'You pay' : 'You receive'), total, other, feeLine)];
   if (a.side === 'SELL') body.push(h('label', {}, 'How will you pay?'), paySeg);
+  const lockFor = h('select', {}, [['15', '15 minutes'], ['30', '30 minutes'], ['60', '1 hour'], ['120', '2 hours']].map(([v, l]) => h('option', { value: v }, l)));
+  lockFor.value = '30';
+  if (a.side === 'SELL' && a.lock_mode === 'MATCH') body.push(h('label', {}, t('How long does the seller have to put the USDT on hold?')), lockFor,
+    h('p', { class: 'mute' }, t('You set this. If they do not transfer it in time, the order stops and you pay nothing.')));
+  const destKind = h('select', {}, [['ayiti', 'My Ayiti P2P account'], ['binance-uid', 'Binance UID'], ['binance', 'Binance address'], ['coinbase', 'Coinbase address']].map(([v, l]) => h('option', { value: v }, l)));
+  const destVal = h('input', { placeholder: 'UID or address, if it is not your Ayiti account' });
+  if (a.side === 'SELL') body.push(h('label', {}, t('Where should the USDT go after the seller confirms?')), destKind, destVal);
   if (a.side === 'BUY') {
     body.push(h('label', {}, 'Where should the buyer send the gourdes?'), h('p', { class: 'mute' }, 'One of your accounts, or an extra account (see "Add extra accounts to receive").'), mine.length ? pm : null,
       mine.length ? h('button', { class: 'linkbtn', onclick: () => addBox.classList.toggle('hidden') }, '+ Add another number or account') : null, addBox);
@@ -750,10 +798,12 @@ function takeAd(a) {
       const have = Number(((me.wallet || []).find((w) => w.asset === a.asset) || {}).available || 0);
       if (have < need) return needUsdt(a.asset, need, have);
     }
-    const o = await api('POST', '/orders', { ad_id: a.id, amount: tail ? String(a.remaining) : usdtOf().toFixed(2), payment_method_id: a.side === 'BUY' ? pm.value : undefined, pay_type: a.side === 'SELL' ? payWith : undefined });
+    const where = destKind.value === 'ayiti' ? 'Ayiti P2P account' : (destKind.options[destKind.selectedIndex].text + (destVal.value.trim() ? ': ' + destVal.value.trim() : ''));
+    if (a.side === 'SELL' && destKind.value !== 'ayiti' && destVal.value.trim().length < 4) throw new Error('Write the Binance or Coinbase UID or address.');
+    const o = await api('POST', '/orders', { ad_id: a.id, amount: tail ? String(a.remaining) : usdtOf().toFixed(2), payment_method_id: a.side === 'BUY' ? pm.value : undefined, pay_type: a.side === 'SELL' ? payWith : undefined, lock_minutes: a.lock_mode === 'MATCH' ? Number(lockFor.value) : undefined, payout_where: a.side === 'SELL' ? where : undefined });
     go('order/' + o.id);
   }) }, 'Continue'));
-  body.push(h('p', { class: 'mute center' }, '🔒 We lock the seller\'s USDT before you pay. ', h('a', { href: '#safety' }, 'How it works')));
+  body.push(h('p', { class: 'mute center' }, a.lock_mode === 'MATCH' ? 'You do not both need to be here. Pay only after the page says the USDT is on hold.' : 'We lock the seller\'s USDT before you pay. ', a.lock_mode === 'MATCH' ? null : h('a', { href: '#safety' }, 'How it works')));
   $('#app').replaceChildren(h('div', { class: 'card narrow' }, body));
 }
 
@@ -767,7 +817,7 @@ const STATE_TEXT = {
 // Status label. With a role it speaks to that person: "Your turn" vs "Waiting for…".
 const MY_TURN = { BUYER: { AWAITING_PAYMENT: 'Your turn: pay' }, SELLER: { PAID_CLAIMED: 'Your turn: check and release', AWAITING_PAYMENT: 'Waiting for payment' } };
 // Lock on match: while the seller has not locked yet, the seller must act and the buyer must wait (not pay).
-const MATCH_WAIT = { SELLER: 'Your turn: lock the USDT', BUYER: 'Seller is locking. Do not pay yet' };
+const MATCH_WAIT = { SELLER: 'Your turn: transfer the USDT so it can be held', BUYER: 'Waiting for the seller. You do not both need to be here. Do not pay yet' };
 const turnText = (s, role, lockMode) => (s === 'ORDER_CREATED' && lockMode === 'MATCH' && MATCH_WAIT[role]) || (role && MY_TURN[role] && MY_TURN[role][s]);
 const statePill = (s, role, lockMode) => {
   const mine = turnText(s, role, lockMode);
@@ -1049,6 +1099,7 @@ function renderOrder(col, v) {
     h('div', { class: 'card' }, h('h3', { class: 'ct' }, 'Order details'),
       kv([['Price', money(o.price_htg) + ' HTG per ' + o.asset], ['You ' + (r === 'SELLER' ? 'sell' : 'buy'), usd(o.amount) + ' ' + o.asset], ['Total', money(o.total_htg) + ' HTG'],
         ['Platform fee', usd(o.fee_amount) + ' ' + o.asset + ' (paid by the seller)'],
+        ...(o.payout_where ? [['USDT goes to', o.payout_where]] : []),
         ...(Number(o.lock_fee) > 0 ? [['Lock fee', usd(o.lock_fee) + ' ' + o.asset + ' (paid by the buyer)'], ['Buyer gets', usd(Number(o.amount) - Number(o.lock_fee)) + ' ' + o.asset]] : []),
         ['Order number', o.id.slice(0, 8).toUpperCase()]])),
     h('details', { class: 'card' }, h('summary', {}, 'History'), h('div', { class: 'timeline' },

@@ -36,7 +36,7 @@ async function lockOrder(c, id) {
 }
 
 // ---------- create ----------
-export async function createOrder(user, { ad_id, amount, payment_method_id, pay_type }) {
+export async function createOrder(user, { ad_id, amount, payment_method_id, pay_type, lock_minutes, payout_where }) {
   if (!/^\d{1,10}(\.\d{1,6})?$/.test(String(amount)) || Number(amount) <= 0) throw bad('Amount must be a number above 0 (at most 6 decimals).');
   if (!/^[0-9a-f-]{36}$/i.test(String(ad_id || ''))) throw conflict('This ad is not available.', 'AD_GONE');
   const amt = String(amount);
@@ -92,6 +92,13 @@ export async function createOrder(user, { ad_id, amount, payment_method_id, pay_
     const isLast = amt === ad.remaining || Number(amt) === Number(ad.remaining);
     // Lock-on-match SELL ads hold nothing yet: the seller locks per order, like a buy ad.
     const match = ad.side === 'SELL' && ad.lock_mode === 'MATCH';
+    let lockMin = match ? config.matchLockMin : config.lockTimeoutMin;
+    if (match) {
+      const n = Number(lock_minutes);
+      if (![15, 30, 60, 120].includes(n)) throw bad('Choose how long the seller has to put the USDT on hold: 15, 30, 60 or 120 minutes.');
+      lockMin = n;
+    }
+    const where = String(payout_where || '').trim().slice(0, 160);
     let fee;
     if (ad.side === 'SELL' && !match && isLast) {
       fee = (await c.query('SELECT ($1::numeric - $2::numeric)::text AS f', [ad.reserved, amt])).rows[0].f;
@@ -115,9 +122,9 @@ export async function createOrder(user, { ad_id, amount, payment_method_id, pay_
     const ref = crypto.randomBytes(4).toString('hex').toUpperCase().slice(0, 6);
     const o = (await c.query(
       `INSERT INTO orders (ad_id, buyer_id, seller_id, asset, amount, price_htg, total_htg, fee_amount,
-                           payment_method_id, pay_reference, state_deadline, lock_fee)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id`,
-      [ad.id, buyerId, sellerId, ad.asset, amt, ad.price_htg, total, fee, pmId, ref, mins(match ? config.matchLockMin : config.lockTimeoutMin), lockFee])).rows[0];
+                           payment_method_id, pay_reference, state_deadline, lock_fee, payout_where)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id`,
+      [ad.id, buyerId, sellerId, ad.asset, amt, ad.price_htg, total, fee, pmId, ref, mins(lockMin), lockFee, where || null])).rows[0];
 
     const newRemaining = (await c.query('SELECT ($1::numeric - $2::numeric)::text AS r', [ad.remaining, amt])).rows[0].r;
     await c.query(
@@ -130,9 +137,9 @@ export async function createOrder(user, { ad_id, amount, payment_method_id, pay_
     await c.query(`INSERT INTO order_events (order_id, actor_id, note) VALUES ($1,$2,'Order created')`, [o.id, user.id]);
     if (match) {
       await c.query(`INSERT INTO chat_messages (order_id, sender_id, body) VALUES ($1,NULL,$2)`, [o.id,
-        `This ad locks when a buyer orders. The seller has ${config.matchLockMin} minutes to lock the ${ad.asset}. Buyer: do not pay before the app says it is locked.`]);
+        `The USDT is not on hold yet. The seller has ${lockMin} minutes, chosen by the buyer, to transfer it so it can be held. The buyer must not pay before the app says it is on hold. You do not both need to be here at the same time.`]);
     }
-    return { id: o.id, match, sellerId, asset: ad.asset };
+    return { id: o.id, match, sellerId, asset: ad.asset, lockMin };
   });
 
   // Lock on the chain (or the mock). Then the order moves to AWAITING_PAYMENT.
@@ -140,8 +147,9 @@ export async function createOrder(user, { ad_id, amount, payment_method_id, pay_
   await confirmLock(orderId.id);
   const o = await getOrderRaw(orderId.id);
   if (orderId.match && o.state === 'ORDER_CREATED') {
+    const need = (Number(o.amount) + Number(o.fee_amount)).toFixed(2);
     await notes.urgent(orderId.sellerId, 'MATCH_LOCK',
-      `A buyer wants ${Number(o.amount)} ${o.asset} from your ad. Lock it in the next ${config.matchLockMin} minutes or the order is cancelled and counts against you.`, 'order/' + o.id);
+      `Someone is interested in ${Number(o.amount)} ${o.asset}. This money is not available yet. Please transfer ${need} ${o.asset} so it can be held. The buyer gave you ${orderId.lockMin} minutes.`, 'order/' + o.id);
   }
   return o;
 }
@@ -191,8 +199,8 @@ export async function confirmLock(orderId) {
     await c.query(`UPDATE escrow_txs SET status='CONFIRMED', tx_hash=$2, confirmed_at=now() WHERE order_id=$1 AND kind='LOCK'`, [orderId, txHash]);
     await setState(c, orderId, 'ORDER_CREATED', 'AWAITING_PAYMENT', { note: 'USDT locked', set: { state_deadline: mins(config.payWindowMin) } });
     if (ad.side === 'SELL' && ad.lock_mode === 'MATCH') {
-      await notes.add(c, o.buyer_id, 'LOCKED', `The seller locked ${Number(o.amount)} ${o.asset}. You can pay now.`, 'order/' + o.id);
-      await c.query(`INSERT INTO chat_messages (order_id, sender_id, body) VALUES ($1,NULL,$2)`, [o.id, `The ${o.asset} is locked. Buyer: you can pay now.`]);
+      await notes.add(c, o.buyer_id, 'LOCKED', `The amount is available and on hold. Please send the gourdes by NatCash, MonCash or bank, the method on this order. Then confirm that you sent it. A photo of the receipt is optional.`, 'order/' + o.id);
+      await c.query(`INSERT INTO chat_messages (order_id, sender_id, body) VALUES ($1,NULL,$2)`, [o.id, `The ${o.asset} is on hold. Buyer: send the gourdes now, then confirm you sent them.`]);
     }
   });
 }
@@ -248,6 +256,10 @@ export async function markPaid(user, orderId) {
   try { await escrow.claimed(o); } catch (e) { console.error('claim on chain failed', orderId, e.message); }
   // Paid into a linked account? Ask its owner to check and confirm.
   try { await links.notifyMember(o); } catch (e) { console.error('link notify failed', e.message); }
+  try {
+    await notes.urgent(o.seller_id, 'PAID',
+      `The buyer confirmed the gourdes were sent. Check NatCash, MonCash or the bank. When you confirm you received them, the USDT on hold is released.`, 'order/' + o.id);
+  } catch (e) { console.error('paid note failed', e.message); }
   delete o.receiver_token_hash;
   return o;
 }
@@ -320,7 +332,9 @@ export async function confirmRelease(orderId) {
     await wallet.credit(c, o.buyer_id, o.asset, toBuyer.n);
     if (Number(toBuyer.f) > 0) await wallet.credit(c, config.platformUserId, o.asset, toBuyer.f);
     await c.query(`UPDATE escrow_txs SET status='CONFIRMED', tx_hash=$2, confirmed_at=now() WHERE order_id=$1 AND kind='RELEASE'`, [orderId, txHash]);
-    await setState(c, orderId, 'RELEASING', 'COMPLETED', { note: 'USDT sent to buyer' });
+    const dest = o.payout_where ? ' Destination: ' + o.payout_where + '.' : '';
+    await setState(c, orderId, 'RELEASING', 'COMPLETED', { note: 'USDT released to the buyer.' + dest });
+    if (o.payout_where) await notes.add(c, o.buyer_id, 'LOCKED', `The USDT is released to your Ayiti P2P account.${dest}`, 'order/' + o.id);
   });
 }
 

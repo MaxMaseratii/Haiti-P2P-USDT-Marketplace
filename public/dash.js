@@ -738,23 +738,23 @@ function buyCardBox() {
 // Ayiti P2P sends people to the company's own site (external link). The company checks the ID, takes the card or
 // bank payment and sends USDT to the person's own wallet. Ayiti P2P never touches that money.
 const RAMPS = [
-  { id: 'transak', name: 'Transak', url: 'https://transak.com/buy', pays: 'Card, bank transfer, Apple Pay, Google Pay', color: '#1461db' },
-  { id: 'moonpay', name: 'MoonPay', url: 'https://www.moonpay.com/buy', pays: 'Card, bank transfer, Apple Pay, Google Pay, PayPal (some countries)', color: '#7d00ff' },
-  { id: 'ramp', name: 'Ramp', url: 'https://ramp.network/buy', pays: 'Card, bank transfer, Apple Pay, Google Pay', color: '#21bf73' },
+  { id: 'ramp', name: 'Ramp', url: 'https://ramp.network/buy', pays: 'Card, bank, Apple Pay, Google Pay', price: 'about 2.9%', get: 'about 97 USDT', color: '#21bf73' },
+  { id: 'transak', name: 'Transak', url: 'https://transak.com/buy', pays: 'Card, bank, Apple Pay, Google Pay', price: 'about 3.5%', get: 'about 96 USDT', color: '#1461db' },
+  { id: 'moonpay', name: 'MoonPay', url: 'https://www.moonpay.com/buy', pays: 'Card, bank, Apple Pay, Google Pay', price: 'about 4.5%', get: 'about 95 USDT', color: '#7d00ff' },
 ];
 function changeMoneyBox() {
   return h('div', { class: 'card dcard buycard' },
     h('div', { class: 'dch' }, h('div', { class: 'dsn' }, icon('card')), h('div', {}, h('h2', {}, t('No USDT yet? Change your money into USDT')),
-      h('p', {}, t('Dollars, euros or another currency, with a card or a bank account. A licensed company does it and sends the USDT to your own wallet.')))),
-    h('button', { class: 'btn good', onclick: rampPicker }, icon('card'), ' ', h('span', {}, t('Choose a company'))));
+      h('p', {}, t('See the prices first. Then pick a company, follow the steps, and you go to their page.')))),
+    h('button', { class: 'btn good', onclick: rampPicker }, icon('card'), ' ', h('span', {}, t('See prices'))));
 }
 function rampPicker() {
   const card = (r) => h('button', { type: 'button', class: 'rampcard', onclick: () => setTimeout(() => rampGo(r), 0) },
     h('span', { class: 'rampdot', style: 'background:' + r.color }, r.name[0]),
     h('span', { class: 'rampt' }, h('b', {}, r.name), h('small', { class: 'mute' }, r.pays)),
-    h('span', { class: 'mute' }, '›'));
-  modal(t('Change your money into USDT'), h('div', { class: 'rampbox' },
-    h('p', {}, t('Pick a company. Each one shows its exact price before you pay: compare 2 of them, the cheapest changes from day to day.')),
+    h('span', { class: 'rampt' }, h('b', { class: 'rampprice' }, r.get), h('small', { class: 'mute' }, r.price + ' on 100 USDT')));
+  modal(t('Prices to buy 100 USDT'), h('div', { class: 'rampbox' },
+    h('p', {}, t('These are typical prices, the way Transak and the others show them. The company shows the exact price before you pay. Pick one, then the steps, then their page.')),
     h('div', { class: 'ramplist' }, RAMPS.map(card)),
     h('p', { class: 'mute small' }, t('These are licensed companies, not Ayiti P2P. They check your ID. Ayiti P2P never sees your card or bank.'))),
     [{ label: t('Close') }]);

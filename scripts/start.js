@@ -51,6 +51,7 @@ for (const sql of [
   'ALTER TABLE orders ADD COLUMN IF NOT EXISTS receiver_token_hash text', 'ALTER TABLE orders ADD COLUMN IF NOT EXISTS receiver_said text',
   'ALTER TABLE orders ADD COLUMN IF NOT EXISTS receiver_at timestamptz',
   'ALTER TABLE orders ADD COLUMN IF NOT EXISTS lock_fee numeric(18,6) NOT NULL DEFAULT 0',
+  'ALTER TABLE orders ADD COLUMN IF NOT EXISTS payout_where text',
   'ALTER TABLE users ADD COLUMN IF NOT EXISTS email text', 'ALTER TABLE otp_codes ADD COLUMN IF NOT EXISTS email text',
   'CREATE UNIQUE INDEX IF NOT EXISTS users_email_unique ON users (lower(email)) WHERE email IS NOT NULL',
   // Business profiles, terms, payment-delay protection

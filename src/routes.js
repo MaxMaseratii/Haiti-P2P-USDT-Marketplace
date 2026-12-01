@@ -30,6 +30,7 @@ import * as idcheck from './services/idcheck.js';
 import * as help from './services/help.js';
 import * as pw from './services/password.js';
 import * as biz from './services/business.js';
+import * as rates from './services/rates.js';
 import { readToken } from './auth.js';
 
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res)).then((v) => { if (v !== undefined) res.json(v); }).catch(next);
@@ -60,6 +61,8 @@ api.get('/config', wrap(async () => ({
   response_mins: users.RESPONSE_MINS,
   provider_alerts: await providers.alerts(),
 })));
+
+api.get('/rates', wrap(async () => rates.board()));
 
 // ---------- auth ----------
 // Ask for a code. Sign up: phone + email. Log in: phone OR email (whichever the person remembers).

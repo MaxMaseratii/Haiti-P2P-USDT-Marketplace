@@ -1224,3 +1224,9 @@ button.btn.binbtn { background:#F0B90B; color:#1e2026; }
 .mw-row .mw-bal { margin-left:auto; font-weight:600; }
 .mw-row .mw-btns, .mw-card .mw-add { display:flex; gap:8px; flex-wrap:wrap; }
 button.btn.bad { background:#c62828; color:#fff; }
+
+/* Pay helpers on the order page */
+.payhelp { display:grid; gap:10px; margin-top:12px; }
+.payhelp .btn.full { display:flex; align-items:center; justify-content:center; gap:6px; text-decoration:none; }
+.payhelp-copy { display:flex; gap:8px; flex-wrap:wrap; }
+.payhelp a.btn.good, a.btn.good { background:var(--good, #0a8f5a); color:#fff; border-radius:12px; padding:12px 14px; font-weight:700; }

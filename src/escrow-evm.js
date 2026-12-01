@@ -78,20 +78,13 @@ async function addrOf(userId) {
   if (!a) throw new Error('User has no linked wallet');
   return a;
 }
-// Buyers do not connect a wallet. A pasted 0x address is enough. A UID or any other
-// text is stored on the order; the chain still needs an address, so the app wallet holds that credit.
+// The escrow contract credits the released USDT to the buyer's address INSIDE the contract. Only that address
+// can take it out (it must sign). So the buyer must be a wallet the buyer proved they own (signed link):
+//  - never a pasted exchange address (Binance/Coinbase deposit addresses cannot sign: the USDT would be stuck),
+//  - never the platform operator (that would make Ayiti P2P hold customer money).
+// "payout_where" stays on the order as where to send it next; the buyer sends it there with one signature.
 async function buyerAddr(order) {
-  const raw = String(order.payout_where || '');
-  const m = raw.match(/0x[a-fA-F0-9]{40}/);
-  if (m) {
-    try { return ethers.getAddress(m[0]); } catch { /* not a checksummed address */ }
-  }
-  const linked = (await q('SELECT wallet_addr FROM users WHERE id=$1', [order.buyer_id])).rows[0]?.wallet_addr;
-  if (linked) return linked;
-  const op = get().operator.address;
-  const seller = await addrOf(order.seller_id);
-  if (op.toLowerCase() === seller.toLowerCase()) throw new Error('The seller wallet cannot also receive this order');
-  return op;
+  return addrOf(order.buyer_id);
 }
 const chainOrder = (order) => get().base.orders(oid(order));
 

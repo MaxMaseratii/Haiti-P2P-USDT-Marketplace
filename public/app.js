@@ -783,9 +783,9 @@ function takeAd(a) {
   lockFor.value = '30';
   if (a.side === 'SELL' && a.lock_mode === 'MATCH') body.push(h('label', {}, t('How long does the seller have to put the USDT on hold?')), lockFor,
     h('p', { class: 'mute' }, t('You set this. If they do not transfer it in time, the order stops and you pay nothing.')));
-  const destVal = h('input', { placeholder: 'Binance USDT address, UID, Coinbase address, or any address' });
-  if (a.side === 'SELL') body.push(h('label', {}, t('Where should the USDT be sent?')), destVal,
-    h('p', { class: 'mute' }, t('Any address. You do not connect a wallet. Only the seller does.')));
+  const destVal = h('input', { placeholder: t('Optional: a Binance or Coinbase USDT address (Arbitrum)') });
+  if (a.side === 'SELL') body.push(h('label', {}, t('Where should the USDT go after?')), destVal,
+    h('p', { class: 'mute' }, t('The USDT arrives first in your own wallet (Binance Wallet or MetaMask). Write an address here and you send it there with one tap when the trade is done.')));
   if (a.side === 'BUY') {
     body.push(h('label', {}, 'Where should the buyer send the gourdes?'), h('p', { class: 'mute' }, 'One of your accounts, or an extra account (see "Add extra accounts to receive").'), mine.length ? pm : null,
       mine.length ? h('button', { class: 'linkbtn', onclick: () => addBox.classList.toggle('hidden') }, '+ Add another number or account') : null, addBox);
@@ -799,8 +799,17 @@ function takeAd(a) {
       if (have < need) return needUsdt(a.asset, need, have);
     }
     const where = destVal.value.trim();
-    if (a.side === 'SELL' && where.length < 3) throw new Error('Write where the USDT should go. A Binance address, a UID, a Coinbase address, or any other address. You do not need a connected wallet.');
-    const o = await api('POST', '/orders', { ad_id: a.id, amount: tail ? String(a.remaining) : usdtOf().toFixed(2), payment_method_id: a.side === 'BUY' ? pm.value : undefined, pay_type: a.side === 'SELL' ? payWith : undefined, lock_minutes: a.lock_mode === 'MATCH' ? Number(lockFor.value) : undefined, payout_where: a.side === 'SELL' ? where : undefined });
+    let o;
+    try {
+      o = await api('POST', '/orders', { ad_id: a.id, amount: tail ? String(a.remaining) : usdtOf().toFixed(2), payment_method_id: a.side === 'BUY' ? pm.value : undefined, pay_type: a.side === 'SELL' ? payWith : undefined, lock_minutes: a.lock_mode === 'MATCH' ? Number(lockFor.value) : undefined, payout_where: a.side === 'SELL' ? where : undefined });
+    } catch (e) {
+      // The USDT is released to the buyer's own wallet (it signs to take it out). Binance Wallet first.
+      if (e.code === 'BUYER_WALLET') return modal(t('Connect your wallet first'), h('div', { class: 'walletnote' },
+        h('p', {}, t('The USDT you buy goes to your own wallet. Binance Wallet is the easiest: turn it on, sign once, then press "Continue" again.')),
+        typeof binanceSwitch === 'function' ? binanceSwitch(() => {}) : null),
+        [{ label: t('Close') }, { label: t('Connect another wallet'), cls: 'alt', run: () => setTimeout(() => connectWallet(() => {}), 0) }]);
+      throw e;
+    }
     go('order/' + o.id);
   }) }, 'Continue'));
   body.push(h('p', { class: 'mute center' }, a.lock_mode === 'MATCH' ? 'You do not both need to be here. Pay only after the page says the USDT is on hold.' : 'We lock the seller\'s USDT before you pay. ', a.lock_mode === 'MATCH' ? null : h('a', { href: '#safety' }, 'How it works')));
@@ -1039,20 +1048,42 @@ function guide(v) {
   if (s === 'DISPUTED') return { tone: 'bad', title: 'Dispute open. A staff agent is deciding', text: 'Add your proof below. Keep chatting here, politely. Do not send money outside the app.', actions: [] };
   if (s === 'RELEASING') return { tone: 'wait', title: 'Sending the USDT', text: 'This takes a moment.', actions: [] };
   if (s === 'REFUNDING') return { tone: 'wait', title: 'Returning the USDT to the seller', text: 'This takes a moment.', actions: [] };
-  if (s === 'COMPLETED') return { tone: 'done', title: buyer ? 'Done. The USDT is yours' : 'Done. Trade complete', text: 'Thank you. Please rate the other person.', actions: [], rate: true };
+  if (s === 'COMPLETED') {
+    // The buyer asked to send the USDT somewhere (Binance, Coinbase…): one button, the address already filled in.
+    const addr = buyer && o.payout_where && (String(o.payout_where).match(/0x[a-fA-F0-9]{40}/) || [])[0];
+    const send = buyer && o.payout_where ? h('button', { class: 'btn good', onclick: () => {
+      try { sessionStorage.setItem('sendTo', JSON.stringify({ to: addr || '', amount: String(Number(o.amount) - Number(o.lock_fee || 0)), asset: o.asset })); } catch {}
+      go('withdraw'); } }, h('span', {}, 'Send it to'), h('span', { class: 'nt' }, ' ' + (addr ? short(addr) : o.payout_where))) : null;
+    return { tone: 'done', title: buyer ? 'Done. The USDT is yours' : 'Done. Trade complete', text: buyer && o.payout_where ? t('The USDT is in your Ayiti P2P account. Press the button to send it where you asked.') : 'Thank you. Please rate the other person.', actions: send ? [send] : [], rate: true };
+  }
   if (s === 'REFUNDED') return { tone: '', title: 'Order closed', text: 'The USDT went back to the seller. No money moved.', actions: [] };
   if (s === 'CANCELLED_TIMEOUT' && o.no_lock_fault) return { tone: '', title: 'Order cancelled', text: buyer
       ? 'The seller did not lock the USDT in time. You paid nothing. You can leave a review so others know.'
       : 'You did not lock the USDT in time. This counts against you: the buyer can review you, and 3 misses in 30 days pauses your "lock when a buyer orders" ads for 7 days.', actions: [], rate: buyer };
   if (s === 'CANCELLED_TIMEOUT') return { tone: '', title: 'Order cancelled', text: 'The lock did not finish in time. Nothing was charged.', actions: [] };
   // Lock on match: the seller posted without locking. Now a buyer is waiting.
-  if (s === 'ORDER_CREATED' && v.lock_mode === 'MATCH' && seller) return { tone: 'go', title: `Lock ${v.lock_need} ${o.asset} now`, steps: [
-      `A buyer wants ${usd(o.amount)} ${o.asset} from your ad.`,
-      `You need ${v.lock_need} ${o.asset} in your wallet (amount + platform fee). Deposit it if you do not have it yet.`,
-      'Press "Lock it now". The buyer pays only after it is locked.',
-      'If time runs out, the order is cancelled and it counts against you.'],
-    actions: [h('button', { class: 'btn good', onclick: act(async () => { await api('POST', `/orders/${o.id}/lock`); toast('Locked. The buyer can pay now.'); route(); }) }, 'Lock it now'),
-      h('button', { class: 'btn alt', onclick: () => go('deposit') }, 'Deposit USDT')] };
+  if (s === 'ORDER_CREATED' && v.lock_mode === 'MATCH' && seller) {
+    // The seller has not locked yet. Binance first: connect Binance Wallet, buy USDT there (cheapest), deposit, lock.
+    const need = Number(v.lock_need);
+    const have = Number(((me.wallet || []).find((w) => w.asset === o.asset) || {}).available || 0);
+    const linked = !cfg.chain || !!me.user.wallet_addr, enough = have >= need; // test mode needs no wallet
+    const lockBtn = h('button', { class: 'btn good', onclick: act(async () => { await api('POST', `/orders/${o.id}/lock`); toast('Locked. The buyer can pay now.'); route(); }) }, 'Lock it now');
+    const tick = (done) => done ? h('b', { class: 'nt good-tick' }, '✓ ') : null;
+    const bin = typeof RAMPS !== 'undefined' && RAMPS.find((r) => r.id === 'binance');
+    return { tone: 'go', title: `Lock ${v.lock_need} ${o.asset} now`, steps: [
+        `A buyer wants ${usd(o.amount)} ${o.asset} from your ad.`,
+        [tick(linked), 'Connect Binance Wallet (or another wallet).'],
+        [tick(enough), 'No USDT yet? Buy it in Binance: it is the cheapest. Withdraw it on Arbitrum to your wallet.'],
+        `Deposit ${v.lock_need} ${o.asset} in your Ayiti P2P account. You have ${usd2(have)}.`,
+        'Press "Lock it now". The buyer pays only after it is locked.',
+        'If time runs out, the order is cancelled and it counts against you.'],
+      actions: [
+        !linked && typeof binanceSwitch === 'function' ? binanceSwitch(route) : null,
+        !linked ? h('button', { class: 'btn alt', onclick: () => connectWallet(route) }, t('Connect another wallet')) : null,
+        linked && !enough && bin ? h('button', { class: 'btn binbtn', onclick: () => rampGo(bin) }, t('Buy USDT on Binance')) : null,
+        linked && !enough ? h('button', { class: 'btn alt', onclick: () => go('deposit') }, 'Deposit USDT') : null,
+        linked ? lockBtn : null].filter(Boolean) };
+  }
   if (s === 'ORDER_CREATED' && v.lock_mode === 'MATCH' && buyer) return { tone: 'wait', title: 'Waiting for the seller to lock the USDT', text: 'Do NOT pay yet. The seller must lock the USDT first. We will tell you (here and by message) the moment it is locked. If they do not lock in time, the order is cancelled and you can review them.',
     actions: [h('button', { class: 'btn alt', onclick: () => openCancelWindow(v) }, 'Cancel order')] };
   return { tone: 'wait', title: 'Locking the USDT', text: 'One moment.', actions: [] };

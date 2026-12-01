@@ -56,6 +56,7 @@ async function route() {
   // Each draw gets its own box. If a newer draw starts, the old one writes into a box nobody sees.
   const app = h('div', { class: 'view' }); $('#app').replaceChildren(app);
   if (!cfg.escrow_mode) cfg = await fetch('/api/config').then((r) => r.json()).catch(() => ({}));
+  window.__chain = cfg.chain || null; // the network name is swapped into the texts (i18n-app.js)
   const ban = $('#banner');
   const alerts = cfg.provider_alerts || [];
   ban.hidden = !alerts.length;
@@ -1292,7 +1293,8 @@ function renderChat(col, v, msgs) {
 
 // ---------- real chain helpers (ESCROW_MODE=EVM) ----------
 const pad = (hex) => hex.replace(/^0x/, '').toLowerCase().padStart(64, '0');
-const toUnits = (v) => { const [i, f = ''] = String(v).split('.'); return BigInt(i + f.padEnd(6, '0').slice(0, 6)); };
+// USDT/USDC have 6 decimals, but 18 on BNB Chain. The server tells us which.
+const toUnits = (v) => { const d = Number((cfg.chain && cfg.chain.decimals) || 6); const [i, f = ''] = String(v).split('.'); return BigInt(i + f.padEnd(d, '0').slice(0, d)); };
 // The wallet that signs. The Binance switch uses Binance only (window.binancew3w), never MetaMask by mistake.
 function binanceProvider() {
   const w3 = window.binancew3w && window.binancew3w.ethereum;
@@ -1315,13 +1317,26 @@ function walletProvider() {
   }
   return window.ethereum || null;
 }
+const CHAIN_ADD = {
+  56: { name: 'BNB Smart Chain', gas: 'BNB', rpc: 'https://bsc-dataseed.binance.org', explorer: 'https://bscscan.com' },
+  137: { name: 'Polygon', gas: 'POL', rpc: 'https://polygon-rpc.com', explorer: 'https://polygonscan.com' },
+  10: { name: 'Optimism', gas: 'ETH', rpc: 'https://mainnet.optimism.io', explorer: 'https://optimistic.etherscan.io' },
+  42161: { name: 'Arbitrum One', gas: 'ETH', rpc: 'https://arb1.arbitrum.io/rpc', explorer: 'https://arbiscan.io' },
+};
 async function eth(provider) {
   const p = provider || walletProvider();
   if (!p) throw new Error('No wallet found. Install a wallet like MetaMask.');
   const [account] = await p.request({ method: 'eth_requestAccounts' });
   const want = '0x' + Number(cfg.chain.chain_id).toString(16);
-  if ((await p.request({ method: 'eth_chainId' })) !== want)
-    await p.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: want }] });
+  const hex = (x) => '0x' + BigInt(x).toString(16); // some wallets answer 0x0a, others 0xa
+  if (hex(await p.request({ method: 'eth_chainId' })) !== hex(want)) {
+    try { await p.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: hex(want) }] }); }
+    catch (e) { // the network is not in the wallet yet: add it, then switch
+      const info = CHAIN_ADD[Number(cfg.chain.chain_id)];
+      if (!info || !(e.code === 4902 || /unrecognized|not added|unknown chain/i.test(e.message || ''))) throw e;
+      await p.request({ method: 'wallet_addEthereumChain', params: [{ chainId: hex(want), chainName: info.name, nativeCurrency: { name: info.gas, symbol: info.gas, decimals: 18 }, rpcUrls: [info.rpc], blockExplorerUrls: [info.explorer] }] });
+    }
+  }
   return account;
 }
 const sameAddr = (x, y) => !!x && !!y && String(x).toLowerCase() === String(y).toLowerCase();
@@ -1519,13 +1534,16 @@ async function idCheckCard() {
     livenessCapture({
       script: st.script,
       onCancel: (err) => { if (err) toast(err.message); },
-      onDone: act(async (blob, faces, secs) => {
-        vBox.classList.remove('hidden'); vBox.replaceChildren(h('video', { src: URL.createObjectURL(blob), controls: true, playsinline: true }));
-        if (secs < 10) throw new Error('Too short. Follow the steps on the screen and say the whole sentence.');
-        await uploadVideo(blob);
-        const all = Object.keys(faces).length >= 3 ? faces : await framesFromVideo(blob, faces);
-        for (const kind of ['FACE1', 'FACE2', 'FACE3']) if (all[kind]) await sendFile(kind, all[kind]).catch(() => {});
-      }),
+      // Not wrapped in act(): act() drops the arguments, and this needs the video, the photos and the seconds.
+      onDone: async (blob, faces, secs) => {
+        try {
+          vBox.classList.remove('hidden'); vBox.replaceChildren(h('video', { src: URL.createObjectURL(blob), controls: true, playsinline: true }));
+          if (secs < 10) throw new Error('Too short. Follow the steps on the screen and say the whole sentence.');
+          await uploadVideo(blob);
+          const all = Object.keys(faces).length >= 3 ? faces : await framesFromVideo(blob, faces);
+          for (const kind of ['FACE1', 'FACE2', 'FACE3']) if (all[kind]) await sendFile(kind, all[kind]).catch(() => {});
+        } catch (e) { toast(e.message, true); }
+      },
     });
   };
 

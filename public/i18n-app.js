@@ -141,7 +141,7 @@
     'Code copied.': ['Kòd la kopye.', 'Code copié.'], 'Copy': ['Kopye', 'Copier'], 'You buy': ['Ou achte', 'Vous achetez'], 'You sell': ['Ou vann', 'Vous vendez'],
     'Order': ['Kòmand', 'Commande'], 'Time left': ['Tan ki rete', 'Temps restant'],
     'Nobody can touch it until the seller confirms the money arrived, the order is cancelled, or our team decides.': ['Pèsonn pa ka manyen l jiskaske vandè a konfime lajan an rive, kòmand lan anile, oswa ekip nou an deside.', 'Personne ne peut y toucher avant que le vendeur confirme l\'arrivée de l\'argent, que la commande soit annulée, ou que notre équipe décide.'],
-    'Lock fee': ['Frè kadna', 'Frais de verrouillage'], 'Buyer gets': ['Achtè a resevwa', 'L\'acheteur reçoit'],
+    'Lock fee': ['Frè kadnasman', 'Frais de verrouillage'], 'Buyer gets': ['Achtè a resevwa', 'L\'acheteur reçoit'],
     'Email — sign up only. Your code goes there.': ['Imel — sèlman pou kreye kont. Kòd ou ap vin la.', 'E-mail — inscription seulement. Votre code arrive là.'],
     'Email code': ['Kòd imel la', 'Code reçu par e-mail'],
     'We send a code to your email. Then you verify your ID with photos and a short video.': ['Nou voye yon kòd nan imel ou. Apre sa, ou verifye ID ou ak foto ak yon ti videyo.', 'Nous envoyons un code à votre e-mail. Ensuite, vous vérifiez votre pièce d\'identité avec des photos et une courte vidéo.'],
@@ -585,7 +585,7 @@
     'Leave empty: people can take from 500 HTG up to the whole ad.': ['Kite l vid: moun ka pran depi 500 goud jiska tout anons lan.', 'Laissez vide : on peut prendre de 500 HTG jusqu\'à toute l\'annonce.'],
     'Smallest order (HTG)': ['Pi piti kòmand (goud)', 'Plus petite commande (HTG)'], 'Biggest order (HTG)': ['Pi gwo kòmand (goud)', 'Plus grande commande (HTG)'],
     'Sell ads lock your USDT now.': ['Anons vann kadnase USDT ou kounye a.', 'Les annonces de vente verrouillent vos USDT maintenant.'],
-    'The seller pays': ['Vandè a peye', 'Le vendeur paie'], 'The buyer pays the lock fee per order:': ['Achtè a peye frè kadnas la pou chak kòmand:', 'L\'acheteur paie les frais de verrouillage par commande :'],
+    'The seller pays': ['Vandè a peye', 'Le vendeur paie'], 'The buyer pays the lock fee per order:': ['Achtè a peye frè kadnasman an pou chak kòmand:', 'L\'acheteur paie les frais de verrouillage par commande :'],
     'I accept payment in (tick all you want)': ['Mwen aksepte peman nan (make tout sa w vle)', 'J\'accepte le paiement sur (cochez tout ce que vous voulez)'],
     'I can pay with (tick all you want)': ['Mwen ka peye ak (make tout sa w vle)', 'Je peux payer avec (cochez tout ce que vous voulez)'],
     'Add a verified MonCash, NatCash or bank account first.': ['Ajoute yon kont MonCash, NatCash oswa bank ki verifye anvan.', 'Ajoutez d\'abord un compte MonCash, NatCash ou bancaire vérifié.'],
@@ -902,11 +902,11 @@
     "Type how many USDT.": ["Ekri konbyen USDT.", "Écrivez combien d’USDT."],
     "Seller fee": ["Frè vandè a", "Frais du vendeur"],
     "paid by the seller": ["vandè a peye l", "payés par le vendeur"],
-    "Your lock fee": ["Frè kadnas ou", "Vos frais de blocage"],
+    "Your lock fee": ["Frè kadnasman ou", "Vos frais de blocage"],
     "You get": ["Ou resevwa", "Vous recevez"],
     "Ayiti fee": ["Frè Ayiti", "Frais Ayiti"],
     "You put on hold": ["Ou mete sou kenbe", "Vous bloquez"],
-    "The buyer pays the lock fee": ["Achtè a peye frè kadnas la", "L’acheteur paie les frais de blocage"],
+    "The buyer pays the lock fee": ["Achtè a peye frè kadnasman an", "L’acheteur paie les frais de blocage"],
     "Bank dollar rate": ["To dola labank", "Taux du dollar en banque"],
     "USDT at this price": ["USDT nan pri sa a", "USDT à ce prix"],
     "Difference": ["Diferans", "Différence"],
@@ -927,6 +927,12 @@
     "Be the first: post your ad at your price.": ["Se ou ki premye: poste anons ou nan pri ou.", "Soyez le premier : publiez votre annonce à votre prix."],
     "Updated": ["Mizajou", "Mis à jour"],
     "Usual price for 1 USDT": ["Pri òdinè pou 1 USDT", "Prix habituel pour 1 USDT"],
+    "Active now": ["Aktif kounye a", "Actives maintenant"],
+    "Still for sale": ["Ki rete pou vann", "Encore à vendre"],
+    "We could not load your ads.": ["Nou pa t ka chaje anons ou yo.", "Nous n’avons pas pu charger vos annonces."],
+    "Post an ad at your price. Earn on every exchange.": ["Poste yon anons nan pri ou. Fè kòb sou chak echanj.", "Publiez une annonce à votre prix. Gagnez sur chaque échange."],
+    "Binance fee:": ["Frè Binance:", "Frais Binance :"],
+    "In Binance, the network is called:": ["Nan Binance, rezo a rele:", "Dans Binance, le réseau s’appelle :"],
     'Send it to': ['Voye l bay', 'Envoyer à'],
     'The USDT is in your Ayiti P2P account. Press the button to send it where you asked.': ['USDT a nan kont Ayiti P2P ou. Peze bouton an pou voye l kote ou te mande a.', 'Les USDT sont sur votre compte Ayiti P2P. Appuyez sur le bouton pour les envoyer où vous avez demandé.'],
     'Connect your wallet first': ['Konekte wallet ou anvan', 'Connectez d\'abord votre portefeuille'],
@@ -1104,11 +1110,11 @@
     ['^Code sent to (.+)\. Check your email \(and spam\)\.$', 'Nou voye kòd la bay $1. Gade imel ou (ak spam).', 'Code envoyé à $1. Regardez vos e-mails (et les spams).'],
     ['^You get: (.+)$', 'Ou resevwa: $1', 'Vous recevez : $1'],
     ['^You sell: (.+)$', 'Ou vann: $1', 'Vous vendez : $1'],
-    ['^\\((.+) − (.+) lock fee\\)$', '($1 − $2 frè kadna)', '($1 − $2 frais de verrouillage)'],
+    ['^\\((.+) − (.+) lock fee\\)$', '($1 − $2 frè kadnasman)', '($1 − $2 frais de verrouillage)'],
     ['^\\+ (.+) platform fee \\((.+)\\)$', '+ $1 frè platfòm ($2)', '+ $1 frais de plateforme ($2)'],
     ['^Only (.+) is left\\. You take all of it\\.$', 'Rete sèlman $1. Ou pran tout.', 'Il ne reste que $1. Vous prenez tout.'],
-    ['^The buyer pays a (.+) USDT lock fee per order\\. It comes out of the USDT they get\\.$', 'Achtè a peye yon frè kadna $1 USDT pou chak kòmand. Nou retire l sou USDT li resevwa a.', 'L\'acheteur paie des frais de verrouillage de $1 USDT par commande. Ils sont retirés des USDT qu\'il reçoit.'],
-    ['^Order is too small\\. The buyer lock fee is (.+)\\.$', 'Kòmand lan twò piti. Frè kadna achtè a se $1.', 'Commande trop petite. Les frais de verrouillage de l\'acheteur sont de $1.'],
+    ['^The buyer pays a (.+) USDT lock fee per order\\. It comes out of the USDT they get\\.$', 'Achtè a peye yon frè kadnasman $1 USDT pou chak kòmand. Nou retire l sou USDT li resevwa a.', 'L\'acheteur paie des frais de verrouillage de $1 USDT par commande. Ils sont retirés des USDT qu\'il reçoit.'],
+    ['^Order is too small\\. The buyer lock fee is (.+)\\.$', 'Kòmand lan twò piti. Frè kadnasman achtè a se $1.', 'Commande trop petite. Les frais de verrouillage de l\'acheteur sont de $1.'],
     ['^The whole ad is worth (.+) HTG\\. Make the minimum order lower than that, or the amount bigger\\.$', 'Tout anons lan vo $1 HTG. Mete kòmand minimòm lan pi ba pase sa, oswa mete plis kantite.', 'L\'annonce entière vaut $1 HTG. Baissez la commande minimum, ou augmentez le montant.'],
     ['^Per order: (.+) – (.+) HTG$', 'Pou chak kòmand: $1 – $2 HTG', 'Par commande : $1 – $2 HTG'],
     ['^(\\d[\\d,]*) trades?$', '$1 echanj', '$1 échanges'],
@@ -1207,8 +1213,27 @@
   window.trUI = (s) => (typeof lang !== 'undefined' && idx[lang] != null ? tr(String(s), lang) || s : s);
 
   const SKIP = 'script,style,code,.nt,.film2,.bub,.chatmsg';
+  // The words "Arbitrum One" in the texts are the default network. When the app runs on BNB Chain, Polygon or Optimism, show that network
+  // instead (and its gas coin), in every language. Never leave a wrong network name where people send money.
+  const CHAIN_NAME = /Arbitrum One|Arbitrum/g, GAS_NAME = /\bETH(?= on (?:Arbitrum))/g;
+  function netText(v) {
+    const c = window.__chain; if (!c || !c.label || c.label === 'Arbitrum One' || !v || v.indexOf('Arbitrum') < 0) return v;
+    const short = c.label.replace(/ \(.*\)$/, '');
+    return v.replace(GAS_NAME, c.gas || 'ETH').replace(CHAIN_NAME, (m) => (m === 'Arbitrum One' ? c.label : short));
+  }
+  function netFix(root) {
+    const c = window.__chain; if (!c || c.label === 'Arbitrum One') return;
+    if (root.nodeType === 3) { const v = netText(root.nodeValue); if (v !== root.nodeValue) root.nodeValue = v; return; }
+    if (root.nodeType !== 1 || !root.querySelectorAll) return;
+    const it = document.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT); let n;
+    while ((n = it.nextNode())) {
+      if (n.nodeType === 3) { if (n.parentElement && n.parentElement.closest('script,style')) continue; const v = netText(n.nodeValue); if (v !== n.nodeValue) n.nodeValue = v; }
+      else for (const a of ['placeholder', 'title', 'aria-label']) { const v = n.getAttribute(a); if (v && v.indexOf('Arbitrum') >= 0) n.setAttribute(a, netText(v)); }
+    }
+  }
+  window.netText = netText;
   function walk(root) {
-    try { tr2(root); } finally { window.iconizeTree && window.iconizeTree(root); } // translate first, then emojis become clean icons
+    try { tr2(root); netFix(root); } finally { window.iconizeTree && window.iconizeTree(root); } // translate first, then emojis become clean icons
   }
   function tr2(root) {
     if (typeof lang === 'undefined' || idx[lang] == null) return;
@@ -1226,7 +1251,7 @@
     const roots = ['#app', '#nav', '#tabs', '#toast', '#banner', '.modal-wrap', 'body'];
     const mo = new MutationObserver((list) => {
       for (const m of list) {
-        if (m.type === 'characterData') { if (!m.target.parentElement?.closest('.film2') && idx[lang] != null) fixText(m.target, lang); window.iconizeTree && window.iconizeTree(m.target); continue; }
+        if (m.type === 'characterData') { if (!m.target.parentElement?.closest('.film2') && idx[lang] != null) fixText(m.target, lang); netFix(m.target); window.iconizeTree && window.iconizeTree(m.target); continue; }
         if (m.target.closest && m.target.closest('.film2')) { m.addedNodes.forEach((n) => window.iconizeTree && window.iconizeTree(n)); continue; }
         m.addedNodes.forEach((n) => walk(n));
       }

@@ -1310,3 +1310,4 @@ body.lv-open{overflow:hidden}
 .mk-empty{display:flex;flex-direction:column;align-items:center;gap:6px;padding:40px 10px;color:#6b7785;text-align:center}
 @media (max-width:1050px){.mk-grid{grid-template-columns:1fr}.mk-side{position:static;order:-1}.mk-stats{grid-template-columns:repeat(2,1fr)}}
 @media (max-width:760px){.mk-th{display:none}.mk-row{grid-template-columns:1fr auto;gap:8px}.mk-who{grid-column:1/-1}.mk-price small,.mk-avail small{display:block;font-size:11px;color:#7b8794}.mk-pay{grid-column:1/-1}.mk-act{grid-column:1/-1}.mk-act .btn{flex:1}}
+.adstats{margin:16px 0}

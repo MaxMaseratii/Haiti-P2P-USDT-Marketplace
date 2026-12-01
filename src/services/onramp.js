@@ -4,6 +4,7 @@
 //
 // Transak rules: every call comes from this server (never the browser), with x-api-key, an access token made
 // with the API secret (lasts 7 days), and the buyer's IP in x-user-ip. Transak also allowlists our server IPs.
+import { CHAIN_INFO } from '../networks.js';
 import { config } from '../config.js';
 import { bad, HttpError } from '../errors.js';
 
@@ -35,7 +36,7 @@ async function accessToken() {
   return tok.value;
 }
 
-// A one-time link (5 minutes) to Transak's buy page, ready for this person: USDT, Arbitrum, their wallet.
+// A one-time link (5 minutes) to Transak's buy page, ready for this person: USDT, the escrow network, their wallet.
 export async function widgetUrl(user, ip, b = {}) {
   if (!ready()) throw new HttpError(503, 'Buying with a card is not switched on yet.', 'ONRAMP_OFF');
   if (!user.wallet_addr) throw bad('Connect your wallet first. The USDT goes to your own wallet.', 'WALLET');
@@ -47,7 +48,7 @@ export async function widgetUrl(user, ip, b = {}) {
     referrerDomain: new URL(site).hostname,
     productsAvailed: 'BUY',
     cryptoCurrencyCode: 'USDT',
-    network: 'arbitrum',
+    network: (CHAIN_INFO[config.escrowNetwork] || CHAIN_INFO.ARBITRUM).transak,
     walletAddress: user.wallet_addr,
     disableWalletAddressForm: true,
     fiatCurrency: fiat,

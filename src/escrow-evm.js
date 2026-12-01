@@ -1,3 +1,4 @@
+import { CHAIN_INFO } from './networks.js';
 import { ethers } from 'ethers';
 import { q, tx } from './db.js';
 import { config } from './config.js';
@@ -65,6 +66,7 @@ const send = (contract, fn, ...args) => serial(async () => {
   return r.hash;
 });
 
+export const tokenDecimals = () => dec;
 const oid = (order) => ethers.id(order.id);
 let dec = 6;
 const units = (s) => ethers.parseUnits(String(s), dec);
@@ -348,7 +350,7 @@ export async function chainStatus() {
   return { chain_id: config.evmChainId, contract: config.evmContract, owner, arbiter: arb, fee_wallet: feeTo, paused,
     app_wallet: operator.address, app_wallet_matches: op.toLowerCase() === operator.address.toLowerCase(),
     app_wallet_eth: ethLeft.toFixed(6), app_wallet_low: ethLeft < 0.0008, fees_waiting: fees,
-    explorer: config.evmChainId === 42161 ? 'https://arbiscan.io/address/' + config.evmContract : config.evmChainId === 421614 ? 'https://sepolia.arbiscan.io/address/' + config.evmContract : null };
+    explorer: (() => { const b = (CHAIN_INFO[config.escrowNetwork]?.explorer || {})[config.evmChainId]; return b ? b + '/address/' + config.evmContract : null; })() };
 }
 
 // Reading old blocks ("logs"): the Alchemy free plan only allows 10 blocks per request, and Arbitrum makes

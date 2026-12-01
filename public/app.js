@@ -783,9 +783,9 @@ function takeAd(a) {
   lockFor.value = '30';
   if (a.side === 'SELL' && a.lock_mode === 'MATCH') body.push(h('label', {}, t('How long does the seller have to put the USDT on hold?')), lockFor,
     h('p', { class: 'mute' }, t('You set this. If they do not transfer it in time, the order stops and you pay nothing.')));
-  const destKind = h('select', {}, [['ayiti', 'My Ayiti P2P account'], ['binance-uid', 'Binance UID'], ['binance', 'Binance address'], ['coinbase', 'Coinbase address']].map(([v, l]) => h('option', { value: v }, l)));
-  const destVal = h('input', { placeholder: 'UID or address, if it is not your Ayiti account' });
-  if (a.side === 'SELL') body.push(h('label', {}, t('Where should the USDT go after the seller confirms?')), destKind, destVal);
+  const destVal = h('input', { placeholder: 'Binance USDT address, UID, Coinbase address, or any address' });
+  if (a.side === 'SELL') body.push(h('label', {}, t('Where should the USDT be sent?')), destVal,
+    h('p', { class: 'mute' }, t('Any address. You do not connect a wallet. Only the seller does.')));
   if (a.side === 'BUY') {
     body.push(h('label', {}, 'Where should the buyer send the gourdes?'), h('p', { class: 'mute' }, 'One of your accounts, or an extra account (see "Add extra accounts to receive").'), mine.length ? pm : null,
       mine.length ? h('button', { class: 'linkbtn', onclick: () => addBox.classList.toggle('hidden') }, '+ Add another number or account') : null, addBox);
@@ -798,8 +798,8 @@ function takeAd(a) {
       const have = Number(((me.wallet || []).find((w) => w.asset === a.asset) || {}).available || 0);
       if (have < need) return needUsdt(a.asset, need, have);
     }
-    const where = destKind.value === 'ayiti' ? 'Ayiti P2P account' : (destKind.options[destKind.selectedIndex].text + (destVal.value.trim() ? ': ' + destVal.value.trim() : ''));
-    if (a.side === 'SELL' && destKind.value !== 'ayiti' && destVal.value.trim().length < 4) throw new Error('Write the Binance or Coinbase UID or address.');
+    const where = destVal.value.trim();
+    if (a.side === 'SELL' && where.length < 3) throw new Error('Write where the USDT should go. A Binance address, a UID, a Coinbase address, or any other address. You do not need a connected wallet.');
     const o = await api('POST', '/orders', { ad_id: a.id, amount: tail ? String(a.remaining) : usdtOf().toFixed(2), payment_method_id: a.side === 'BUY' ? pm.value : undefined, pay_type: a.side === 'SELL' ? payWith : undefined, lock_minutes: a.lock_mode === 'MATCH' ? Number(lockFor.value) : undefined, payout_where: a.side === 'SELL' ? where : undefined });
     go('order/' + o.id);
   }) }, 'Continue'));

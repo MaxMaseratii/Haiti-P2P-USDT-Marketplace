@@ -78,6 +78,21 @@ async function addrOf(userId) {
   if (!a) throw new Error('User has no linked wallet');
   return a;
 }
+// Buyers do not connect a wallet. A pasted 0x address is enough. A UID or any other
+// text is stored on the order; the chain still needs an address, so the app wallet holds that credit.
+async function buyerAddr(order) {
+  const raw = String(order.payout_where || '');
+  const m = raw.match(/0x[a-fA-F0-9]{40}/);
+  if (m) {
+    try { return ethers.getAddress(m[0]); } catch { /* not a checksummed address */ }
+  }
+  const linked = (await q('SELECT wallet_addr FROM users WHERE id=$1', [order.buyer_id])).rows[0]?.wallet_addr;
+  if (linked) return linked;
+  const op = get().operator.address;
+  const seller = await addrOf(order.seller_id);
+  if (op.toLowerCase() === seller.toLowerCase()) throw new Error('The seller wallet cannot also receive this order');
+  return op;
+}
 const chainOrder = (order) => get().base.orders(oid(order));
 
 // ---------- start up ----------
@@ -181,7 +196,7 @@ export const adapter = {
     if (st === LOCKED) return { txHash: 'chain:already-locked' };
     if (st !== 0n) throw new Error('Order is already finished on chain');
     const ad = (await q('SELECT side, lock_mode FROM ads WHERE id=$1', [order.ad_id])).rows[0];
-    const txHash = await send(op, 'lock', oid(order), await addrOf(order.seller_id), await addrOf(order.buyer_id),
+    const txHash = await send(op, 'lock', oid(order), await addrOf(order.seller_id), await buyerAddr(order),
       // The chain pays the buyer "amount" and the fee wallet "fee". The buyer's lock fee moves from one to the other.
       // fromReserved: only normal SELL ads hold a reserve. Buy ads and lock-on-match ads lock from the seller's free deposit.
       tokenOf(order.asset), units(order.amount) - units(order.lock_fee || '0'), units(order.fee_amount) + units(order.lock_fee || '0'), ad.side === 'SELL' && ad.lock_mode !== 'MATCH');

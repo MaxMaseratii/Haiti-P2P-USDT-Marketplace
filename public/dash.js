@@ -105,11 +105,11 @@ async function accountHome(app) {
   const sec = dcard('Account security', null, null,
     sitem('id', 'ID check', u.tier >= 1 ? 'Your identity is verified.' : 'Needed before your first swap. Takes 3 minutes.', u.tier >= 1, () => go('profile')),
     sitem('lock', 'Password', u.has_password ? 'You can log in with your password.' : 'Add a password to log in faster.', !!u.has_password, () => go('profile/password'), 'Add'),
-    sitem('wallet', 'My wallet', u.wallet_addr ? short(u.wallet_addr) : 'Connect your wallet to deposit and sell.', !!u.wallet_addr, () => go('deposit'), 'Connect'),
+    sitem('wallet', 'My wallet', u.wallet_addr ? short(u.wallet_addr) : 'Only if you sell. Buyers receive at any address they write. No wallet needed.', !!u.wallet_addr, () => go('deposit'), 'Connect'),
     sitem('bank', 'Payment accounts', pms.length ? pms.length + ' MonCash / NatCash / Bank' : 'Add where you receive gourdes.', pms.length > 0, () => go('receive'), 'Add'),
     sitem('link', 'Extra accounts', extra ? String(extra) : 'Receive gourdes into more accounts.', true, () => go('linked')));
 
-  const allSafe = u.tier >= 1 && !!u.has_password && (!cfg.chain || !!u.wallet_addr) && pms.length > 0;
+  const allSafe = u.tier >= 1 && !!u.has_password && pms.length > 0;
   app.append(
     Object.assign(pageHead(h('span', {}, h('span', {}, 'Hello'), ', ' + first), 'What do you want to do today?'), { className: 'phead home' }),
     fourTiles(),
@@ -284,13 +284,13 @@ async function adsView(app) {
   const paintPms = () => { noAcc.classList.toggle('hidden', pms.length > 0); addAccTxt.textContent = t(pms.length ? 'Add another payment method' : 'Add a payment method to receive the amount in gourdes'); };
   const sellBox = h('div', {}, h('label', {}, 'I accept payment in (tick all you want)'), noAcc, sellTicks, addAccBtn);
   paintPms();
-  // Buying USDT: where it goes. It lands in the Ayiti P2P account first; from there one tap sends it to Binance or a wallet.
-  const recvUid = h('input', { inputmode: 'numeric', placeholder: t('Binance UID (optional)'), value: me.user.binance_uid || '' });
-  const recvAddr = h('input', { placeholder: t('Or your USDT address on Arbitrum (optional)'), value: me.user.payout_network === 'ARBITRUM' ? me.user.payout_addr || '' : '' });
+  // Buying USDT: the address or UID they type is where it goes. No connected wallet.
+  const recvUid = h('input', { placeholder: t('Binance UID, or any other UID'), value: me.user.binance_uid || '' });
+  const recvAddr = h('input', { placeholder: t('Binance, Coinbase, or any USDT address'), value: me.user.payout_network === 'ARBITRUM' ? me.user.payout_addr || '' : '' });
   const buyBox = h('div', { class: 'hidden' }, h('label', {}, 'I can pay with (tick all you want)'),
     h('div', { class: 'ticks' }, ['MONCASH', 'NATCASH', 'BANK'].map((tp) => tick(tp, PAY_NAME[tp]))),
     h('div', { class: 'recvbox' }, h('label', {}, t('Where do you want to receive the USDT?')),
-      h('p', { class: 'mute small' }, t('The USDT arrives in your Ayiti P2P account. Save your Binance UID or wallet address here and you send it there with one tap after the trade.')),
+      h('p', { class: 'mute small' }, t('Write any address or UID. You do not connect a wallet. Only someone selling USDT does.')),
       recvUid, recvAddr));
   // Sell ads: lock the USDT now, or post fast and lock when a buyer orders.
   let lockMode = 'NOW';

@@ -83,8 +83,8 @@ export async function createOrder(user, { ad_id, amount, payment_method_id, pay_
 
     const buyer = buyerId === user.id ? user : owner;
     const seller = sellerId === user.id ? user : owner;
-    if (!isMock() && (!buyer.wallet_addr || !seller.wallet_addr))
-      throw bad('Both traders must link a wallet first (Deposit page).', 'WALLET');
+    if (!isMock() && !seller.wallet_addr)
+      throw bad('The seller must link a wallet first (Deposit page). Buyers do not.', 'WALLET');
     await checkUserCanTrade(c, buyer, Number(total), { asSeller: false });
     await checkUserCanTrade(c, seller, Number(total), { asSeller: true });
 
@@ -98,7 +98,12 @@ export async function createOrder(user, { ad_id, amount, payment_method_id, pay_
       if (![15, 30, 60, 120].includes(n)) throw bad('Choose how long the seller has to put the USDT on hold: 15, 30, 60 or 120 minutes.');
       lockMin = n;
     }
-    const where = String(payout_where || '').trim().slice(0, 160);
+    let where = String(payout_where || '').trim().slice(0, 160);
+    if (!where && ad.side === 'BUY') {
+      const recv = (await c.query('SELECT binance_uid, payout_addr, payout_network FROM users WHERE id=$1', [buyerId])).rows[0] || {};
+      where = [recv.binance_uid ? 'Binance UID: ' + recv.binance_uid : '', recv.payout_addr ? (recv.payout_network || 'Address') + ': ' + recv.payout_addr : ''].filter(Boolean).join(' · ').slice(0, 160);
+    }
+    if (ad.side === 'SELL' && where.length < 3) throw bad('Write where the USDT should go: a Binance address, a UID, a Coinbase address, or any other address. You do not need a connected wallet.');
     let fee;
     if (ad.side === 'SELL' && !match && isLast) {
       fee = (await c.query('SELECT ($1::numeric - $2::numeric)::text AS f', [ad.reserved, amt])).rows[0].f;
@@ -332,9 +337,9 @@ export async function confirmRelease(orderId) {
     await wallet.credit(c, o.buyer_id, o.asset, toBuyer.n);
     if (Number(toBuyer.f) > 0) await wallet.credit(c, config.platformUserId, o.asset, toBuyer.f);
     await c.query(`UPDATE escrow_txs SET status='CONFIRMED', tx_hash=$2, confirmed_at=now() WHERE order_id=$1 AND kind='RELEASE'`, [orderId, txHash]);
-    const dest = o.payout_where ? ' Destination: ' + o.payout_where + '.' : '';
+    const dest = o.payout_where ? ' It goes to: ' + o.payout_where + '.' : '';
     await setState(c, orderId, 'RELEASING', 'COMPLETED', { note: 'USDT released to the buyer.' + dest });
-    if (o.payout_where) await notes.add(c, o.buyer_id, 'LOCKED', `The USDT is released to your Ayiti P2P account.${dest}`, 'order/' + o.id);
+    await notes.add(c, o.buyer_id, 'LOCKED', `The USDT is released.${dest || ' It is in your Ayiti P2P account.'} You did not need a connected wallet to receive it.`, 'order/' + o.id);
   });
 }
 

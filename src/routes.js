@@ -266,6 +266,7 @@ api.post('/wallet/dev-deposit', wrap(async (req) => {
 api.get('/ads', wrap(async (req) => ads.listAds(req.query)));
 api.get('/my/ads', wrap(async (req) => ads.myAds(req.user.id)));
 api.post('/ads', wrap(async (req) => ads.createAd(req.user, req.body || {})));
+api.put('/ads/:id', wrap(async (req) => ads.updateAd(req.user, req.params.id, req.body || {})));
 api.post('/ads/:id/status', wrap(async (req) => ads.setAdStatus(req.user, req.params.id, req.body?.status)));
 
 // ---------- orders ----------

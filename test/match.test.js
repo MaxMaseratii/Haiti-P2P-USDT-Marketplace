@@ -341,3 +341,31 @@ test('wallet already in another account: clear reason, and a proven owner can mo
   assert.equal(fee.code, 'FEE_WALLET');
   assert.equal((await call('PUT', '/me/wallet-address', { wallet_addr: FEE }, tk('seller'))).body.code, 'FEE_WALLET');
 });
+
+test('edit an ad: price, amount, limits, payment ways; not while someone is in an order; locked amount stays', async () => {
+  const a = await ok('POST', '/ads', { side: 'SELL', lock_mode: 'MATCH', price_htg: '140', amount: '30', payment_method_ids: [pmB.id] }, tk('buyer'));
+  const e = await ok('PUT', '/ads/' + a.id, { price_htg: '145', amount: '40', min_order_htg: '1000', max_order_htg: '', payment_method_ids: [pmB.id] }, tk('buyer'));
+  assert.equal(e.price_htg, '145.00');
+  assert.equal(e.remaining, '40.000000');
+  assert.equal(e.total_amount, '40.000000');
+  assert.equal(e.min_order_htg, '1000.00');
+  assert.ok(e.pay_names.length >= 1);
+  assert.equal((await call('PUT', '/ads/' + a.id, { price_htg: '150' }, tk('watcher'))).status, 404, 'only the owner');
+  // Someone orders: the ad cannot change until the order is finished.
+  await pool.query(`UPDATE orders SET created_at = created_at - interval '30 days', updated_at = updated_at - interval '30 days' WHERE buyer_id=$1 OR seller_id=$1`, [U.seller.id]);
+  const o = await ok('POST', '/orders', { ad_id: a.id, amount: '10', pay_type: e.pay_types[0] }, tk('seller'));
+  const busy = await call('PUT', '/ads/' + a.id, { price_htg: '150' }, tk('buyer'));
+  assert.equal(busy.status, 409); assert.equal(busy.body.code, 'AD_BUSY');
+  await ok('POST', `/orders/${o.id}/cancel`, null, tk('seller'));
+  await ok('PUT', '/ads/' + a.id, { price_htg: '150' }, tk('buyer'));
+  assert.equal((await ad(a.id)).remaining, '40.000000', 'cancel gave the amount back');
+  // A buy ad: change how you pay.
+  const bAd = await ok('POST', '/ads', { side: 'BUY', price_htg: '133', amount: '20', pay_types: ['MONCASH'] }, tk('watcher'));
+  assert.deepEqual((await ok('PUT', '/ads/' + bAd.id, { pay_types: ['NATCASH', 'BANK'] }, tk('watcher'))).pay_types, ['NATCASH', 'BANK']);
+  // A "lock now" sell ad: its amount is locked; the price can change.
+  await ok('POST', '/wallet/dev-deposit', { asset: 'USDT', amount: '50' }, tk('buyer'));
+  const n = await ok('POST', '/ads', { side: 'SELL', price_htg: '141', amount: '20', payment_method_ids: [pmB.id] }, tk('buyer'));
+  const lk = await call('PUT', '/ads/' + n.id, { amount: '25' }, tk('buyer'));
+  assert.equal(lk.status, 400); assert.equal(lk.body.code, 'LOCKED_AMOUNT');
+  assert.equal((await ok('PUT', '/ads/' + n.id, { price_htg: '142' }, tk('buyer'))).price_htg, '142.00');
+});

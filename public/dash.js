@@ -285,8 +285,14 @@ async function adsView(app) {
   const paintPms = () => { noAcc.classList.toggle('hidden', pms.length > 0); addAccTxt.textContent = t(pms.length ? 'Add another payment method' : 'Add a payment method to receive the amount in gourdes'); };
   const sellBox = h('div', {}, h('label', {}, 'I accept payment in (tick all you want)'), noAcc, sellTicks, addAccBtn);
   paintPms();
+  // Buying USDT: where it goes. It lands in the Ayiti P2P account first; from there one tap sends it to Binance or a wallet.
+  const recvUid = h('input', { inputmode: 'numeric', placeholder: t('Binance UID (optional)'), value: me.user.binance_uid || '' });
+  const recvAddr = h('input', { placeholder: t('Or your USDT address on Arbitrum (optional)'), value: me.user.payout_network === 'ARBITRUM' ? me.user.payout_addr || '' : '' });
   const buyBox = h('div', { class: 'hidden' }, h('label', {}, 'I can pay with (tick all you want)'),
-    h('div', { class: 'ticks' }, ['MONCASH', 'NATCASH', 'BANK'].map((tp) => tick(tp, PAY_NAME[tp]))));
+    h('div', { class: 'ticks' }, ['MONCASH', 'NATCASH', 'BANK'].map((tp) => tick(tp, PAY_NAME[tp]))),
+    h('div', { class: 'recvbox' }, h('label', {}, t('Where do you want to receive the USDT?')),
+      h('p', { class: 'mute small' }, t('The USDT arrives in your Ayiti P2P account. Save your Binance UID or wallet address here and you send it there with one tap after the trade.')),
+      recvUid, recvAddr));
   // Sell ads: lock the USDT now, or post fast and lock when a buyer orders.
   let lockMode = 'NOW';
   const lockSeg = h('div', { class: 'lockpick' });
@@ -319,6 +325,12 @@ async function adsView(app) {
   };
   const postIt = async () => {
     const b = readForm();
+    if (side === 'BUY') {
+      const uid = recvUid.value.trim(), addr = recvAddr.value.trim();
+      const oldAddr = me.user.payout_network === 'ARBITRUM' ? me.user.payout_addr || '' : '';
+      if ((uid || addr) && (uid !== (me.user.binance_uid || '') || addr !== oldAddr))
+        await api('PUT', '/me/payout', { binance_uid: uid || me.user.binance_uid || '', network: addr ? 'ARBITRUM' : undefined, address: addr || undefined });
+    }
     let made;
     try { made = await api('POST', '/ads', b); }
     catch (e) {
@@ -400,13 +412,14 @@ async function adsView(app) {
     a.status === 'ACTIVE' && a.link_views > 0 ? h('div', { class: 'mute small linkviews' }, icon('eye'), ' ', h('span', {}, a.link_views + ' ' + t(a.link_views === 1 ? 'person opened your link' : 'people opened your link'))) : null,
     a.status === 'CLOSED' ? null : h('div', { class: 'gactions' },
       a.status === 'ACTIVE' ? h('button', { class: 'btn sm', onclick: () => shareAd(a) }, icon('share'), ' ', h('span', {}, t('Share'))) : null,
+      h('button', { class: 'btn alt sm', onclick: () => editAd(a) }, icon('edit'), ' ', h('span', {}, t('Edit'))),
       a.status === 'ACTIVE' ? h('button', { class: 'btn alt sm', onclick: set(a, 'PAUSED') }, 'Pause') : h('button', { class: 'btn alt sm', onclick: set(a, 'ACTIVE') }, 'Resume'),
       h('button', { class: 'btn alt sm dangertxt', onclick: () => modal(t('Close this ad?'), h('p', {}, t('What is left goes back to your available balance.')), [{ label: t('Keep') }, { label: t('Close'), cls: 'danger', run: set(a, 'CLOSED') }]) }, 'Close')));
   app.append(
     pageHead('Ads', 'Post an ad and see your ads.', h('button', { class: 'btn sm', onclick: () => { form.classList.remove('hidden'); form.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }, icon('plus'), ' ', h('span', {}, 'Post an ad'))),
+    // Your ads first: easy to find, change, pause or share. The form to post a new one comes after.
+    ...(live.length ? [dcard('My ads', null, h('span', { class: 'mute small' }, String(live.length)), h('div', { class: 'adgrid' }, live.map(adCard)))] : []),
     form,
-    dcard('My ads', null, h('span', { class: 'mute small' }, String(live.length)),
-      live.length ? h('div', { class: 'adgrid' }, live.map(adCard)) : empty('megaphone', 'No ads yet.', h('button', { class: 'btn sm', onclick: () => { form.classList.remove('hidden'); form.scrollIntoView({ behavior: 'smooth' }); } }, 'Post an ad'))),
     ...(closed.length ? [h('details', { class: 'card dcard dmore' }, h('summary', {}, h('span', {}, 'Closed ads'), ' ', h('em', {}, String(closed.length))), h('div', { class: 'adgrid' }, closed.slice(0, 12).map(adCard)))] : []));
 }
 
@@ -543,7 +556,7 @@ function readySteps(side, refresh, home) {
     steps.map((x, i) => h('div', { class: 'rstep' + (x.done ? ' done' : '') + (x.optional ? ' opt' : '') },
       h('span', { class: 'rsn' }, x.done ? icon('check') : String(i + 1)),
       h('span', { class: 'rst' }, h('b', {}, t(x.title)), x.optional && !x.done ? h('em', { class: 'rsopt' }, t('Optional')) : null, h('small', {}, t(x.sub))),
-      x.done ? (x.k === 'pay' ? h('button', { type: 'button', class: 'linkbtn', onclick: run.pay }, '+ ' + t('Add another')) : null)
+      x.done ? (x.k === 'pay' ? h('button', { type: 'button', class: 'linkbtn', onclick: run.pay }, '+ ', h('span', {}, t('Add another'))) : null)
         : h('button', { type: 'button', class: 'btn sm ' + (x.optional ? 'alt' : 'good'), onclick: run[x.k] }, t(x.btn)))));
 }
 
@@ -586,4 +599,38 @@ function walletProblem(e, refresh) {
     [{ label: t('Close') }, again]);
   if (e.code === 4001 || /reject|denied/i.test(e.message || '')) return toast(t('You cancelled in the wallet. Press "Connect my wallet" again when ready.'), true);
   return toast(e.message || String(e), true);
+}
+
+// Change an ad (price, amount, order limits, how you get paid) while nobody is in an order on it.
+function editAd(a) {
+  const sell = a.side === 'SELL', locked = sell && a.lock_mode !== 'MATCH';
+  const f = {
+    price: h('input', { inputmode: 'decimal', value: Number(a.price_htg) }),
+    amount: h('input', { inputmode: 'decimal', value: Number(a.remaining), disabled: locked }),
+    min: h('input', { inputmode: 'numeric', value: Number(a.min_order_htg) }),
+    max: h('input', { inputmode: 'numeric', value: Number(a.max_order_htg) }),
+  };
+  const pms = (me.payment_methods || []).filter((p) => p.verified && p.active !== false);
+  const cur = new Set(a.pay_methods || []), curT = new Set(a.pay_types || [a.pay_type]);
+  const tickRow = (value, label, sub, on) => h('label', { class: 'tick' }, h('input', { type: 'checkbox', value, checked: on }), h('span', {}, h('b', {}, label), sub ? h('small', { class: 'mute' }, ' ' + sub) : null));
+  const ticks = h('div', { class: 'ticks' }, sell
+    ? pms.map((p) => tickRow(p.id, p.bank_name || PAY_NAME[p.type], p.account_ref, cur.has(p.id)))
+    : ['MONCASH', 'NATCASH', 'BANK'].map((tp) => tickRow(tp, PAY_NAME[tp], '', curT.has(tp))));
+  const more = sell ? h('button', { type: 'button', class: 'linkbtn', onclick: () => addPayAccount((list) => list.forEach((p) => ticks.append(tickRow(p.id, p.bank_name || PAY_NAME[p.type], p.account_ref, true)))) }, '+ ', h('span', {}, t('Add another payment method'))) : null;
+  modal(t('Change your ad'), h('div', { class: 'addaccmodal' },
+    h('label', {}, t('Price (HTG for 1)')), f.price,
+    h('label', {}, t('Amount') + ' (' + a.asset + ')'), f.amount,
+    locked ? h('p', { class: 'mute small' }, t('The USDT of this ad is already locked. To change the amount, close it and post a new one.')) : null,
+    h('div', { class: 'row2' }, h('div', {}, h('label', {}, t('Smallest order (HTG)')), f.min), h('div', {}, h('label', {}, t('Biggest order (HTG)')), f.max)),
+    h('label', {}, sell ? t('I get paid in') : t('I can pay with')), ticks, more,
+    h('p', { class: 'mute small' }, t('You can change an ad when nobody is in an order on it.'))),
+    [{ label: t('Cancel') }, { label: t('Save changes'), cls: 'good', run: async () => {
+      const picked = [...ticks.querySelectorAll('input:checked')].map((x) => x.value);
+      if (!picked.length) throw new Error(t('Tick at least one payment method.'));
+      const b = { price_htg: f.price.value, min_order_htg: f.min.value, max_order_htg: f.max.value };
+      if (!locked) b.amount = f.amount.value;
+      if (sell) b.payment_method_ids = picked; else b.pay_types = picked;
+      await api('PUT', '/ads/' + a.id, b);
+      toast(t('Ad updated.')); me = await api('GET', '/me'); route();
+    } }]);
 }

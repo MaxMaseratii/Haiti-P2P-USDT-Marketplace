@@ -1212,3 +1212,6 @@ body.dash .hb-btn { display:none; }
 .ratetable td{padding:6px 0;border-bottom:1px solid var(--line)}
 .rateout{margin-top:8px;font-size:14px;line-height:1.45}
 .rampprice{font-weight:700}
+
+/* Binance button (brand yellow) */
+button.btn.binbtn { background:#F0B90B; color:#1e2026; }

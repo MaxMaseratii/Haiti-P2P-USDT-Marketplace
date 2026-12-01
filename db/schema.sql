@@ -405,3 +405,5 @@ CREATE TABLE notifications (id bigserial PRIMARY KEY, user_id uuid NOT NULL REFE
   body text NOT NULL, link text, created_at timestamptz NOT NULL DEFAULT now());
 CREATE INDEX notifications_user ON notifications (user_id, created_at DESC);
 ALTER TABLE ads ADD COLUMN link_views integer NOT NULL DEFAULT 0;
+-- Where the buyer wants the USDT sent after release (the buyer sends it with one signature).
+ALTER TABLE orders ADD COLUMN payout_where text;

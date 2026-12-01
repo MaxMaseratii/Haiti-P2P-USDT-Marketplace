@@ -242,7 +242,10 @@ async function withdrawView(app) {
   const asset = h('select', {}, h('option', {}, 'USDT'), h('option', {}, 'USDC'));
   const amt = h('input', { inputmode: 'decimal', placeholder: '0.00' });
   const saved = u.payout_network === 'ARBITRUM' && u.payout_addr ? u.payout_addr : '';
-  const to = h('input', { placeholder: '0x… (Arbitrum One)', value: saved || u.wallet_addr || '' });
+  // Coming from an order with "send it to …": prefill that address and the amount.
+  let pre = null; try { pre = JSON.parse(sessionStorage.getItem('sendTo') || 'null'); sessionStorage.removeItem('sendTo'); } catch {}
+  const to = h('input', { placeholder: '0x… (Arbitrum One)', value: (pre && pre.to) || saved || u.wallet_addr || '' });
+  if (pre && pre.amount) setTimeout(() => { amt.value = pre.amount; asset.value = pre.asset || 'USDT'; upd(); }, 0);
   const out = h('b', {}, '—');
   const upd = () => { const v = Number(amt.value || 0); out.textContent = v > fee ? usd2(v - fee) + ' ' + asset.value : '—'; };
   amt.addEventListener('input', upd); asset.addEventListener('change', upd);
@@ -670,11 +673,15 @@ async function connectBinance(refresh) {
   } catch (e) { return walletProblem(e, refresh); }
 }
 function binanceOpen() {
-  const url = (cfg.site_url || location.origin) + '/#deposit';
+  const url = (cfg.site_url || location.origin) + '/' + (location.hash || '#deposit');
   const deep = 'https://app.binance.com/cedefi/dapp-browser?url=' + encodeURIComponent(url);
   return modal(t('Connect Binance Wallet'), h('div', { class: 'walletnote' },
     h('p', {}, t('Open this page inside Binance Wallet, then turn the switch on and sign once. It is free.')),
     h('a', { class: 'btn good', href: deep, target: '_blank', rel: 'noopener' }, t('Open in Binance')),
+    h('p', { class: 'mute small' }, t('If the button does not work:')),
+    h('ol', { class: 'steps' }, h('li', {}, t('Open the Binance app.')), h('li', {}, t('Tap Wallet at the top. Choose Web3 Wallet.')),
+      h('li', {}, t('Tap the search bar or the Browser icon.')), h('li', {}, t('Type ayitip2p.com and log in.')),
+      h('li', {}, t('Choose the Arbitrum network. Turn the switch on and sign.'))),
     h('p', { class: 'mute small' }, t('On a computer: install the Binance Wallet extension, reload this page, and turn the switch on. Use Arbitrum.'))),
     [{ label: t('Close') }]);
 }

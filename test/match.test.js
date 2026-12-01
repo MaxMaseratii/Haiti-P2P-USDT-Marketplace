@@ -112,7 +112,7 @@ test('lock-on-match: buyer orders, order waits for the seller; buyer cannot pay 
   assert.equal(o.state, 'ORDER_CREATED', 'waits for the seller to lock');
   const deadline = (new Date(o.state_deadline) - Date.now()) / 60000;
   assert.ok(deadline > 25 && deadline <= 30, 'seller has 30 minutes');
-  assert.ok(texts.some((t) => t.phone === '+50937000001' && /Lock it in the next 30 minutes/.test(t.text)), 'seller is told by SMS / email');
+  assert.ok(texts.some((t) => t.phone === '+50937000001' && /The buyer gave you 30 minutes/.test(t.text)), 'seller is told by SMS / email');
   const sn = await ok('GET', '/notes', null, tk('seller'));
   assert.ok(sn.notes.some((n) => n.kind === 'MATCH_LOCK' && n.link === 'order/' + o.id));
   assert.equal((await call('POST', `/orders/${o.id}/paid`, null, tk('buyer'))).status, 409, 'buyer cannot press paid before the lock');

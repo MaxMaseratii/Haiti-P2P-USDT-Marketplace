@@ -438,6 +438,8 @@ const adPays = (a) => [...new Set((a.pay_names && a.pay_names.length ? a.pay_nam
 const adSetStatus = (a, status) => act(async () => { await api('POST', `/ads/${a.id}/status`, { status }); me = await api('GET', '/me'); route(); });
 const adCloseAsk = (a) => modal(t('Close this ad?'), h('p', {}, t('What is left goes back to your available balance.')), [{ label: t('Keep') }, { label: t('Close'), cls: 'danger', run: adSetStatus(a, 'CLOSED') }]);
 
+// One bad ad must never blank the whole list: show a plain row for it instead.
+const safeRow = (fn) => (a) => { try { return fn(a); } catch (e) { console.error('ad row', e); return h('button', { type: 'button', class: 'adrow', onclick: () => adDetails(a) }, h('b', {}, money(Number(a.price_htg) || 0) + ' HTG'), h('span', { class: 'ara' }, String(a.remaining || '') + ' ' + (a.asset || '')), h('span', { class: 'mute' }, '›')); } };
 function adsHub(all) {
   const pref = adPrefs();
   const body = h('div', {});
@@ -474,18 +476,18 @@ function adsHub(all) {
     h('span', { class: 'mute arpay' }, adPays(a)), adStatusPill(a), h('span', { class: 'mute' }, '›'));
   const tableView = (list) => h('div', { class: 'tablewrap' }, h('table', { class: 'adtable' },
     h('thead', {}, h('tr', {}, ['Type', 'Price', 'Left', 'Per order', 'Payment', 'Lock', 'Opens', 'Status', ''].map((x) => h('th', {}, x)))),
-    h('tbody', {}, list.map((a) => h('tr', { class: a.status === 'CLOSED' ? 'off' : '', onclick: () => adDetails(a) },
+    h('tbody', {}, list.map(safeRow((a) => h('tr', { class: a.status === 'CLOSED' ? 'off' : '', onclick: () => adDetails(a) },
       h('td', {}, adSidePill(a)), h('td', {}, h('b', {}, money(a.price_htg)), ' HTG'), h('td', {}, usd2(a.remaining) + ' ' + a.asset),
       h('td', {}, a.allow_split === false ? t('All at once') : money(a.min_order_htg, 0) + ' – ' + money(a.max_order_htg, 0)), h('td', {}, adPays(a)),
       h('td', {}, a.side === 'SELL' ? (a.lock_mode === 'MATCH' ? t('When a buyer orders') : t('Now')) : '—'), h('td', {}, String(a.link_views || 0)),
-      h('td', {}, adStatusPill(a)), h('td', {}, h('span', { class: 'linkbtn' }, t('Open'))))))));
+      h('td', {}, adStatusPill(a)), h('td', {}, h('span', { class: 'linkbtn' }, t('Open')))))))));
   function paint() {
     paintChips(); paintSeg();
     const list = sorted(filtered(pref.show));
     body.replaceChildren(!list.length ? h('p', { class: 'mute hubnone' }, t('No ads here.'))
       : pref.view === 'table' ? tableView(list)
-      : pref.view === 'list' ? h('div', { class: 'adlist' }, list.map(listView))
-      : h('div', { class: 'adgrid' }, list.map(cardView)));
+      : pref.view === 'list' ? h('div', { class: 'adlist' }, list.map(safeRow(listView)))
+      : h('div', { class: 'adgrid' }, list.map(safeRow(cardView))));
   }
   paint();
   return h('div', { class: 'card dcard adshub' },
@@ -873,6 +875,7 @@ function editAd(a) {
   const more = sell ? h('button', { type: 'button', class: 'linkbtn', onclick: () => addPayAccount((list) => list.forEach((p) => ticks.append(tickRow(p.id, p.bank_name || PAY_NAME[p.type], p.account_ref, true)))) }, '+ ', h('span', {}, t('Add another payment method'))) : null;
   modal(t('Change your ad'), h('div', { class: 'addaccmodal' },
     h('label', {}, t('Price (HTG for 1)')), f.price,
+    h('div', { class: 'pricechips' }, [143, 144, 145].map((n) => h('button', { type: 'button', class: 'chip', onclick: () => { f.price.value = n; } }, String(n))), h('small', { class: 'mute' }, ' ' + t('Usual price for 1 USDT'))),
     h('label', {}, t('Amount') + ' (' + a.asset + ')'), f.amount,
     locked ? h('p', { class: 'mute small' }, t('The USDT of this ad is already locked. To change the amount, close it and post a new one.')) : null,
     h('div', { class: 'row2' }, h('div', {}, h('label', {}, t('Smallest order (HTG)')), f.min), h('div', {}, h('label', {}, t('Biggest order (HTG)')), f.max)),
@@ -881,10 +884,12 @@ function editAd(a) {
     h('p', { class: 'mute small' }, t('You can change an ad when nobody is in an order on it.'))),
     [{ label: t('Cancel') }, { label: t('Save changes'), cls: 'good', run: async () => {
       const picked = [...ticks.querySelectorAll('input:checked')].map((x) => x.value);
-      if (!picked.length) throw new Error(t('Tick at least one payment method.'));
       const b = { price_htg: f.price.value, min_order_htg: f.min.value, max_order_htg: f.max.value, allow_split: splitEdit.checked };
-      if (!locked) b.amount = f.amount.value;
-      if (sell) b.payment_method_ids = picked; else b.pay_types = picked;
+      if (!locked && Number(f.amount.value) !== Number(a.remaining)) b.amount = f.amount.value;
+      // Send the payment ways only when they were changed, so a price change never gets stuck on them.
+      const before = sell ? [...cur] : [...curT];
+      const same = picked.length === before.length && picked.every((x) => before.includes(x));
+      if (picked.length && !same) { if (sell) b.payment_method_ids = picked; else b.pay_types = picked; }
       await api('PUT', '/ads/' + a.id, b);
       toast(t('Ad updated.')); me = await api('GET', '/me'); route();
     } }]);

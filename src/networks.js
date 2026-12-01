@@ -3,7 +3,8 @@
 export const NETWORKS = {
   TRON: { label: 'Tron (TRC20)', kind: 'tron', fee: 'Low fee, very popular for USDT' },
   ARBITRUM: { label: 'Arbitrum One', kind: 'evm', fee: 'Very low fee, fast' },
-  BSC: { label: 'BNB Chain (BEP20)', kind: 'evm', fee: 'Low fee' },
+  BSC: { label: 'BNB Chain (BEP20)', kind: 'evm', fee: 'Cheapest withdrawal, 0.01 USDT' },
+  POLYGON: { label: 'Polygon', kind: 'evm', fee: 'Very low fee' },
   OPTIMISM: { label: 'Optimism', kind: 'evm', fee: 'Very low fee' },
   ETHEREUM: { label: 'Ethereum (ERC20)', kind: 'evm', fee: 'High fee. Use only if you must' },
 };

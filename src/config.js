@@ -50,7 +50,7 @@ export const config = {
   otpResendSec: num('OTP_RESEND_SEC', 60),
   otpMaxPerHour: num('OTP_MAX_PER_HOUR', 5),
   otpMaxTries: num('OTP_MAX_TRIES', 5),
-  // ESCROW_MODE=EVM (smart contract). Needs all of these. Use a chain where USDT/USDC have 6 decimals.
+  // ESCROW_MODE=EVM (smart contract). Needs all of these. USDT/USDC must be 6 decimals, or 18 on BNB Chain.
   evmRpcUrl: str('EVM_RPC_URL', ''),
   evmLogsRpcUrl: str('EVM_LOGS_RPC_URL', ''),       // where to read old blocks; empty = the free public Arbitrum server
   evmChainId: num('EVM_CHAIN_ID', 0),

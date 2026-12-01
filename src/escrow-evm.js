@@ -66,8 +66,9 @@ const send = (contract, fn, ...args) => serial(async () => {
 });
 
 const oid = (order) => ethers.id(order.id);
-const units = (s) => ethers.parseUnits(String(s), 6);
-const human = (n) => ethers.formatUnits(n, 6);
+let dec = 6;
+const units = (s) => ethers.parseUnits(String(s), dec);
+const human = (n) => ethers.formatUnits(n, dec);
 const tokenOf = (asset) => {
   const t = get().tokens[asset];
   if (!t) throw new Error('No token address for ' + asset);
@@ -131,10 +132,14 @@ export async function initEvm() {
   const net = await provider.getNetwork();
   if (Number(net.chainId) !== config.evmChainId) throw new Error('RPC chain id does not match EVM_CHAIN_ID');
   if ((await provider.getCode(config.evmContract)) === '0x') throw new Error('No contract at EVM_ESCROW_ADDRESS');
-  for (const [asset, t] of Object.entries(tokens)) { // amounts are stored with 6 decimals
-    const d = await new ethers.Contract(t, ERC20, provider).decimals().catch(() => 6n);
-    if (Number(d) !== 6) throw new Error(`${asset} has ${d} decimals. Only 6-decimal tokens are supported.`);
+  const found = [];
+  for (const [asset, t] of Object.entries(tokens)) {
+    const d = Number(await new ethers.Contract(t, ERC20, provider).decimals());
+    if (d !== 6 && d !== 18) throw new Error(`${asset} has ${d} decimals. Only 6 or 18 are supported.`);
+    found.push(d);
   }
+  if (new Set(found).size > 1) throw new Error('USDT and USDC on this chain must use the same number of decimals.');
+  if (found.length) dec = found[0];
   // One database = one contract. Never mix test-mode (fake) balances or another contract's books with this one.
   const bound = (await q(`SELECT value FROM chain_state WHERE key='escrow_contract'`)).rows[0]?.value;
   if (bound && bound.toLowerCase() !== config.evmContract.toLowerCase())

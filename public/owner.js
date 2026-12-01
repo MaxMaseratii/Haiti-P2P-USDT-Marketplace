@@ -2,17 +2,20 @@
    take out fees, decide disputes on-chain, pause. Uses ethers v6 (vendor/ethers-6.umd.min.js). */
 (() => {
   const NETS = {
+    bnb: { name: 'BNB Smart Chain', id: 56, hex: '0x38', rpc: 'https://bsc-dataseed.binance.org', explorer: 'https://bscscan.com',
+      gas: 'BNB', escrow: 'BSC', dec: 18,
+      usdt: '0x55d398326f99059fF775485246999027B3197955', usdc: '0x8AC76a51cc950d9822D68b83fE1Ad97B32Cd580d' },
     polygon: { name: 'Polygon', id: 137, hex: '0x89', rpc: 'https://polygon-rpc.com', explorer: 'https://polygonscan.com',
-      gas: 'POL', escrow: 'POLYGON',
+      gas: 'POL', escrow: 'POLYGON', dec: 6,
       usdt: '0xc2132D05D31c914a87C6611C10748AEb04B58e8F', usdc: '0x3c499c542cEF5E3811e1192ce70d8cC03d5c3359' },
     optimism: { name: 'Optimism', id: 10, hex: '0xa', rpc: 'https://mainnet.optimism.io', explorer: 'https://optimistic.etherscan.io',
-      gas: 'ETH', escrow: 'OPTIMISM',
+      gas: 'ETH', escrow: 'OPTIMISM', dec: 6,
       usdt: '0x94b008aA00579c1307B0EF2c499aD98a8ce58e58', usdc: '0x0b2C639c533813f4Aa9D7837CAf62653d097Ff85' },
     real: { name: 'Arbitrum One', id: 42161, hex: '0xa4b1', rpc: 'https://arb1.arbitrum.io/rpc', explorer: 'https://arbiscan.io',
-      gas: 'ETH', escrow: 'ARBITRUM',
+      gas: 'ETH', escrow: 'ARBITRUM', dec: 6,
       usdt: '0xFd086bC7CD5C481DCC9C85ebE478A1C0b69FCbb9', usdc: '0xaf88d065e77c8cC2239327C5EDb3A432268e5831' },
     test: { name: 'Arbitrum Sepolia', id: 421614, hex: '0x66eee', rpc: 'https://sepolia-rollup.arbitrum.io/rpc', explorer: 'https://sepolia.arbiscan.io',
-      gas: 'ETH', escrow: 'ARBITRUM',
+      gas: 'ETH', escrow: 'ARBITRUM', dec: 6,
       usdt: null, usdc: '0x75faf114eafb1BDbe2F0316DF893fd58CE46AA4d' },
   };
   const ESC_ABI = ['function owner() view returns (address)', 'function operator() view returns (address)', 'function arbiter() view returns (address)',
@@ -31,7 +34,7 @@
     if (!window.ethereum) throw new Error('No wallet found in this browser. Install MetaMask or Rabby, then reload this page.');
     const N = NETS[net];
     await window.ethereum.request({ method: 'eth_requestAccounts' });
-    const cur = String(await window.ethereum.request({ method: 'eth_chainId' })).toLowerCase();
+    const cur = '0x' + BigInt(await window.ethereum.request({ method: 'eth_chainId' })).toString(16);
     if (cur !== N.hex) {
       try { await window.ethereum.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: N.hex }] }); }
       catch (e) {
@@ -62,7 +65,7 @@
     net = b.dataset.net; [...$('netSeg').children].forEach((x) => x.classList.toggle('on', x === b));
     $('deployNote').textContent = net === 'test'
       ? 'Practice: we also make a test USDT for you (and send you 1,000). It costs only free test ETH.'
-      : `Real money on ${NETS[net].name}. Your wallet asks you to confirm. It costs a few cents of ${NETS[net].gas}. USDT here has 6 decimals, same as Arbitrum. BNB Chain is not here: its USDT has 18 decimals.`;
+      : `Real money on ${NETS[net].name}. Your wallet asks you to confirm. It costs a few cents of ${NETS[net].gas}. USDT on this network has ${NETS[net].dec} decimals.`;
     provider = signer = me = null; say('who', 'Network changed. Connect again.');
   });
   $('deployNote').textContent = 'Real money. Your wallet asks you to confirm. It costs a few cents of ETH.';
@@ -124,22 +127,22 @@
     if (!/^0x[0-9a-fA-F]{40}$/.test(to)) throw new Error('The app is not on real money yet, so there is no app wallet to top up.');
     await connect();
     const v = ethers.parseEther(String($('topAmt').value || '0'));
-    if (v <= 0n) throw new Error('Write an amount of ETH.');
+    if (v <= 0n) throw new Error('Write an amount of ' + NETS[net].gas + '.');
     say('topLog', 'Confirm in your wallet…');
     await (await signer.sendTransaction({ to, value: v })).wait();
-    say('topLog', `Sent ${$('topAmt').value} ETH to the app wallet.`, 'ok');
+    say('topLog', `Sent ${$('topAmt').value} ${NETS[net].gas} to the app wallet.`, 'ok');
   }, 'topLog');
 
   // 5. fund the app wallet
   act('fund', async () => {
     await connect();
-    if (!op) throw new Error('Make the app wallet first (step 3). If you already did and reloaded, send ETH to it from your wallet app.');
+    if (!op) throw new Error('Make the app wallet first (step 3). If you already did and reloaded, send ' + NETS[net].gas + ' to it from your wallet app.');
     const v = ethers.parseEther(String($('ethAmt').value || '0'));
-    if (v <= 0n) throw new Error('Write an amount of ETH.');
+    if (v <= 0n) throw new Error('Write an amount of ' + NETS[net].gas + '.');
     say('fundLog', 'Confirm in your wallet…');
     const tx = await signer.sendTransaction({ to: op.address, value: v });
     await tx.wait();
-    say('fundLog', `Sent ${$('ethAmt').value} ETH to ${op.address}.`, 'ok');
+    say('fundLog', `Sent ${$('ethAmt').value} ${NETS[net].gas} to ${op.address}.`, 'ok');
   }, 'fundLog');
 
   // 6. env lines
@@ -160,12 +163,14 @@
   const esc = async () => { await connect(); return new ethers.Contract(addr($('cAddr').value, 'Contract address'), ESC_ABI, signer); };
   const tokensFor = () => (deployed && deployed.address.toLowerCase() === String($('cAddr').value).trim().toLowerCase())
     ? { USDT: deployed.usdt, USDC: deployed.usdc } : { USDT: NETS[net].usdt, USDC: NETS[net].usdc };
+  const tokDec = () => NETS[net].dec || 6;
+  const gasName = () => NETS[net].gas;
   act('readC', async () => {
     const c = await esc(); const t = tokensFor();
     const [owner, operator, arbiter, fee, paused] = await Promise.all([c.owner(), c.operator(), c.arbiter(), c.feeRecipient(), c.paused()]);
     const fu = t.USDT ? await c.available(t.USDT, fee) : 0n, fc = t.USDC ? await c.available(t.USDC, fee) : 0n;
     const opEth = await provider.getBalance(operator);
-    say('cInfo', `Owner: ${owner}\nApp wallet: ${operator}  (ETH ${Number(ethers.formatEther(opEth)).toFixed(5)}${opEth < ethers.parseEther('0.0005') ? ' — LOW, top it up' : ''})\nDispute judge: ${arbiter}\nFee wallet: ${fee}\nFees waiting: ${ethers.formatUnits(fu, 6)} USDT · ${ethers.formatUnits(fc, 6)} USDC\nPaused: ${paused ? 'YES' : 'no'}`, 'ok');
+    say('cInfo', `Owner: ${owner}\nApp wallet: ${operator}  (${gasName()} ${Number(ethers.formatEther(opEth)).toFixed(5)}${opEth < ethers.parseEther('0.0005') ? ' — LOW, top it up' : ''})\nDispute judge: ${arbiter}\nFee wallet: ${fee}\nFees waiting: ${ethers.formatUnits(fu, tokDec())} USDT · ${ethers.formatUnits(fc, tokDec())} USDC\nPaused: ${paused ? 'YES' : 'no'}`, 'ok');
   }, 'cInfo');
   const takeFees = (asset) => async () => {
     const c = await esc(); const tk = tokensFor()[asset];
@@ -174,9 +179,9 @@
     if (fee.toLowerCase() !== me.toLowerCase()) throw new Error('Connect the fee wallet (' + fee + ') to take out fees.');
     const amt = await c.available(tk, me);
     if (amt === 0n) { say('feeLog', 'No ' + asset + ' fees waiting yet.'); return; }
-    say('feeLog', `Withdrawing ${ethers.formatUnits(amt, 6)} ${asset}. Confirm in your wallet…`);
+    say('feeLog', `Withdrawing ${ethers.formatUnits(amt, tokDec())} ${asset}. Confirm in your wallet…`);
     await (await c.withdraw(tk, amt)).wait();
-    say('feeLog', `Done. ${ethers.formatUnits(amt, 6)} ${asset} is in your fee wallet.`, 'ok');
+    say('feeLog', `Done. ${ethers.formatUnits(amt, tokDec())} ${asset} is in your fee wallet.`, 'ok');
   };
   act('feesUsdt', takeFees('USDT'), 'feeLog');
   act('feesUsdc', takeFees('USDC'), 'feeLog');
@@ -186,7 +191,7 @@
     const oid = ethers.id(id); const o = await c.orders(oid);
     if (o.status !== 1n) throw new Error('This order is not locked on-chain (status ' + o.status + ').');
     if ((await c.arbiter()).toLowerCase() !== me.toLowerCase()) throw new Error('Connect the dispute judge wallet.');
-    say('ordLog', `${toBuyer ? 'Unlocking to the buyer' : 'Returning to the seller'}: ${ethers.formatUnits(o.amount, 6)}. Confirm in your wallet…`);
+    say('ordLog', `${toBuyer ? 'Unlocking to the buyer' : 'Returning to the seller'}: ${ethers.formatUnits(o.amount, tokDec())}. Confirm in your wallet…`);
     await (await (toBuyer ? c.release(oid) : c.refund(oid, false))).wait();
     say('ordLog', 'Done. The app sees it within a minute and closes the order.', 'ok');
   };
@@ -203,6 +208,6 @@
     $('cAddr').value = c.chain.contract;
     if (c.chain.app_wallet) $('topAddr').textContent = c.chain.app_wallet;
     const id = Number(c.chain.chain_id);
-    net = id === 137 ? 'polygon' : id === 10 ? 'optimism' : id === 421614 ? 'test' : 'real';
+    net = id === 56 ? 'bnb' : id === 137 ? 'polygon' : id === 10 ? 'optimism' : id === 421614 ? 'test' : 'real';
   }).catch(() => {});
 })();

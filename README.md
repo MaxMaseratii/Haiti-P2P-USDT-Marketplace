@@ -124,7 +124,7 @@ Books check: `GET /api/admin/reconcile` compares the tokens inside the contract 
 
 Known limits:
 
-- Only chains where USDT/USDC have **6 decimals** (Ethereum, Polygon, Arbitrum, Base). **TRON is not supported** (the contract is Solidity for EVM chains).
+- Chains where USDT/USDC have **6 decimals** (Ethereum, Polygon, Optimism, Arbitrum), or **18 decimals on BNB Chain**. **TRON is not supported** (the contract is Solidity for EVM chains).
 - Tokens that take a fee on transfer are rejected. A stablecoin issuer can freeze the contract's address. That risk cannot be removed.
 - One server only for the reserve sync and chain scan. Do not run two copies of the worker.
 - Seller signature lasts at most 7 days. If it expires before release, an arbiter must release.

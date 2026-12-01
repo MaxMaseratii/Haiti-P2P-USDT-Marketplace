@@ -127,6 +127,52 @@ export async function myAds(userId) {
   return (await q(`SELECT a.*, ${PAY_NAMES('a')} FROM ads a WHERE a.user_id=$1 ORDER BY a.created_at DESC`, [userId])).rows;
 }
 
+// Change an ad while nobody is in an order on it: price, order limits, how you get paid,
+// and the amount (not for "lock now" sell ads: their USDT is already locked; close and post again for that).
+export async function updateAd(user, id, b) {
+  return tx(async (c) => {
+    const ad = (await c.query('SELECT * FROM ads WHERE id=$1 FOR UPDATE', [id])).rows[0];
+    if (!ad || ad.user_id !== user.id) throw notFound();
+    if (ad.status === 'CLOSED') throw conflict('This ad is closed. Post a new one.');
+    const open = (await c.query(`SELECT 1 FROM orders WHERE ad_id=$1 AND state <> ALL($2::order_state[]) LIMIT 1`, [id, ['COMPLETED', 'REFUNDED', 'CANCELLED_TIMEOUT']])).rowCount;
+    if (open) throw conflict('Someone is in an order on this ad. You can change it when the order is finished.', 'AD_BUSY');
+    const blank = (v) => v === undefined || v === null || String(v).trim() === '';
+    const price = blank(b.price_htg) ? ad.price_htg : num(b.price_htg, 'Price', 2, 1e6);
+    const fixedAmount = ad.side === 'SELL' && ad.lock_mode !== 'MATCH';
+    let remaining = ad.remaining;
+    if (!blank(b.amount) && Number(b.amount) !== Number(ad.remaining)) {
+      if (fixedAmount) throw bad('The USDT of this ad is already locked. To change the amount, close it and post a new one.', 'LOCKED_AMOUNT');
+      remaining = num(b.amount, 'Amount', 6, 1e7);
+    }
+    const whole = Math.floor(Number(remaining) * Number(price));
+    const minHtg = blank(b.min_order_htg) ? String(Math.max(1, Math.min(500, whole))) : num(b.min_order_htg, 'Minimum order');
+    const maxHtg = blank(b.max_order_htg) ? String(Math.max(Number(minHtg), whole)) : num(b.max_order_htg, 'Maximum order');
+    if (Number(maxHtg) < Number(minHtg)) throw bad('Maximum order must be at least the minimum.');
+    if (whole < Number(minHtg)) throw bad(`The whole ad is worth ${whole} HTG. Make the minimum order lower than that, or the amount bigger.`, 'RANGE');
+    let types = ad.pay_types, methods = ad.pay_methods, first = ad.payment_method_id, firstType = ad.pay_type;
+    if (ad.side === 'SELL' && b.payment_method_ids) {
+      const ids = [...new Set([].concat(b.payment_method_ids))];
+      if (!ids.length) throw bad('Pick at least one of your payment accounts.');
+      const usable = await links.usableAccountIds(c, user.id);
+      if (ids.some((x) => !usable.includes(x))) throw bad('Pick your own or your linked payment accounts.');
+      const pms = (await c.query('SELECT * FROM payment_methods WHERE id = ANY($1::uuid[])', [ids])).rows;
+      if (pms.length !== ids.length || pms.some((p) => !p.verified)) throw forbidden('A payment account is not verified. The name must match your ID.');
+      methods = ids; types = [...new Set(pms.map((p) => p.type))]; first = ids[0]; firstType = types[0];
+    }
+    if (ad.side === 'BUY' && b.pay_types) {
+      types = [...new Set([].concat(b.pay_types))];
+      if (!types.length || types.some((x) => !['MONCASH', 'NATCASH', 'BANK'].includes(x))) throw bad('Pick how you pay: MONCASH, NATCASH or BANK.');
+      firstType = types[0];
+    }
+    const r = await c.query(
+      `UPDATE ads SET price_htg=$2, remaining=$3, total_amount = total_amount + ($3::numeric - remaining), min_order_htg=$4, max_order_htg=$5,
+              pay_types=$6, pay_methods=$7, payment_method_id=$8, pay_type=$9 WHERE id=$1 RETURNING *`,
+      [id, price, remaining, minHtg, maxHtg, types, methods, first, firstType]);
+    const names = (await c.query(`SELECT ${PAY_NAMES('a')} FROM ads a WHERE a.id=$1`, [id])).rows[0].pay_names;
+    return { ...r.rows[0], pay_names: names };
+  });
+}
+
 export async function setAdStatus(user, id, status) {
   if (!['PAUSED', 'ACTIVE', 'CLOSED'].includes(status)) throw bad('Bad status.');
   const closed = await tx(async (c) => {

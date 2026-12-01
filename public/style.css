@@ -1134,3 +1134,6 @@ body.dash .hb-btn { display:none; }
 .pmhead { display:flex; align-items:center; gap:10px; cursor:pointer; margin:0; }
 .pmhead input { width:20px; height:20px; flex:none; }
 .pmore { display:flex; flex-direction:column; gap:8px; margin-top:10px; }
+.row2 { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+.recvbox { margin-top:14px; display:flex; flex-direction:column; gap:8px; border-top:1px solid var(--line); padding-top:12px; }
+.recvbox .mute { margin:0; }

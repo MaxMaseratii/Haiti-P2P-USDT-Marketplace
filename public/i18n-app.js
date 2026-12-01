@@ -799,6 +799,23 @@
     'You sell USDT, so the buyer pays you in gourdes. Tick every way you accept (one or more) and write the number. Then we post your ad.': ['Ou vann USDT, kidonk achtè a peye w an goud. Make tout mwayen ou aksepte (youn oswa plizyè) epi ekri nimewo a. Apre sa n ap poste anons ou.', 'Vous vendez des USDT, l\'acheteur vous paie en gourdes. Cochez tous les moyens acceptés (un ou plusieurs) et écrivez le numéro. Ensuite, nous publions votre annonce.'],
     'Tick every way you accept (one or more) and write the number.': ['Make tout mwayen ou aksepte (youn oswa plizyè) epi ekri nimewo a.', 'Cochez tous les moyens acceptés (un ou plusieurs) et écrivez le numéro.'],
     'Tick at least one: MonCash, NatCash or bank.': ['Make omwen youn: MonCash, NatCash oswa bank.', 'Cochez au moins un : MonCash, NatCash ou banque.'],
+    // ---- edit ads + where the USDT goes ----
+    'Change your ad': ['Chanje anons ou', 'Modifier votre annonce'],
+    'Price (HTG for 1)': ['Pri (goud pou 1)', 'Prix (HTG pour 1)'],
+    'Smallest order (HTG)': ['Pi piti kòmand (goud)', 'Plus petite commande (HTG)'],
+    'Biggest order (HTG)': ['Pi gwo kòmand (goud)', 'Plus grosse commande (HTG)'],
+    'I get paid in': ['Mwen resevwa peman nan', 'Je suis payé par'],
+    'I can pay with': ['Mwen ka peye ak', 'Je peux payer avec'],
+    'You can change an ad when nobody is in an order on it.': ['Ou ka chanje yon anons lè pa gen moun nan yon kòmand sou li.', 'Vous pouvez modifier une annonce quand personne n\'a de commande en cours dessus.'],
+    'Save changes': ['Anrejistre chanjman yo', 'Enregistrer'],
+    'Ad updated.': ['Anons lan chanje.', 'Annonce modifiée.'],
+    'Tick at least one payment method.': ['Make omwen yon mwayen peman.', 'Cochez au moins un moyen de paiement.'],
+    'The USDT of this ad is already locked. To change the amount, close it and post a new one.': ['USDT anons sa a deja kadnase. Pou chanje kantite a, fèmen l epi poste yon lòt.', 'Les USDT de cette annonce sont déjà verrouillés. Pour changer le montant, fermez-la et publiez-en une autre.'],
+    'Someone is in an order on this ad. You can change it when the order is finished.': ['Gen yon moun ki nan yon kòmand sou anons sa a. Ou ka chanje l lè kòmand lan fini.', 'Quelqu\'un a une commande en cours sur cette annonce. Vous pourrez la modifier quand elle sera terminée.'],
+    'Where do you want to receive the USDT?': ['Ki kote ou vle resevwa USDT a?', 'Où voulez-vous recevoir les USDT ?'],
+    'The USDT arrives in your Ayiti P2P account. Save your Binance UID or wallet address here and you send it there with one tap after the trade.': ['USDT a rive nan kont Ayiti P2P ou. Mete Binance UID ou oswa adrès wallet ou isit la, epi w ap voye l la ak yon sèl klik apre echanj lan.', 'Les USDT arrivent sur votre compte Ayiti P2P. Enregistrez votre UID Binance ou votre adresse et envoyez-les-y en un clic après l\'échange.'],
+    'Binance UID (optional)': ['Binance UID (si w vle)', 'UID Binance (facultatif)'],
+    'Or your USDT address on Arbitrum (optional)': ['Oswa adrès USDT ou sou Arbitrum (si w vle)', 'Ou votre adresse USDT sur Arbitrum (facultatif)'],
   };
 
   // Text that has numbers or names inside. [English pattern, Kreyòl, Français]. $1, $2 … are the parts that change.

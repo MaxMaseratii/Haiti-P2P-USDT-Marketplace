@@ -176,9 +176,16 @@ export async function setWallet(user, addr, signature) {
   const proven = !isMock();
   if (proven) {
     addr = evm.verifyWalletLink(user.id, addr, signature);
-    if (user.wallet_addr && user.wallet_addr.toLowerCase() !== addr.toLowerCase()
-        && (await q(`SELECT 1 FROM wallet_balances WHERE user_id=$1 AND (available > 0 OR locked > 0) LIMIT 1`, [user.id])).rowCount)
-      throw forbidden('You have funds in the contract. Withdraw them before you change wallet.');
+    // Changing wallet: the contract keeps USDT under the OLD address. Only the old wallet can take it out.
+    // So the old wallet must be empty and have nothing running, or that USDT would be cut off from the account.
+    if (user.wallet_addr && user.wallet_addr.toLowerCase() !== addr.toLowerCase()) {
+      if ((await q(`SELECT 1 FROM wallet_balances WHERE user_id=$1 AND (available > 0 OR locked > 0) LIMIT 1`, [user.id])).rowCount)
+        throw new HttpError(403, 'You still have USDT under your old wallet. Withdraw it first (Withdraw page), then change wallet.', 'WALLET_HAS_FUNDS');
+      if ((await q(`SELECT 1 FROM orders WHERE (buyer_id=$1 OR seller_id=$1) AND state <> ALL($2::order_state[]) LIMIT 1`, [user.id, ['COMPLETED', 'REFUNDED', 'CANCELLED_TIMEOUT']])).rowCount)
+        throw new HttpError(403, 'You have an order that is not finished. Finish it first, then change wallet.', 'WALLET_BUSY');
+      if ((await q(`SELECT 1 FROM ads WHERE user_id=$1 AND status IN ('ACTIVE','PAUSED') AND reserved > 0 LIMIT 1`, [user.id])).rowCount)
+        throw new HttpError(403, 'You have USDT locked in an ad. Stop the ad first, then change wallet.', 'WALLET_BUSY');
+    }
   }
   return tx(async (c) => {
     if (await isBlocked(c, 'WALLET', addr)) throw forbidden('This wallet is blocked.');

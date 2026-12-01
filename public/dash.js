@@ -273,7 +273,8 @@ async function withdrawView(app) {
 
 // ---------- Anons: post an ad, see my ads ----------
 async function adsView(app) {
-  const mine = await api('GET', '/my/ads').catch(() => []);
+  let loadErr = null;
+  const mine = await api('GET', '/my/ads').catch((e) => { loadErr = e; console.error('my ads', e); return []; });
   const f = {};
   const pms = (me.payment_methods || []).filter((p) => p.verified && p.active !== false);
   const tick = (value, label, sub) => h('label', { class: 'tick' }, h('input', { type: 'checkbox', value, checked: true }), h('span', {}, h('b', {}, label), sub ? h('small', { class: 'mute' }, ' ' + sub) : null));
@@ -421,13 +422,23 @@ async function adsView(app) {
   window.__adForm = false;
 
   const openForm = () => { form.classList.remove('hidden'); form.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
-  app.append(
+  app.append(...[
     pageHead('Ads', 'Post an ad and see your ads.', h('button', { class: 'btn sm', onclick: openForm }, icon('plus'), ' ', h('span', {}, 'Post an ad'))),
+    loadErr ? h('div', { class: 'card dcard' }, h('b', {}, t('We could not load your ads.')), h('p', { class: 'mute' }, loadErr.message || ''),
+      h('button', { class: 'btn', type: 'button', onclick: () => route() }, t('Try again'))) : null,
+    adsStats(mine || []),
     adsHub(mine || []),
-    form);
+    form].filter(Boolean)); // append(null) would print the word "null"
 }
 
 // ---------- My ads hub: see, sort, change, share ----------
+// A few real numbers on top, like an exchange dashboard.
+function adsStats(all) {
+  const live = all.filter((a) => a.status === 'ACTIVE'), left = live.reduce((n, a) => n + Number(a.remaining || 0), 0), views = all.reduce((n, a) => n + Number(a.link_views || 0), 0);
+  const st = (lab, val, sub) => h('div', { class: 'mk-st' }, h('small', {}, t(lab)), h('b', {}, val), sub ? h('span', {}, t(sub)) : null);
+  return h('div', { class: 'mk-stats adstats' }, st('Open ads', String(all.filter((a) => a.status !== 'CLOSED').length)), st('Active now', String(live.length)),
+    st('Still for sale', usd2(left) + ' USDT/USDC'), st('People who opened your link', String(views)));
+}
 // Like the Files app: pick the view (cards, list, table), the order, and which ads to show. The choice is remembered.
 const AD_PREF_KEY = 'adsHub';
 const adPrefs = () => { try { return { view: 'grid', sort: 'new', show: 'open', ...JSON.parse(localStorage.getItem(AD_PREF_KEY) || '{}') }; } catch { return { view: 'grid', sort: 'new', show: 'open' }; } };
@@ -484,7 +495,8 @@ function adsHub(all) {
   function paint() {
     paintChips(); paintSeg();
     const list = sorted(filtered(pref.show));
-    body.replaceChildren(!list.length ? h('p', { class: 'mute hubnone' }, t('No ads here.'))
+    body.replaceChildren(!list.length ? h('div', { class: 'mk-empty' }, icon('megaphone'), h('b', {}, t('No ads here.')), h('span', {}, t('Post an ad at your price. Earn on every exchange.')),
+        h('button', { class: 'btn', type: 'button', onclick: () => { const f = document.querySelector('.adform, form'); window.__adForm = true; route(); } }, icon('plus'), ' ', h('span', {}, t('Post an ad'))))
       : pref.view === 'table' ? tableView(list)
       : pref.view === 'list' ? h('div', { class: 'adlist' }, list.map(safeRow(listView)))
       : h('div', { class: 'adgrid' }, list.map(safeRow(cardView))));
@@ -957,9 +969,10 @@ function rampGo(r) {
       ? [
         h('li', {}, t('Buy USDT in Binance. On 200 dollars you keep about 196.02. A card company such as Transak would leave you about 183.')),
         h('li', {}, h('b', {}, t('Withdraw on Arbitrum only.')), ' ', t('Another network can lose the money.')),
+        cfg.chain && cfg.chain.binance_fee ? h('li', {}, t('In Binance, the network is called:'), ' ', h('b', { class: 'nt' }, cfg.chain.binance), '. ', t('Binance fee:'), ' ', h('b', { class: 'nt' }, cfg.chain.binance_fee + ' USDT')) : null,
         h('li', {}, w ? t('Paste this wallet address:') : t('Turn on Binance Wallet here first, so the address is yours.'), addr),
         h('li', {}, t('Come back and press Deposit to put the USDT in your Ayiti P2P account.')),
-      ]
+      ].filter(Boolean)
       : [
         h('li', {}, t('Choose to buy USDT (or USDC).')),
         h('li', {}, h('b', {}, t('Network: Arbitrum.')), ' ', t('Never another network: the money can be lost.')),

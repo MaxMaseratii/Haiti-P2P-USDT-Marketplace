@@ -15,6 +15,8 @@ contract MockToken {
     function _mv(address f, address t, uint256 a) internal { require(balanceOf[f] >= a, "balance"); balanceOf[f] -= a; balanceOf[t] += a; }
 }
 contract MockNoReturnToken {
+    uint8 public decimals = 6;
+    function setDecimals(uint8 d) external { decimals = d; } // test only: BNB Chain USDT has 18
     mapping(address => uint256) public balanceOf;
     mapping(address => mapping(address => uint256)) public allowance;
     function mint(address to, uint256 a) external { balanceOf[to] += a; }

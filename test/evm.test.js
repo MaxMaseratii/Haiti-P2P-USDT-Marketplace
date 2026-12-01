@@ -31,9 +31,10 @@ async function call(method, path, body, token) {
 }
 const ok = async (...a) => { const r = await call(...a); assert.ok(r.status < 300, `${a[0]} ${a[1]} -> ${r.status} ${JSON.stringify(r.body)}`); return r.body; };
 const tk = (n) => U[n].token;
-const units = (n) => ethers.parseUnits(String(n), 6);
+const DEC = Number(process.env.EVM_TEST_DEC || 6); // EVM_TEST_DEC=18 runs everything as on BNB Chain
+const units = (n) => ethers.parseUnits(String(n), DEC);
 const dbBal = async (k) => (await pool.query(`SELECT available::text a, locked::text l FROM wallet_balances WHERE user_id=$1 AND asset='USDT'`, [id(k)])).rows[0] || { a: '0.000000', l: '0.000000' };
-const fmt = (n) => Number(ethers.formatUnits(n, 6)).toFixed(6);
+const fmt = (n) => Number(ethers.formatUnits(n, DEC)).toFixed(6);
 const chainAvail = async (k) => fmt(await esc.available(await usdt.getAddress(), addr(k)));
 const chainResv = async (k) => fmt(await esc.reserved(await usdt.getAddress(), addr(k)));
 const reverts = (p, text) => assert.rejects(p, (e) => String(e.message + (e.reason || '') + (e.info?.error?.message || '')).includes(text), text);
@@ -98,6 +99,7 @@ before(async () => {
   const dep = async (name, signer, ...a) => { const c = await new ethers.ContractFactory(C[name].abi, C[name].bytecode, signer).deploy(...a); await c.waitForDeployment(); return c; };
   esc = await dep('P2PEscrow', W.owner, addr('operator'), addr('arbiter'), addr('fee'));
   usdt = await dep('MockNoReturnToken', W.owner);  // USDT style: transfer returns nothing
+  if (DEC !== 6) await (await usdt.setDecimals(DEC)).wait();
 
   Object.assign(process.env, {
     DATABASE_URL: base.toString(), ESCROW_MODE: 'EVM', WORKER_INTERVAL_SEC: '3600', FEE_RATE: '0.005',
@@ -125,6 +127,9 @@ after(async () => {
 let adId, pmS;
 
 test('setup: wallet links need a signature, one wallet per account', { skip: SKIP }, async () => {
+  const conf = await (await fetch(url + '/api/config')).json();
+  assert.equal(conf.chain.decimals, DEC, 'the app tells the browser how many decimals the token has');
+  assert.equal(conf.chain.label, 'Arbitrum One'); assert.equal(conf.chain.gas, 'ETH');
   await signup('admin', '+50930000001', 'Admin Person', 'ADMIN');
   await signup('seller', '+50937000001', 'Jean Seller');
   await signup('buyer', '+50937000002', 'Marie Buyer');

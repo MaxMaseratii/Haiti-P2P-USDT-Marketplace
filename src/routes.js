@@ -1,4 +1,4 @@
-import { NETWORKS } from './networks.js';
+import { NETWORKS, CHAIN_INFO } from './networks.js';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 const LOGO_DIR = fileURLToPath(new URL('../public/img/pay/', import.meta.url));
@@ -55,7 +55,8 @@ api.get('/config', wrap(async () => ({
   site_url: config.siteUrl,
   onramp: onramp.ready() ? { provider: 'transak', test: config.transakEnv === 'STAGING' } : null,
   chain: isMock() ? null : { chain_id: config.evmChainId, contract: config.evmContract, app_wallet: evm.appWalletAddress(),
-    tokens: { USDT: config.tokenUsdt, USDC: config.tokenUsdc || null } },
+    tokens: { USDT: config.tokenUsdt, USDC: config.tokenUsdc || null }, decimals: evm.tokenDecimals(),
+    label: NETWORKS[config.escrowNetwork]?.label || config.escrowNetwork, ...(CHAIN_INFO[config.escrowNetwork] || {}) },
   terms_version: config.termsVersion,
   departments: users.DEPARTMENTS,
   response_mins: users.RESPONSE_MINS,

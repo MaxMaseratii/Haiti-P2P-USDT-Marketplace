@@ -4,7 +4,7 @@ export const NETWORKS = {
   TRON: { label: 'Tron (TRC20)', kind: 'tron', fee: 'Low fee, very popular for USDT' },
   ARBITRUM: { label: 'Arbitrum One', kind: 'evm', fee: 'Very low fee, fast' },
   BSC: { label: 'BNB Chain (BEP20)', kind: 'evm', fee: 'Low fee' },
-  POLYGON: { label: 'Polygon', kind: 'evm', fee: 'Very low fee' },
+  OPTIMISM: { label: 'Optimism', kind: 'evm', fee: 'Very low fee' },
   ETHEREUM: { label: 'Ethereum (ERC20)', kind: 'evm', fee: 'High fee. Use only if you must' },
 };
 const RX = { evm: /^0x[0-9a-fA-F]{40}$/, tron: /^T[1-9A-HJ-NP-Za-km-z]{33}$/ };

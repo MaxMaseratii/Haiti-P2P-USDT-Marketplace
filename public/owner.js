@@ -2,10 +2,18 @@
    take out fees, decide disputes on-chain, pause. Uses ethers v6 (vendor/ethers-6.umd.min.js). */
 (() => {
   const NETS = {
-    test: { name: 'Arbitrum Sepolia', id: 421614, hex: '0x66eee', rpc: 'https://sepolia-rollup.arbitrum.io/rpc', explorer: 'https://sepolia.arbiscan.io',
-      usdt: null /* a test USDT is made for you */, usdc: '0x75faf114eafb1BDbe2F0316DF893fd58CE46AA4d' },
+    polygon: { name: 'Polygon', id: 137, hex: '0x89', rpc: 'https://polygon-rpc.com', explorer: 'https://polygonscan.com',
+      gas: 'POL', escrow: 'POLYGON',
+      usdt: '0xc2132D05D31c914a87C6611C10748AEb04B58e8F', usdc: '0x3c499c542cEF5E3811e1192ce70d8cC03d5c3359' },
+    optimism: { name: 'Optimism', id: 10, hex: '0xa', rpc: 'https://mainnet.optimism.io', explorer: 'https://optimistic.etherscan.io',
+      gas: 'ETH', escrow: 'OPTIMISM',
+      usdt: '0x94b008aA00579c1307B0EF2c499aD98a8ce58e58', usdc: '0x0b2C639c533813f4Aa9D7837CAf62653d097Ff85' },
     real: { name: 'Arbitrum One', id: 42161, hex: '0xa4b1', rpc: 'https://arb1.arbitrum.io/rpc', explorer: 'https://arbiscan.io',
-      usdt: '0xFd086bC7CD5C481DCC9C85ebE478A1C0b69FCbb9' /* USD₮0 */, usdc: '0xaf88d065e77c8cC2239327C5EDb3A432268e5831' /* native USDC */ },
+      gas: 'ETH', escrow: 'ARBITRUM',
+      usdt: '0xFd086bC7CD5C481DCC9C85ebE478A1C0b69FCbb9', usdc: '0xaf88d065e77c8cC2239327C5EDb3A432268e5831' },
+    test: { name: 'Arbitrum Sepolia', id: 421614, hex: '0x66eee', rpc: 'https://sepolia-rollup.arbitrum.io/rpc', explorer: 'https://sepolia.arbiscan.io',
+      gas: 'ETH', escrow: 'ARBITRUM',
+      usdt: null, usdc: '0x75faf114eafb1BDbe2F0316DF893fd58CE46AA4d' },
   };
   const ESC_ABI = ['function owner() view returns (address)', 'function operator() view returns (address)', 'function arbiter() view returns (address)',
     'function feeRecipient() view returns (address)', 'function paused() view returns (bool)', 'function available(address,address) view returns (uint256)',
@@ -28,7 +36,7 @@
       try { await window.ethereum.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: N.hex }] }); }
       catch (e) {
         if (e.code === 4902 || /unrecognized|not added|unknown chain/i.test(e.message || '')) {
-          await window.ethereum.request({ method: 'wallet_addEthereumChain', params: [{ chainId: N.hex, chainName: N.name, nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 }, rpcUrls: [N.rpc], blockExplorerUrls: [N.explorer] }] });
+          await window.ethereum.request({ method: 'wallet_addEthereumChain', params: [{ chainId: N.hex, chainName: N.name, nativeCurrency: { name: N.gas, symbol: N.gas, decimals: 18 }, rpcUrls: [N.rpc], blockExplorerUrls: [N.explorer] }] });
         } else throw e;
       }
     }
@@ -36,7 +44,7 @@
     signer = await provider.getSigner();
     me = await signer.getAddress();
     const bal = await provider.getBalance(me);
-    say('who', `Connected: ${me}\nNetwork: ${N.name}\nETH: ${Number(ethers.formatEther(bal)).toFixed(5)}` + (bal === 0n ? (net === 'test' ? '\nYou need free test ETH: search "Arbitrum Sepolia faucet".' : '\nYou need a little ETH on Arbitrum One.') : ''), 'ok');
+    say('who', `Connected: ${me}\nNetwork: ${N.name}\n${N.gas}: ${Number(ethers.formatEther(bal)).toFixed(5)}` + (bal === 0n ? (net === 'test' ? '\nYou need free test ETH: search "Arbitrum Sepolia faucet".' : `\nYou need a little ${N.gas} on ${N.name}.`) : ''), 'ok');
     if (!$('fee').value) $('fee').value = me;
     if (!$('arb').value) $('arb').value = me;
     return N;
@@ -52,7 +60,9 @@
   $('netSeg').addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return;
     net = b.dataset.net; [...$('netSeg').children].forEach((x) => x.classList.toggle('on', x === b));
-    $('deployNote').textContent = net === 'test' ? 'Practice: we also make a test USDT for you (and send you 1,000). It costs only free test ETH.' : 'Real money. Your wallet asks you to confirm. It costs a few cents of ETH.';
+    $('deployNote').textContent = net === 'test'
+      ? 'Practice: we also make a test USDT for you (and send you 1,000). It costs only free test ETH.'
+      : `Real money on ${NETS[net].name}. Your wallet asks you to confirm. It costs a few cents of ${NETS[net].gas}. USDT here has 6 decimals, same as Arbitrum. BNB Chain is not here: its USDT has 18 decimals.`;
     provider = signer = me = null; say('who', 'Network changed. Connect again.');
   });
   $('deployNote').textContent = 'Real money. Your wallet asks you to confirm. It costs a few cents of ETH.';
@@ -137,7 +147,7 @@
     if (!deployed) { $('env').textContent = 'Deploy first (step 4).'; return; }
     const N = NETS[deployed.net];
     const lines = [
-      'ESCROW_MODE=EVM', 'ESCROW_NETWORK=ARBITRUM', `EVM_RPC_URL=${($('rpcUrl').value || '').trim() || N.rpc}`, `EVM_CHAIN_ID=${deployed.chainId}`, `EVM_ESCROW_ADDRESS=${deployed.address}`,
+      'ESCROW_MODE=EVM', `ESCROW_NETWORK=${N.escrow}`, `EVM_RPC_URL=${($('rpcUrl').value || '').trim() || N.rpc}`, `EVM_CHAIN_ID=${deployed.chainId}`, `EVM_ESCROW_ADDRESS=${deployed.address}`,
       `EVM_START_BLOCK=${deployed.block}`, 'EVM_CONFIRMATIONS=40', `TOKEN_USDT=${deployed.usdt}`, `TOKEN_USDC=${deployed.usdc}`,
       `OPERATOR_PRIVATE_KEY=${op ? op.privateKey : '(the app wallet secret key from step 3)'}`, 'WITHDRAW_FEE_USDT=1', 'LOCK_FEE_USDT=0.25', 'DEMO_SEED=false',
     ];
@@ -192,6 +202,7 @@
     if (!c.chain || !c.chain.contract) { $('topAddr').textContent = '— (the app is not on real money yet)'; return; }
     $('cAddr').value = c.chain.contract;
     if (c.chain.app_wallet) $('topAddr').textContent = c.chain.app_wallet;
-    net = Number(c.chain.chain_id) === 421614 ? 'test' : 'real';
+    const id = Number(c.chain.chain_id);
+    net = id === 137 ? 'polygon' : id === 10 ? 'optimism' : id === 421614 ? 'test' : 'real';
   }).catch(() => {});
 })();

@@ -852,6 +852,24 @@
     'Come back here and press "Deposit" to put it in your Ayiti P2P account.': ['Tounen isit la epi peze "Depoze" pou mete l nan kont Ayiti P2P ou.', 'Revenez ici et appuyez sur « Déposer » pour le mettre sur votre compte Ayiti P2P.'],
     'This link opens their own website. Ayiti P2P is not part of the payment.': ['Lyen sa a louvri pwòp sit pa yo. Ayiti P2P pa nan peman an.', 'Ce lien ouvre leur propre site. Ayiti P2P ne fait pas partie du paiement.'],
     'Opens': ['Louvri', 'Ouvertures'],
+    // ---- the 4 big choices ----
+    'What do you want to do today?': ['Kisa w vle fè jodi a?', "Que voulez-vous faire aujourd'hui ?"],
+    'Get USDT': ['Resevwa USDT', 'Recevoir des USDT'],
+    'Pay with NatCash, MonCash, bank or any other money.': ['Peye ak NatCash, MonCash, bank oswa nenpòt lòt lajan.', "Payez avec NatCash, MonCash, banque ou toute autre monnaie."],
+    'Get gourdes': ['Resevwa goud', 'Recevoir des gourdes'],
+    'Pay with USDT or any other money. The gourdes arrive in NatCash, MonCash or bank.': ['Peye ak USDT oswa nenpòt lòt lajan. Goud yo rive nan NatCash, MonCash oswa bank.', 'Payez en USDT ou toute autre monnaie. Les gourdes arrivent sur NatCash, MonCash ou banque.'],
+    'Sell USDT/USDC': ['Vann USDT/USDC', 'Vendre USDT/USDC'],
+    'Post your ad at your price. Earn on every exchange: become an agent.': ['Poste anons ou nan pri pa w. Fè kòb sou chak echanj: vin yon ajan.', 'Publiez votre annonce à votre prix. Gagnez sur chaque échange : devenez agent.'],
+    'Buy USDT/USDC': ['Achte USDT/USDC', 'Acheter USDT/USDC'],
+    'Post your ad to buy at your price.': ['Poste anons ou pou w achte nan pri pa w.', 'Publiez votre annonce pour acheter à votre prix.'],
+    'Use "Sell USDT/USDC" or "Buy USDT/USDC" above to post one.': ['Sèvi ak "Vann USDT/USDC" oswa "Achte USDT/USDC" anlè a pou w poste youn.', 'Utilisez « Vendre USDT/USDC » ou « Acheter USDT/USDC » en haut pour en publier une.'],
+    'First, put the USDT in your account': ['Anvan, mete USDT a nan kont ou', "D'abord, mettez les USDT sur votre compte"],
+    'To get gourdes, you give USDT. Ayiti P2P keeps it locked and safe until you receive the gourdes, then sends it to the buyer.': ['Pou w resevwa goud, ou bay USDT. Ayiti P2P kenbe l kadnase an sekirite jiskaske w resevwa goud yo, epi li voye l bay achtè a.', "Pour recevoir des gourdes, vous donnez des USDT. Ayiti P2P les garde verrouillés jusqu'à ce que vous receviez les gourdes, puis les envoie à l'acheteur."],
+    'Missing': ['Ki manke', 'Manquant'],
+    'I have dollars, euros or another money': ['Mwen gen dola, euro oswa yon lòt lajan', "J'ai des dollars, des euros ou une autre monnaie"],
+    'Change it into USDT with a card or bank (about 5 to 15 minutes).': ['Chanje l an USDT ak yon kat oswa bank (anviwon 5 a 15 minit).', 'Changez-la en USDT par carte ou banque (environ 5 à 15 minutes).'],
+    'I already have USDT in a wallet or Binance': ['Mwen gen USDT deja nan yon wallet oswa Binance', "J'ai déjà des USDT dans un portefeuille ou sur Binance"],
+    'Send it to your Ayiti P2P account (Deposit).': ['Voye l nan kont Ayiti P2P ou (Depoze).', 'Envoyez-les sur votre compte Ayiti P2P (Dépôt).'],
   };
 
   // Text that has numbers or names inside. [English pattern, Kreyòl, Français]. $1, $2 … are the parts that change.

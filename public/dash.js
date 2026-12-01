@@ -57,8 +57,6 @@ async function accountHome(app) {
 
   const qa = (ic, label, fn, cls = '') => h('button', { type: 'button', class: 'dqa ' + cls, onclick: fn }, h('span', { class: 'dqi' }, icon(ic)), h('span', {}, label));
   const quick = h('div', { class: 'dqas' },
-    qa('arrow-d', 'Buy', () => { marketSide = 'SELL'; go('market'); }),
-    qa('arrow-u', 'Sell', () => { marketSide = 'BUY'; go('market'); }),
     qa('download', 'Deposit', () => go('deposit')),
     qa('inbox', 'Receive', () => go('receive')),
     qa('upload', 'Withdraw', () => go('withdraw')));
@@ -96,7 +94,7 @@ async function accountHome(app) {
       h('span', { class: 'aside ' + (a.side === 'SELL' ? 'out' : 'in') }, a.side === 'SELL' ? 'Sell' : 'Buy'),
       h('span', { class: 'om' }, h('b', {}, usd2(a.remaining) + ' ' + a.asset), h('small', {}, money(a.price_htg) + ' HTG')),
       h('span', { class: 'pill ' + (a.status === 'ACTIVE' ? 'good' : 'warn') }, a.status === 'ACTIVE' ? 'Active' : 'Paused')))) : null,
-    h('button', { class: 'btn alt full', onclick: () => { window.__adForm = true; go('ads'); } }, icon('plus'), ' ', h('span', {}, 'Post an ad')));
+    live.length ? null : h('p', { class: 'mute small' }, t('Use "Sell USDT/USDC" or "Buy USDT/USDC" above to post one.')));
 
   // Account safety at a glance.
   const pms = me.payment_methods.filter((p) => !p.linked && p.verified);
@@ -111,14 +109,14 @@ async function accountHome(app) {
     sitem('bank', 'Payment accounts', pms.length ? pms.length + ' MonCash / NatCash / Bank' : 'Add where you receive gourdes.', pms.length > 0, () => go('receive'), 'Add'),
     sitem('link', 'Extra accounts', extra ? String(extra) : 'Receive gourdes into more accounts.', true, () => go('linked')));
 
+  const allSafe = u.tier >= 1 && !!u.has_password && (!cfg.chain || !!u.wallet_addr) && pms.length > 0;
   app.append(
-    Object.assign(pageHead(h('span', {}, h('span', {}, 'Hello'), ', ' + first), 'Here is your account at a glance.',
-      h('button', { class: 'btn sm', onclick: () => { window.__adForm = true; go('ads'); } }, icon('plus'), ' ', h('span', {}, 'Post an ad'))), { className: 'phead home' }),
-    ...(sellMissing().length ? [h('div', { class: 'card dcard' }, readySteps('SELL', () => route(), true))] : []),
+    Object.assign(pageHead(h('span', {}, h('span', {}, 'Hello'), ', ' + first), 'What do you want to do today?'), { className: 'phead home' }),
+    fourTiles(),
     ...(check ? [check] : []),
     h('div', { class: 'dgrid' },
       h('div', { class: 'dcol' }, bal, quick, ordersCard),
-      h('div', { class: 'dcol' }, prices, adsCard, sec)));
+      h('div', { class: 'dcol' }, prices, adsCard, ...(allSafe ? [] : [sec]))));
 }
 
 // ---------- all my orders ----------
@@ -271,7 +269,7 @@ async function adsView(app) {
   const f = {};
   const pms = me.payment_methods.filter((p) => p.verified && p.active !== false);
   const tick = (value, label, sub) => h('label', { class: 'tick' }, h('input', { type: 'checkbox', value, checked: true }), h('span', {}, h('b', {}, label), sub ? h('small', { class: 'mute' }, ' ' + sub) : null));
-  let side = 'SELL';
+  let side = window.__adSide === 'BUY' ? 'BUY' : 'SELL'; window.__adSide = null;
   // The steps to finish before posting, right on this page (each one with its own button).
   const readyBox = h('div', {});
   const paintReady = () => readyBox.replaceChildren(readySteps(side, () => { window.__adForm = true; route(); }));
@@ -776,4 +774,31 @@ function rampGo(r) {
     [{ label: t('Cancel') },
      w ? null : { label: t('Connect my wallet'), cls: 'alt', run: () => setTimeout(() => connectWallet(() => route()), 0) },
      { label: t('Go to') + ' ' + r.name + ' ›', cls: 'good', run: () => { window.open(r.url, '_blank', 'noopener'); } }].filter(Boolean));
+}
+
+// ---------- the 4 big choices on the dashboard ----------
+// 1-2: take an ad (customers). 3-4: post an ad and earn on every exchange (agents).
+function fourTiles() {
+  const tile = (cls, ic, title, sub, fn) => h('button', { type: 'button', class: 'ftile ' + cls, onclick: fn },
+    h('span', { class: 'fti' }, icon(ic)), h('span', { class: 'ftt' }, h('b', {}, t(title)), h('small', {}, t(sub))), h('span', { class: 'ftgo' }, '›'));
+  const postAd = (side) => () => { window.__adForm = true; window.__adSide = side; go('ads'); };
+  return h('div', { class: 'ftiles' },
+    tile('t1', 'arrow-d', 'Get USDT', 'Pay with NatCash, MonCash, bank or any other money.', () => { marketSide = 'SELL'; go('market'); }),
+    tile('t2', 'arrow-u', 'Get gourdes', 'Pay with USDT or any other money. The gourdes arrive in NatCash, MonCash or bank.', () => { marketSide = 'BUY'; go('market'); }),
+    tile('t3', 'megaphone', 'Sell USDT/USDC', 'Post your ad at your price. Earn on every exchange: become an agent.', postAd('SELL')),
+    tile('t4', 'plus', 'Buy USDT/USDC', 'Post your ad to buy at your price.', postAd('BUY')));
+}
+
+// To get gourdes you give USDT. Not in your account yet? Two clear ways, shown only when you are about to pay.
+function needUsdt(asset, need, have) {
+  const miss = Math.max(0, need - have);
+  modal(t('First, put the USDT in your account'), h('div', { class: 'rampbox' },
+    h('p', {}, t('To get gourdes, you give USDT. Ayiti P2P keeps it locked and safe until you receive the gourdes, then sends it to the buyer.')),
+    h('div', { class: 'kv' }, kv([[t('You need'), usd2(need) + ' ' + asset], [t('You have'), usd2(have) + ' ' + asset], [t('Missing'), usd2(miss) + ' ' + asset]])),
+    h('div', { class: 'ramplist' },
+      h('button', { type: 'button', class: 'rampcard', onclick: () => setTimeout(() => rampPicker(), 0) },
+        h('span', { class: 'rampdot', style: 'background:#0f6b4f' }, '$'), h('span', { class: 'rampt' }, h('b', {}, t('I have dollars, euros or another money')), h('small', { class: 'mute' }, t('Change it into USDT with a card or bank (about 5 to 15 minutes).'))), h('span', { class: 'mute' }, '›')),
+      h('button', { type: 'button', class: 'rampcard', onclick: () => setTimeout(() => go('deposit'), 0) },
+        h('span', { class: 'rampdot', style: 'background:#26a17b' }, '₮'), h('span', { class: 'rampt' }, h('b', {}, t('I already have USDT in a wallet or Binance')), h('small', { class: 'mute' }, t('Send it to your Ayiti P2P account (Deposit).'))), h('span', { class: 'mute' }, '›')))),
+    [{ label: t('Close') }]);
 }

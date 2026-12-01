@@ -421,3 +421,5 @@ CREATE INDEX user_wallets_user ON user_wallets (user_id);
 ALTER TABLE ads ADD COLUMN wallet_addr text;
 ALTER TABLE orders ADD COLUMN seller_addr text;
 ALTER TABLE orders ADD COLUMN buyer_addr text;
+-- Seller choice: may the ad be split between several people? false = one person takes all that is left.
+ALTER TABLE ads ADD COLUMN allow_split boolean NOT NULL DEFAULT true;

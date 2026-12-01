@@ -324,8 +324,20 @@ async function adsView(app) {
   const inp = (key, ph) => (f[key] = h('input', { inputmode: 'decimal', placeholder: ph || '' }));
   const assetSel = (f.asset = h('select', {}, h('option', {}, 'USDT'), h('option', {}, 'USDC')));
   const worth = h('div', { class: 'mute small' });
+  // May the ad be split? The fee is a percent of what is sold, so the total fee is the same either way.
+  const splitBox = h('input', { type: 'checkbox', checked: true });
+  const splitNote = h('small', { class: 'mute' });
+  const paintSplit = () => {
+    const n = Number(f.amount && f.amount.value || 0);
+    splitNote.textContent = splitBox.checked
+      ? t('Different people can each take a part, like 50 of 200. The fee is the same: a percent of what you sell.')
+      : t('One person must take everything.') + (n ? ' (' + usd2(n) + ')' : '');
+  };
+  splitBox.addEventListener('change', paintSplit);
+  const splitRow = h('label', { class: 'tick splitrow' }, splitBox, h('span', {}, h('b', {}, t('Allow split orders')), ' ', splitNote));
+  paintSplit();
   const readForm = () => {
-    const b = { side, asset: assetSel.value, price_htg: f.price_htg.value, amount: f.amount.value, min_order_htg: f.min_order_htg.value, max_order_htg: f.max_order_htg.value };
+    const b = { side, asset: assetSel.value, price_htg: f.price_htg.value, amount: f.amount.value, min_order_htg: f.min_order_htg.value, max_order_htg: f.max_order_htg.value, allow_split: splitBox.checked };
     if (side === 'SELL') { b.payment_method_ids = [...sellBox.querySelectorAll('input:checked')].map((x) => x.value); b.lock_mode = lockMode; }
     else b.pay_types = [...buyBox.querySelectorAll('input:checked')].map((x) => x.value);
     return b;
@@ -382,7 +394,7 @@ async function adsView(app) {
       h('div', {}, h('label', {}, 'Price (HTG for 1)'), inp('price_htg', '140')),
       h('div', {}, h('label', {}, 'Amount'), inp('amount', '100'))),
     worth,
-    sellBox, buyBox, lockSeg,
+    sellBox, buyBox, lockSeg, splitRow,
     h('details', { class: 'dmore' }, h('summary', {}, h('span', {}, 'Smallest and biggest order'), ' ', h('em', {}, 'Optional')),
       h('p', { class: 'mute small' }, 'Leave empty: people can take from 500 HTG up to the whole ad.'),
       h('div', { class: 'row' },
@@ -464,7 +476,7 @@ function adsHub(all) {
     h('thead', {}, h('tr', {}, ['Type', 'Price', 'Left', 'Per order', 'Payment', 'Lock', 'Opens', 'Status', ''].map((x) => h('th', {}, x)))),
     h('tbody', {}, list.map((a) => h('tr', { class: a.status === 'CLOSED' ? 'off' : '', onclick: () => adDetails(a) },
       h('td', {}, adSidePill(a)), h('td', {}, h('b', {}, money(a.price_htg)), ' HTG'), h('td', {}, usd2(a.remaining) + ' ' + a.asset),
-      h('td', {}, money(a.min_order_htg, 0) + ' – ' + money(a.max_order_htg, 0)), h('td', {}, adPays(a)),
+      h('td', {}, a.allow_split === false ? t('All at once') : money(a.min_order_htg, 0) + ' – ' + money(a.max_order_htg, 0)), h('td', {}, adPays(a)),
       h('td', {}, a.side === 'SELL' ? (a.lock_mode === 'MATCH' ? t('When a buyer orders') : t('Now')) : '—'), h('td', {}, String(a.link_views || 0)),
       h('td', {}, adStatusPill(a)), h('td', {}, h('span', { class: 'linkbtn' }, t('Open'))))))));
   function paint() {
@@ -492,7 +504,7 @@ function adDetails(a) {
     kv([
       ['Price', money(a.price_htg) + ' HTG ' + t('for 1') + ' ' + a.asset],
       ['Left', usd2(a.remaining) + ' ' + a.asset + '  (≈ ' + money(Number(a.remaining) * Number(a.price_htg), 0) + ' HTG)'],
-      ['Per order', money(a.min_order_htg, 0) + ' – ' + money(a.max_order_htg, 0) + ' HTG'],
+      ['Per order', a.allow_split === false ? t('All at once') : money(a.min_order_htg, 0) + ' – ' + money(a.max_order_htg, 0) + ' HTG'],
       sell ? ['Lock', a.lock_mode === 'MATCH' ? t('When a buyer orders') : usd2(a.reserved) + ' ' + a.asset + ' ' + t('locked now')] : null,
       ['People who opened your link', String(a.link_views || 0)],
     ]),
@@ -851,6 +863,7 @@ function editAd(a) {
     min: h('input', { inputmode: 'numeric', value: Number(a.min_order_htg) }),
     max: h('input', { inputmode: 'numeric', value: Number(a.max_order_htg) }),
   };
+  const splitEdit = h('input', { type: 'checkbox', checked: a.allow_split !== false });
   const pms = (me.payment_methods || []).filter((p) => p.verified && p.active !== false);
   const cur = new Set(a.pay_methods || []), curT = new Set(a.pay_types || [a.pay_type]);
   const tickRow = (value, label, sub, on) => h('label', { class: 'tick' }, h('input', { type: 'checkbox', value, checked: on }), h('span', {}, h('b', {}, label), sub ? h('small', { class: 'mute' }, ' ' + sub) : null));
@@ -863,12 +876,13 @@ function editAd(a) {
     h('label', {}, t('Amount') + ' (' + a.asset + ')'), f.amount,
     locked ? h('p', { class: 'mute small' }, t('The USDT of this ad is already locked. To change the amount, close it and post a new one.')) : null,
     h('div', { class: 'row2' }, h('div', {}, h('label', {}, t('Smallest order (HTG)')), f.min), h('div', {}, h('label', {}, t('Biggest order (HTG)')), f.max)),
+    h('label', { class: 'tick splitrow' }, splitEdit, h('span', {}, h('b', {}, t('Allow split orders')), ' ', h('small', { class: 'mute' }, t('Off = one person must take everything.')))),
     h('label', {}, sell ? t('I get paid in') : t('I can pay with')), ticks, more,
     h('p', { class: 'mute small' }, t('You can change an ad when nobody is in an order on it.'))),
     [{ label: t('Cancel') }, { label: t('Save changes'), cls: 'good', run: async () => {
       const picked = [...ticks.querySelectorAll('input:checked')].map((x) => x.value);
       if (!picked.length) throw new Error(t('Tick at least one payment method.'));
-      const b = { price_htg: f.price.value, min_order_htg: f.min.value, max_order_htg: f.max.value };
+      const b = { price_htg: f.price.value, min_order_htg: f.min.value, max_order_htg: f.max.value, allow_split: splitEdit.checked };
       if (!locked) b.amount = f.amount.value;
       if (sell) b.payment_method_ids = picked; else b.pay_types = picked;
       await api('PUT', '/ads/' + a.id, b);

@@ -1230,3 +1230,8 @@ button.btn.bad { background:#c62828; color:#fff; }
 .payhelp .btn.full { display:flex; align-items:center; justify-content:center; gap:6px; text-decoration:none; }
 .payhelp-copy { display:flex; gap:8px; flex-wrap:wrap; }
 .payhelp a.btn.good, a.btn.good { background:var(--good, #0a8f5a); color:#fff; border-radius:12px; padding:12px 14px; font-weight:700; }
+
+/* Allow split orders switch */
+label.splitrow{display:flex;align-items:flex-start;gap:10px;margin:14px 0 6px;padding:12px 14px;border:1px solid var(--line,#e3e8ee);border-radius:12px;background:#fff;cursor:pointer;text-transform:none;letter-spacing:0;font-size:14px}
+label.splitrow input{margin-top:3px;width:18px;height:18px;flex:none}
+label.splitrow small{display:block;margin-top:2px}

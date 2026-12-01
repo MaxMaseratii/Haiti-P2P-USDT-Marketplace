@@ -52,6 +52,7 @@ for (const sql of [
   'ALTER TABLE orders ADD COLUMN IF NOT EXISTS receiver_at timestamptz',
   'ALTER TABLE orders ADD COLUMN IF NOT EXISTS lock_fee numeric(18,6) NOT NULL DEFAULT 0',
   'ALTER TABLE orders ADD COLUMN IF NOT EXISTS payout_where text',
+  'ALTER TABLE ads ADD COLUMN IF NOT EXISTS allow_split boolean NOT NULL DEFAULT true',
   // several named wallets per account (users.wallet_addr = the one in use)
   `CREATE TABLE IF NOT EXISTS user_wallets (addr text NOT NULL, user_id uuid NOT NULL REFERENCES users(id), name text, created_at timestamptz NOT NULL DEFAULT now())`,
   'CREATE UNIQUE INDEX IF NOT EXISTS user_wallets_addr ON user_wallets (lower(addr))',

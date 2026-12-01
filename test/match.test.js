@@ -370,6 +370,23 @@ test('edit an ad: price, amount, limits, payment ways; not while someone is in a
   assert.equal((await ok('PUT', '/ads/' + n.id, { price_htg: '142' }, tk('buyer'))).price_htg, '142.00');
 });
 
+test('split switch: an ad sold "all at once" refuses a part, accepts the whole; the switch can be edited', async () => {
+  const a = await ok('POST', '/ads', { side: 'SELL', lock_mode: 'MATCH', price_htg: '140', amount: '30', allow_split: false, payment_method_ids: [pmB.id] }, tk('buyer'));
+  assert.equal(a.allow_split, false);
+  assert.equal((await ad(a.id)).allow_split, false);
+  const part = await call('POST', '/orders', { ad_id: a.id, amount: '10', pay_type: 'MONCASH' }, tk('seller'));
+  assert.equal(part.status, 400); assert.equal(part.body.code, 'NO_SPLIT');
+  const all = await ok('POST', '/orders', { ad_id: a.id, amount: '30', pay_type: 'MONCASH' }, tk('seller'));
+  assert.equal(all.amount, '30.000000');
+  await ok('POST', `/orders/${all.id}/cancel`, null, tk('seller'));
+  // Turn splitting on: a part is allowed again.
+  assert.equal((await ok('PUT', '/ads/' + a.id, { allow_split: true }, tk('buyer'))).allow_split, true);
+  const part2 = await ok('POST', '/orders', { ad_id: a.id, amount: '10', pay_type: 'MONCASH' }, tk('seller'));
+  await ok('POST', `/orders/${part2.id}/cancel`, null, tk('seller'));
+  // Default is split allowed.
+  assert.equal((await ok('POST', '/ads', { side: 'BUY', price_htg: '133', amount: '20', pay_types: ['MONCASH'] }, tk('watcher'))).allow_split, true);
+});
+
 test('buy USDT with a card (Transak): server-only calls, token kept, link for the person wallet', async () => {
   const { config } = await import('../src/config.js');
   const onramp = await import('../src/services/onramp.js');

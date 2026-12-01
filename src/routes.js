@@ -20,6 +20,7 @@ import * as users from './services/users.js';
 import * as wallet from './services/wallet.js';
 import * as ads from './services/ads.js';
 import * as notes from './services/notes.js';
+import * as onramp from './services/onramp.js';
 import * as links from './services/links.js';
 import * as orders from './services/orders.js';
 import * as disputes from './services/disputes.js';
@@ -51,6 +52,7 @@ api.get('/config', wrap(async () => ({
   lock_fee: config.lockFee,
   match_lock_min: config.matchLockMin,
   site_url: config.siteUrl,
+  onramp: onramp.ready() ? { provider: 'transak', test: config.transakEnv === 'STAGING' } : null,
   chain: isMock() ? null : { chain_id: config.evmChainId, contract: config.evmContract, app_wallet: evm.appWalletAddress(),
     tokens: { USDT: config.tokenUsdt, USDC: config.tokenUsdc || null } },
   terms_version: config.termsVersion,
@@ -237,6 +239,7 @@ api.get('/links/:id/pay-typed-data', wrap(async (req) => links.payPrep(req.user,
 api.post('/links/:id/pay', wrap(async (req) => links.pay(req.user, req.params.id, req.body || {})));
 api.get('/links/to-check', wrap(async (req) => links.toCheck(req.user)));
 api.post('/links/to-check/:orderId', wrap(async (req) => links.answer(req.user, req.params.orderId, req.body?.received === true)));
+api.post('/onramp/transak', wrap(async (req) => onramp.widgetUrl(req.user, req.ip, req.body || {})));
 api.put('/me/payout', wrap(async (req) => users.setPayout(req.user, req.body || {})));
 api.post('/me/close', wrap(async (req) => users.closeAccount(req.user)));
 api.get('/help/mine', wrap(async (req) => help.mine(req.user)));

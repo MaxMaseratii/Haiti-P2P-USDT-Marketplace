@@ -144,6 +144,7 @@ async function depositView(app) {
     pageHead('Deposit to sell', 'Put USDT or USDC in your Ayiti P2P account. Then post an ad to sell it.', backHome()),
     h('div', { class: 'dgrid' },
       h('div', { class: 'dcol' },
+        cfg.onramp ? buyCardBox() : null,
         step(1, 'Connect my wallet', 'The wallet you send from.', walletBox),
         step(2, 'Transfer from your wallet to your Ayiti P2P account', 'Choose USDT or USDC and how much.',
           h('div', { class: 'row' }, h('div', {}, h('label', {}, 'Asset'), asset), h('div', {}, h('label', {}, 'Amount'), amt)),
@@ -633,4 +634,27 @@ function editAd(a) {
       await api('PUT', '/ads/' + a.id, b);
       toast(t('Ad updated.')); me = await api('GET', '/me'); route();
     } }]);
+}
+
+// No USDT yet? Buy it with a card, without leaving Ayiti P2P. Transak (licensed) checks the ID, takes the card,
+// and sends USDT on Arbitrum to the person's own wallet. Then step 2 (Deposit) puts it in the Ayiti P2P account.
+function buyCardBox() {
+  const amt = h('input', { inputmode: 'numeric', placeholder: '100' });
+  const fiat = h('select', {}, ['USD', 'EUR', 'CAD', 'GBP'].map((c) => h('option', { value: c }, c)));
+  const go2 = async () => {
+    if (!me.user.wallet_addr) return connectWallet(() => route());
+    // Open the tab first (phones block tabs opened after a wait), then send it to Transak.
+    const w = window.open('about:blank', '_blank');
+    try {
+      const r = await api('POST', '/onramp/transak', { amount: amt.value, fiat: fiat.value });
+      if (w) w.location.href = r.url; else location.href = r.url;
+    } catch (e) { if (w) w.close(); throw e; }
+  };
+  return h('div', { class: 'card dcard buycard' },
+    h('div', { class: 'dch' }, h('div', { class: 'dsn' }, icon('card')), h('div', {}, h('h2', {}, t('No USDT yet? Buy it with a card')),
+      h('p', {}, t('Visa, Mastercard, Apple Pay or Google Pay, in dollars or euros. The USDT comes to your own wallet in a few minutes. Then press "Deposit" below.')))),
+    cfg.onramp.test ? h('div', { class: 'warn-note' }, t('Test mode: only test cards work for now. No real money.')) : null,
+    h('div', { class: 'row' }, h('div', {}, h('label', {}, t('I pay')), amt), h('div', {}, h('label', {}, t('Currency')), fiat)),
+    h('button', { class: 'btn good', onclick: act(go2) }, icon('card'), ' ', h('span', {}, t('Buy USDT with a card'))),
+    h('p', { class: 'mute small' }, t('Service by Transak, a licensed company. They check your ID and handle the card. Ayiti P2P never sees your card.')));
 }

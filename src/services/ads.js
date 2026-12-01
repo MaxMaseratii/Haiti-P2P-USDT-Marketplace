@@ -21,6 +21,8 @@ export async function createAd(user, b) {
   const asset = b.asset || 'USDT';
   // SELL ads: NOW = the USDT is locked when the ad is posted. MATCH = post now, lock when a buyer orders.
   const lockMode = side === 'SELL' && b.lock_mode === 'MATCH' ? 'MATCH' : 'NOW';
+  // May the ad be split between several people? false = one person takes everything that is left.
+  const allowSplit = b.allow_split !== false && b.allow_split !== 'false';
   if (b.lock_mode && !['NOW', 'MATCH'].includes(b.lock_mode)) throw bad('Lock mode must be NOW or MATCH.');
   if (lockMode === 'MATCH') {
     const ban = await matchBan(user.id);
@@ -64,10 +66,10 @@ export async function createAd(user, b) {
     if (side === 'SELL' && lockMode === 'NOW') await wallet.lock(c, user.id, asset, reserve);
     const r = await c.query(
       `INSERT INTO ads (user_id, side, asset, price_htg, total_amount, remaining, min_order_htg, max_order_htg,
-                        pay_type, payment_method_id, fee_rate, reserved, pay_types, pay_methods, lock_mode, wallet_addr)
-       VALUES ($1,$2,$3,$4,$5,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING *`,
+                        pay_type, payment_method_id, fee_rate, reserved, pay_types, pay_methods, lock_mode, wallet_addr, allow_split)
+       VALUES ($1,$2,$3,$4,$5,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING *`,
       [user.id, side, asset, price, amount, minHtg, maxHtg, types[0], pmIds2 ? pmIds2[0] : null, feeRate, reserve, types, pmIds2, lockMode,
-        side === 'SELL' && lockMode === 'NOW' ? user.wallet_addr || null : null]);
+        side === 'SELL' && lockMode === 'NOW' ? user.wallet_addr || null : null, allowSplit]);
     const names = (await c.query(`SELECT ${PAY_NAMES('a')} FROM ads a WHERE a.id=$1`, [r.rows[0].id])).rows[0].pay_names;
     return { ...r.rows[0], pay_names: names };
   });
@@ -96,7 +98,7 @@ export async function listAds({ side, asset, pay_type, min_htg, business } = {})
   // Best price first: buyers want the lowest SELL price, sellers want the highest BUY price.
   const order = side === 'BUY' ? 'a.price_htg DESC' : 'a.price_htg ASC';
   const r = await q(
-    `SELECT a.id, a.side, a.asset, a.price_htg, a.remaining, a.min_order_htg, a.max_order_htg, a.pay_type, a.pay_types, a.created_at, a.lock_mode, ${PAY_NAMES('a')},
+    `SELECT a.id, a.side, a.asset, a.price_htg, a.remaining, a.min_order_htg, a.max_order_htg, a.pay_type, a.pay_types, a.created_at, a.lock_mode, a.allow_split, ${PAY_NAMES('a')},
             u.id AS owner_id, COALESCE(u.display_name, u.full_name) AS owner_name, (u.display_name IS NOT NULL) AS public_name, (u.business_status='APPROVED') AS is_business, u.business_type, (u.avatar_mime IS NOT NULL) AS has_avatar, u.bio,
             u.created_at AS member_since, u.department, u.area, u.response_min, ${STATS_SQL('u')}
      FROM ads a JOIN users u ON u.id=a.user_id
@@ -108,7 +110,7 @@ export async function listAds({ side, asset, pay_type, min_htg, business } = {})
 export async function getPublicAd(id) {
   if (!/^[0-9a-f-]{36}$/i.test(String(id))) return null;
   const r = await q(
-    `SELECT a.id, a.side, a.asset, a.price_htg, a.remaining, a.min_order_htg, a.max_order_htg, a.pay_type, a.pay_types, a.created_at, a.lock_mode, a.status, ${PAY_NAMES('a')},
+    `SELECT a.id, a.side, a.asset, a.price_htg, a.remaining, a.min_order_htg, a.max_order_htg, a.pay_type, a.pay_types, a.created_at, a.lock_mode, a.allow_split, a.status, ${PAY_NAMES('a')},
             (a.status='ACTIVE' AND a.remaining > 0 AND NOT u.banned AND (u.suspended_until IS NULL OR u.suspended_until < now()) AND u.closed_at IS NULL) AS open,
             u.id AS owner_id, COALESCE(u.display_name, u.full_name) AS owner_name, (u.display_name IS NOT NULL) AS public_name, (u.business_status='APPROVED') AS is_business, u.business_type, (u.avatar_mime IS NOT NULL) AS has_avatar, u.bio,
             u.created_at AS member_since, u.department, u.area, u.response_min, ${STATS_SQL('u')}
@@ -165,10 +167,11 @@ export async function updateAd(user, id, b) {
       if (!types.length || types.some((x) => !['MONCASH', 'NATCASH', 'BANK'].includes(x))) throw bad('Pick how you pay: MONCASH, NATCASH or BANK.');
       firstType = types[0];
     }
+    const allowSplit = b.allow_split === undefined ? ad.allow_split : (b.allow_split !== false && b.allow_split !== 'false');
     const r = await c.query(
       `UPDATE ads SET price_htg=$2, remaining=$3, total_amount = total_amount + ($3::numeric - remaining), min_order_htg=$4, max_order_htg=$5,
-              pay_types=$6, pay_methods=$7, payment_method_id=$8, pay_type=$9 WHERE id=$1 RETURNING *`,
-      [id, price, remaining, minHtg, maxHtg, types, methods, first, firstType]);
+              pay_types=$6, pay_methods=$7, payment_method_id=$8, pay_type=$9, allow_split=$10 WHERE id=$1 RETURNING *`,
+      [id, price, remaining, minHtg, maxHtg, types, methods, first, firstType, allowSplit]);
     const names = (await c.query(`SELECT ${PAY_NAMES('a')} FROM ads a WHERE a.id=$1`, [id])).rows[0].pay_names;
     return { ...r.rows[0], pay_names: names };
   });

@@ -56,7 +56,10 @@ export async function createOrder(user, { ad_id, amount, payment_method_id, pay_
     const total = (await c.query('SELECT round($1::numeric * $2::numeric, 2)::text AS t', [amt, ad.price_htg])).rows[0].t;
     // Taking everything that is left is always allowed, even below the minimum (so an ad never gets stuck).
     const takesAll = Number(amt) === Number(ad.remaining);
-    if ((Number(total) < Number(ad.min_order_htg) && !takesAll) || Number(total) > Number(ad.max_order_htg))
+    // The owner can say "all at once": one person must take everything that is left (no split, no limits to check).
+    if (ad.allow_split === false) {
+      if (!takesAll) throw bad(`This ad is sold all at once. Take all ${Number(ad.remaining)} ${ad.asset}.`, 'NO_SPLIT');
+    } else if ((Number(total) < Number(ad.min_order_htg) && !takesAll) || Number(total) > Number(ad.max_order_htg))
       throw bad(`Order must be between ${ad.min_order_htg} and ${ad.max_order_htg} HTG.`, 'RANGE');
     // The buyer pays a small flat lock fee (network cost of locking and unlocking). It comes out of the USDT they get.
     const lockFee = Number(config.lockFee) > 0 ? String(config.lockFee) : '0';

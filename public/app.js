@@ -410,11 +410,12 @@ function shareMsg(a, mine) {
   const full = String(a.owner_name || a.owner || '').trim(), parts = full.split(/\s+/);
   const name = a.public_name || parts.length < 2 ? full : `${parts[0]} ${parts[parts.length - 1][0]}.`;
   const amt = `${usd2(a.remaining)} ${a.asset}`, price = `${money(a.price_htg)} HTG`;
-  const pays = (a.pay_types || [a.pay_type]).map((x) => PAY_NAME[x] || x).join(', ');
+  // MonCash, NatCash, Sogebank...: the real bank names when we know them.
+  const pays = [...new Set((a.pay_names && a.pay_names.length ? a.pay_names : (a.pay_types || [a.pay_type])).map((x) => PAY_NAME[x] || x))].join(', ');
   const W = {
-    ht: { sell: mine ? `Mwen vann ${amt} @ ${price} sou Ayiti P2P.` : `${name} ap vann ${amt} @ ${price} sou Ayiti P2P.`,
-          buy: mine ? `Mwen achte ${amt} @ ${price} sou Ayiti P2P.` : `${name} ap achte ${amt} @ ${price} sou Ayiti P2P.`,
-          payS: `Peye ak ${pays}.`, payB: `Peman ak ${pays}.`, now: 'USDT a deja kadnase: ou peye san pè.', match: 'USDT a ap kadnase lè w kòmande. Peye sèlman apre li kadnase.', go: 'Kòmande la a' },
+    ht: { sell: mine ? `Mwen gen ${amt} pou vann @ ${price} sou Ayiti P2P.` : `${name} gen ${amt} pou vann @ ${price} sou Ayiti P2P.`,
+          buy: mine ? `Mwen bezwen achte ${amt} @ ${price} sou Ayiti P2P.` : `${name} bezwen achte ${amt} @ ${price} sou Ayiti P2P.`,
+          payS: `Peman pa ${pays}.`, payB: `Peman pa ${pays}.`, now: '', match: '', go: 'Kòmande la a' },
     fr: { sell: mine ? `Je vends ${amt} à ${price} sur Ayiti P2P.` : `${name} vend ${amt} à ${price} sur Ayiti P2P.`,
           buy: mine ? `J'achète ${amt} à ${price} sur Ayiti P2P.` : `${name} achète ${amt} à ${price} sur Ayiti P2P.`,
           payS: `Payez avec ${pays}.`, payB: `Paiement par ${pays}.`, now: 'Les USDT sont déjà verrouillés : vous payez sans risque.', match: 'Les USDT sont verrouillés à la commande. Payez seulement après.', go: 'Commandez ici' },
@@ -424,7 +425,7 @@ function shareMsg(a, mine) {
   }[L] || null;
   const w = W || { sell: '', buy: '' };
   const lines = a.side === 'SELL' ? [w.sell, w.payS, a.lock_mode === 'MATCH' ? w.match : w.now] : [w.buy, w.payB];
-  return { text: lines.join(' '), go: w.go };
+  return { text: lines.filter(Boolean).join(' '), go: w.go };
 }
 function shareAd(a, intro) {
   const url = adLink(a);

@@ -791,10 +791,19 @@
     'One wallet = one Ayiti P2P account. You can also pick another wallet (in MetaMask: "Add account") and press "Try again".': ['Yon wallet = yon kont Ayiti P2P. Ou ka chwazi yon lòt wallet tou (nan MetaMask: "Add account") epi peze "Eseye ankò".', 'Un portefeuille = un compte Ayiti P2P. Vous pouvez aussi choisir un autre portefeuille (MetaMask : « Add account ») et appuyer sur « Réessayer ».'],
     'You cancelled in the wallet. Press "Connect my wallet" again when ready.': ['Ou anile nan wallet la. Peze "Konekte wallet mwen" ankò lè w pare.', 'Vous avez annulé dans le portefeuille. Appuyez à nouveau sur « Connecter mon portefeuille » quand vous êtes prêt.'],
     'Try again': ['Eseye ankò', 'Réessayer'],
+    // ---- several ways to get paid ----
+    'Bank account number': ['Nimewo kont bank lan', 'Numéro du compte bancaire'],
+    'Add another': ['Ajoute yon lòt', 'Ajouter un autre'],
+    'Add another payment method': ['Ajoute yon lòt mwayen peman', 'Ajouter un autre moyen de paiement'],
+    'Name on the accounts': ['Non ki sou kont yo', 'Nom sur les comptes'],
+    'You sell USDT, so the buyer pays you in gourdes. Tick every way you accept (one or more) and write the number. Then we post your ad.': ['Ou vann USDT, kidonk achtè a peye w an goud. Make tout mwayen ou aksepte (youn oswa plizyè) epi ekri nimewo a. Apre sa n ap poste anons ou.', 'Vous vendez des USDT, l\'acheteur vous paie en gourdes. Cochez tous les moyens acceptés (un ou plusieurs) et écrivez le numéro. Ensuite, nous publions votre annonce.'],
+    'Tick every way you accept (one or more) and write the number.': ['Make tout mwayen ou aksepte (youn oswa plizyè) epi ekri nimewo a.', 'Cochez tous les moyens acceptés (un ou plusieurs) et écrivez le numéro.'],
+    'Tick at least one: MonCash, NatCash or bank.': ['Make omwen youn: MonCash, NatCash oswa bank.', 'Cochez au moins un : MonCash, NatCash ou banque.'],
   };
 
   // Text that has numbers or names inside. [English pattern, Kreyòl, Français]. $1, $2 … are the parts that change.
   const P = [
+    ['^Write the number for (.+)\.$', 'Ekri nimewo $1 a.', 'Écrivez le numéro pour $1.'],
     ['^This wallet is already linked to the account with phone (.+)\.$', 'Wallet sa a deja konekte ak kont ki gen telefòn $1 la.', 'Ce portefeuille est déjà lié au compte avec le téléphone $1.'],
     ['^This wallet is linked to the account with phone (.+), and that account still has USDT, an open order or a locked ad\. Log in to that account, finish or withdraw, then try again\.$', 'Wallet sa a konekte ak kont ki gen telefòn $1 la, epi kont sa a toujou gen USDT, yon kòmand ki louvri oswa yon anons kadnase. Konekte nan kont sa a, fini oswa retire, epi eseye ankò.', 'Ce portefeuille est lié au compte avec le téléphone $1, qui a encore des USDT, une commande ouverte ou une annonce verrouillée. Connectez-vous à ce compte, terminez ou retirez, puis réessayez.'],
     ['^This wallet belongs to a blocked account\. Contact support\.$', 'Wallet sa a pou yon kont ki bloke. Kontakte sipò.', 'Ce portefeuille appartient à un compte bloqué. Contactez le support.'],

@@ -67,7 +67,8 @@ export async function createAd(user, b) {
                         pay_type, payment_method_id, fee_rate, reserved, pay_types, pay_methods, lock_mode)
        VALUES ($1,$2,$3,$4,$5,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING *`,
       [user.id, side, asset, price, amount, minHtg, maxHtg, types[0], pmIds2 ? pmIds2[0] : null, feeRate, reserve, types, pmIds2, lockMode]);
-    return r.rows[0];
+    const names = (await c.query(`SELECT ${PAY_NAMES('a')} FROM ads a WHERE a.id=$1`, [r.rows[0].id])).rows[0].pay_names;
+    return { ...r.rows[0], pay_names: names };
   });
   // Real chain: hold the same amount in the contract so the seller cannot withdraw it while the ad is open.
   if (side === 'SELL' && lockMode === 'NOW') {
@@ -94,7 +95,7 @@ export async function listAds({ side, asset, pay_type, min_htg, business } = {})
   // Best price first: buyers want the lowest SELL price, sellers want the highest BUY price.
   const order = side === 'BUY' ? 'a.price_htg DESC' : 'a.price_htg ASC';
   const r = await q(
-    `SELECT a.id, a.side, a.asset, a.price_htg, a.remaining, a.min_order_htg, a.max_order_htg, a.pay_type, a.pay_types, a.created_at, a.lock_mode,
+    `SELECT a.id, a.side, a.asset, a.price_htg, a.remaining, a.min_order_htg, a.max_order_htg, a.pay_type, a.pay_types, a.created_at, a.lock_mode, ${PAY_NAMES('a')},
             u.id AS owner_id, COALESCE(u.display_name, u.full_name) AS owner_name, (u.display_name IS NOT NULL) AS public_name, (u.business_status='APPROVED') AS is_business, u.business_type, (u.avatar_mime IS NOT NULL) AS has_avatar, u.bio,
             u.created_at AS member_since, u.department, u.area, u.response_min, ${STATS_SQL('u')}
      FROM ads a JOIN users u ON u.id=a.user_id
@@ -106,7 +107,7 @@ export async function listAds({ side, asset, pay_type, min_htg, business } = {})
 export async function getPublicAd(id) {
   if (!/^[0-9a-f-]{36}$/i.test(String(id))) return null;
   const r = await q(
-    `SELECT a.id, a.side, a.asset, a.price_htg, a.remaining, a.min_order_htg, a.max_order_htg, a.pay_type, a.pay_types, a.created_at, a.lock_mode, a.status,
+    `SELECT a.id, a.side, a.asset, a.price_htg, a.remaining, a.min_order_htg, a.max_order_htg, a.pay_type, a.pay_types, a.created_at, a.lock_mode, a.status, ${PAY_NAMES('a')},
             (a.status='ACTIVE' AND a.remaining > 0 AND NOT u.banned AND (u.suspended_until IS NULL OR u.suspended_until < now()) AND u.closed_at IS NULL) AS open,
             u.id AS owner_id, COALESCE(u.display_name, u.full_name) AS owner_name, (u.display_name IS NOT NULL) AS public_name, (u.business_status='APPROVED') AS is_business, u.business_type, (u.avatar_mime IS NOT NULL) AS has_avatar, u.bio,
             u.created_at AS member_since, u.department, u.area, u.response_min, ${STATS_SQL('u')}
@@ -119,8 +120,11 @@ export async function countLinkView(id) {
   await q('UPDATE ads SET link_views = link_views + 1 WHERE id=$1', [id]);
 }
 
+// The names of the accounts a sell ad pays into, for showing and sharing: MonCash, NatCash, Sogebank... (never numbers).
+const PAY_NAMES = (a) => `(SELECT array_agg(DISTINCT COALESCE(NULLIF(pm.bank_name, ''), pm.type::text)) FROM payment_methods pm WHERE pm.id = ANY(${a}.pay_methods)) AS pay_names`;
+
 export async function myAds(userId) {
-  return (await q('SELECT * FROM ads WHERE user_id=$1 ORDER BY created_at DESC', [userId])).rows;
+  return (await q(`SELECT a.*, ${PAY_NAMES('a')} FROM ads a WHERE a.user_id=$1 ORDER BY a.created_at DESC`, [userId])).rows;
 }
 
 export async function setAdStatus(user, id, status) {

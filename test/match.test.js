@@ -274,7 +274,7 @@ test('share links: /a/<id> shows a preview card for social apps, opens the ad, a
   const bot = await fetch(url + '/a/' + a.id, { headers: { 'user-agent': 'facebookexternalhit/1.1' } });
   assert.equal(bot.status, 200);
   const html = await bot.text();
-  assert.match(html, /<meta property="og:title" content="Marie B\. ap vann 25 USDT @ 137\.00 HTG · Ayiti P2P">/);
+  assert.match(html, /<meta property="og:title" content="Marie B\. gen 25 USDT pou vann @ 137\.00 HTG · Ayiti P2P">/);
   assert.match(html, /og:image" content="https:\/\/ayitip2p\.com\/img\/share\.jpg"/);
   assert.match(html, /og:url" content="https:\/\/ayitip2p\.com\/a\//);
   assert.match(html, /kadnase USDT a lè w kòmande/);

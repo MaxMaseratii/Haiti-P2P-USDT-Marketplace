@@ -17,15 +17,15 @@ export const siteUrl = () => config.siteUrl;
 // The words shown in the preview card. Kreyòl first (the people we serve), English after.
 export function shareText(a) {
   const name = a.public_name ? a.owner_name : shortName(a.owner_name);
-  const pays = (a.pay_types || [a.pay_type]).map((p) => PAY[p] || p).join(', ');
+  const pays = [...new Set((a.pay_names && a.pay_names.length ? a.pay_names : (a.pay_types || [a.pay_type])).map((p) => PAY[p] || p))].join(', ');
   const amt = `${usd(a.remaining)} ${a.asset}`, price = `${money(a.price_htg)} HTG`;
   const title = a.side === 'SELL'
-    ? `${name} ap vann ${amt} @ ${price} · Ayiti P2P`
-    : `${name} ap achte ${amt} @ ${price} · Ayiti P2P`;
+    ? `${name} gen ${amt} pou vann @ ${price} · Ayiti P2P`
+    : `${name} bezwen achte ${amt} @ ${price} · Ayiti P2P`;
   const lock = a.side !== 'SELL' ? '' : a.lock_mode === 'MATCH'
     ? ' Vandè a kadnase USDT a lè w kòmande. Peye sèlman apre li kadnase.'
     : ' USDT a deja kadnase. Ou peye sèlman andedan kòmand lan.';
-  const desc = (a.side === 'SELL' ? `Peye ak ${pays}.` : `Li peye ak ${pays}.`) + lock
+  const desc = `Peman pa ${pays}.` + lock
     + (a.side === 'SELL' ? ` / Buy ${amt} at ${price}. Pay with ${pays}.` : ` / Sell ${amt} at ${price}. Paid by ${pays}.`);
   return { title, desc };
 }

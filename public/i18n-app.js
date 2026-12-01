@@ -816,6 +816,14 @@
     'The USDT arrives in your Ayiti P2P account. Save your Binance UID or wallet address here and you send it there with one tap after the trade.': ['USDT a rive nan kont Ayiti P2P ou. Mete Binance UID ou oswa adrès wallet ou isit la, epi w ap voye l la ak yon sèl klik apre echanj lan.', 'Les USDT arrivent sur votre compte Ayiti P2P. Enregistrez votre UID Binance ou votre adresse et envoyez-les-y en un clic après l\'échange.'],
     'Binance UID (optional)': ['Binance UID (si w vle)', 'UID Binance (facultatif)'],
     'Or your USDT address on Arbitrum (optional)': ['Oswa adrès USDT ou sou Arbitrum (si w vle)', 'Ou votre adresse USDT sur Arbitrum (facultatif)'],
+    // ---- buy USDT with a card ----
+    'No USDT yet? Buy it with a card': ['Ou pa gen USDT? Achte l ak kat', 'Pas encore d\'USDT ? Achetez-en par carte'],
+    'Visa, Mastercard, Apple Pay or Google Pay, in dollars or euros. The USDT comes to your own wallet in a few minutes. Then press "Deposit" below.': ['Visa, Mastercard, Apple Pay oswa Google Pay, an dola oswa an euro. USDT a rive nan wallet pa w nan kèk minit. Apre sa peze "Depoze" anba a.', 'Visa, Mastercard, Apple Pay ou Google Pay, en dollars ou en euros. Les USDT arrivent dans votre portefeuille en quelques minutes. Puis appuyez sur « Déposer » plus bas.'],
+    'Test mode: only test cards work for now. No real money.': ['Mòd tès: se sèlman kat tès ki mache pou kounye a. Pa gen vrè lajan.', 'Mode test : seules les cartes de test fonctionnent pour l\'instant. Pas d\'argent réel.'],
+    'I pay': ['Mwen peye', 'Je paie'], 'Currency': ['Lajan', 'Devise'],
+    'Buy USDT with a card': ['Achte USDT ak kat', 'Acheter des USDT par carte'],
+    'Service by Transak, a licensed company. They check your ID and handle the card. Ayiti P2P never sees your card.': ['Sèvis Transak, yon konpayi ki gen lisans. Yo verifye ID ou epi yo okipe kat la. Ayiti P2P pa janm wè kat ou.', 'Service de Transak, une société agréée. Elle vérifie votre identité et gère la carte. Ayiti P2P ne voit jamais votre carte.'],
+    'The card payment service is not answering. Try again later.': ['Sèvis peman ak kat la pa reponn. Eseye ankò pita.', 'Le service de paiement par carte ne répond pas. Réessayez plus tard.'],
   };
 
   // Text that has numbers or names inside. [English pattern, Kreyòl, Français]. $1, $2 … are the parts that change.

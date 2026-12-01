@@ -369,3 +369,38 @@ test('edit an ad: price, amount, limits, payment ways; not while someone is in a
   assert.equal(lk.status, 400); assert.equal(lk.body.code, 'LOCKED_AMOUNT');
   assert.equal((await ok('PUT', '/ads/' + n.id, { price_htg: '142' }, tk('buyer'))).price_htg, '142.00');
 });
+
+test('buy USDT with a card (Transak): server-only calls, token kept, link for the person wallet', async () => {
+  const { config } = await import('../src/config.js');
+  const onramp = await import('../src/services/onramp.js');
+  const calls = [];
+  onramp.setFetch(async (u, o) => {
+    calls.push({ u: String(u), h: o.headers, b: JSON.parse(o.body) });
+    if (String(u).includes('refresh-token')) return { ok: true, status: 200, json: async () => ({ data: { accessToken: 'TOK', expiresAt: Math.floor(Date.now() / 1000) + 7 * 86400 } }) };
+    return { ok: true, status: 200, json: async () => ({ data: { widgetUrl: 'https://global-stg.transak.com/?sessionId=abc' } }) };
+  });
+  assert.equal((await call('POST', '/onramp/transak', { amount: '100' }, tk('seller'))).body.code, 'ONRAMP_OFF');
+  config.transakSecret = 'SECRET';
+  const W = '0x' + 'c3'.repeat(20);
+  await pool.query('UPDATE users SET wallet_addr=$2 WHERE id=$1', [U.seller.id, W]);
+  const r = await ok('POST', '/onramp/transak', { amount: '100', fiat: 'EUR' }, tk('seller'));
+  assert.equal(r.url, 'https://global-stg.transak.com/?sessionId=abc');
+  assert.equal(r.test, true);
+  await ok('POST', '/onramp/transak', { amount: '50' }, tk('seller'));
+  assert.equal(calls.filter((c) => c.u.includes('refresh-token')).length, 1, 'the 7-day token is kept, not asked every time');
+  assert.equal(calls[0].h['api-secret'], 'SECRET');
+  const s = calls[1];
+  assert.match(s.u, /api-gateway-stg\.transak\.com\/api\/v2\/auth\/session/);
+  assert.equal(s.h['access-token'], 'TOK');
+  assert.equal(s.h['x-api-key'], '3ae78fa2-bfff-4ea6-a763-8ef500ef4d62');
+  assert.ok(s.h['x-user-ip']);
+  assert.equal(s.b.widgetParams.walletAddress, W);
+  assert.equal(s.b.widgetParams.network, 'arbitrum');
+  assert.equal(s.b.widgetParams.cryptoCurrencyCode, 'USDT');
+  assert.equal(s.b.widgetParams.fiatCurrency, 'EUR');
+  assert.equal(s.b.widgetParams.defaultFiatAmount, 100);
+  assert.equal(s.b.widgetParams.referrerDomain, 'ayitip2p.com');
+  // No wallet: a clear answer.
+  assert.equal((await call('POST', '/onramp/transak', {}, tk('watcher'))).body.code, 'WALLET');
+  config.transakSecret = '';
+});

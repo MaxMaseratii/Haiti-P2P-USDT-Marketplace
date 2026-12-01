@@ -35,6 +35,11 @@ export const config = {
   adminLoginCode: str('ADMIN_LOGIN_CODE', ''),
   smsProvider: str('SMS_PROVIDER', 'mock'),           // mock | twilio | email (codes by email through Brevo, free up to 300 a day)
   brevoKey: str('BREVO_API_KEY', ''),
+  // Buy USDT with a card (Transak). STAGING = test cards only; PRODUCTION after Transak approves the company (KYB).
+  // The API key is public (it is in every widget link). The secret stays only here, on the server.
+  transakEnv: str('TRANSAK_ENV', 'STAGING').toUpperCase() === 'PRODUCTION' ? 'PRODUCTION' : 'STAGING',
+  transakKey: str('TRANSAK_API_KEY', ''),
+  transakSecret: str('TRANSAK_API_SECRET', ''),
   mailFrom: str('MAIL_FROM', ''),                      // a sender email verified in Brevo
   mailFromName: str('MAIL_FROM_NAME', 'Ayiti P2P'),
   twilioSid: str('TWILIO_ACCOUNT_SID', ''),

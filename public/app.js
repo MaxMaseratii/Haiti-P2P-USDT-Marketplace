@@ -683,6 +683,16 @@ function safetyView(app) {
 
 // Banks on the BRH list (Banque de la République d'Haïti), with their official logos.
 const BANKS = [['Sogebank', 'sogebank'], ['Unibank', 'unibank'], ['BNC', 'bnc'], ['BUH', 'buh'], ['Capital Bank', 'capital'], ['Sogebel', 'sogebel'], ['BPH', 'bph'], ['BNDA', null], ['Other', null]];
+// Official bank links, opened in a new tab so the person can pay from their own bank. Checked against each bank's own site.
+// No Haitian bank offers an API, so Ayiti P2P cannot connect to a bank account: the person stays in their own bank and we never see a login.
+// 'login' = the bank's online-banking page. 'site' = the bank's home page (the login is on it). Banks with no checked link have no button.
+const BANK_LINKS = {
+  sogebank: { url: 'https://www.sogebanking.com/', kind: 'login' },
+  sogebel: { url: 'https://www.sogebelonline.com/ibanking/', kind: 'login' },
+  unibank: { url: 'https://www.unibankhaiti.com/', kind: 'site' },
+  'capital bank': { url: 'https://www.capitalbankhaiti.com/', kind: 'site' },
+};
+const bankLink = (name) => BANK_LINKS[String(name || '').trim().toLowerCase()] || null;
 const bankLogo = (name) => { const b = BANKS.find(([n]) => n.toLowerCase() === String(name || '').trim().toLowerCase()); return b && b[1] ? 'img/bank/' + b[1] + '.png' : null; };
 // Small logo for an account: the bank's logo, or MonCash / NatCash.
 function accLogo(p) {
@@ -1089,6 +1099,18 @@ function guide(v) {
   return { tone: 'wait', title: 'Locking the USDT', text: 'One moment.', actions: [] };
 }
 
+// Buyer helpers on the pay card: open the bank, copy the number and the amount. No bank login ever happens here.
+function payHelp(pm, o) {
+  const link = pm.type === 'BANK' ? bankLink(pm.bank_name) : null;
+  const cp = (label, val) => h('button', { type: 'button', class: 'btn alt sm', onclick: () => { copyText(val); } }, icon('copy'), ' ', h('span', {}, label));
+  return h('div', { class: 'payhelp' },
+    link ? h('a', { class: 'btn good full', href: link.url, target: '_blank', rel: 'noopener noreferrer' }, icon('bank'), ' ',
+      h('span', {}, 'Open'), h('span', { class: 'nt' }, ' ' + pm.bank_name + ' '), h('span', {}, link.kind === 'login' ? 'online banking' : 'website')) : null,
+    h('div', { class: 'payhelp-copy' }, cp('Copy account number', pm.account_ref), cp('Copy amount', String(Number(o.total_htg).toFixed(2)))),
+    h('p', { class: 'mute small' }, link
+      ? 'Your bank opens in a new tab. Pay there, then come back here and press "I have paid". Never type your bank password on Ayiti P2P: we cannot connect to your bank.'
+      : 'Open your own app or bank, pay, then come back here and press "I have paid". Never type your bank password on Ayiti P2P.'));
+}
 function renderOrder(col, v) {
   const o = v.order, r = v.role, other = r === 'BUYER' ? v.seller : v.buyer;
   const g = guide(v);
@@ -1099,6 +1121,7 @@ function renderOrder(col, v) {
     r === 'BUYER' && o.state === 'AWAITING_PAYMENT' ? h('div', { class: 'safepay' }, '✅ ', h('b', {}, `${usd(o.amount)} ${o.asset} is locked.`), ' It is safe to pay now. Pay only this account, only inside this order.') : null,
     v.payment.is_receiver && r === 'BUYER' ? h('p', { class: 'mute' }, `This account belongs to ${v.payment.account_name}, a verified user linked to the seller. Pay exactly this account.`) : null,
     kv([v.payment.bank_name ? ['Bank', v.payment.bank_name] : null, [v.payment.type === 'BANK' ? 'Account number' : (PAY_NAME[v.payment.type] || v.payment.type) + ' number', v.payment.account_ref], ['Account name', v.payment.account_name], ['Amount', money(o.total_htg) + ' HTG']]),
+    r === 'BUYER' && o.state === 'AWAITING_PAYMENT' ? payHelp(v.payment, o) : null,
     h('div', { class: 'mute', style: 'margin-top:10px' }, r === 'BUYER' ? 'Write this code in the payment note:' : 'The buyer must write this code in the note:'),
     h('div', { class: 'code' }, o.pay_reference, h('button', { onclick: () => { navigator.clipboard?.writeText(o.pay_reference); toast('Code copied.'); } }, 'Copy'))) : null;
 

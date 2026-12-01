@@ -15,23 +15,28 @@ async function dollarRate() {
 export async function board() {
   if (cache && Date.now() - at < 15 * 60 * 1000) return cache;
   const usd = await dollarRate();
-  let fx = { EUR: 0.92, GBP: 0.79, DOP: 60, CLP: 950 };
+  let fx = { EUR: 0.92, GBP: 0.79, DOP: 60, CLP: 950, CAD: 1.38, BRL: 5.4, MXN: 18.5 };
   try {
-    const r = await fetch('https://api.frankfurter.app/latest?from=USD&to=EUR,GBP,DOP,CLP', { signal: AbortSignal.timeout(8000) });
+    const r = await fetch('https://api.frankfurter.app/latest?from=USD&to=EUR,GBP,DOP,CLP,CAD,BRL,MXN', { signal: AbortSignal.timeout(8000) });
     const j = await r.json();
     if (j && j.rates) fx = { ...fx, ...j.rates };
   } catch { /* keep the fallback crosses */ }
-  const row = (code, name, perUsd) => ({ code, name, htg: Math.round((usd / perUsd) * 10000) / 10000 });
+  const row = (code, name, perUsd, country) => ({ code, name, country, per_usd: perUsd, htg: Math.round((usd / perUsd) * 10000) / 10000 });
   cache = {
     usd,
     as_of: new Date().toISOString(),
-    source: 'Dollar: Bank of the Republic of Haiti reference. Euro, pound, Dominican peso and Chilean peso use that dollar rate.',
+    source: 'Dollar: Bank of the Republic of Haiti reference. Other money is shown against the dollar.',
+    // The typical price of 1 USDT in gourdes on the street (not an official rate): people pay more than the bank gives for a dollar.
+    usdt_band: [143, 145],
     rows: [
-      { code: 'USD', name: 'US dollar', htg: usd },
-      row('EUR', 'Euro', fx.EUR),
-      row('GBP', 'Pound sterling', fx.GBP),
-      row('DOP', 'Dominican peso', fx.DOP),
-      row('CLP', 'Chilean peso', fx.CLP),
+      { code: 'USD', name: 'US dollar', country: 'Haiti / USA', per_usd: 1, htg: usd },
+      row('EUR', 'Euro', fx.EUR, 'France'),
+      row('CAD', 'Canadian dollar', fx.CAD, 'Canada'),
+      row('BRL', 'Brazilian real', fx.BRL, 'Brazil'),
+      row('DOP', 'Dominican peso', fx.DOP, 'Dominican Republic'),
+      row('MXN', 'Mexican peso', fx.MXN, 'Mexico'),
+      row('CLP', 'Chilean peso', fx.CLP, 'Chile'),
+      row('GBP', 'Pound sterling', fx.GBP, 'United Kingdom'),
     ],
   };
   at = Date.now();

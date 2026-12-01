@@ -282,7 +282,7 @@ function phoneField() {
 function authCard(startMode = 'signup') {
   const phoneF = phoneField();
   const loginIn = h('input', { placeholder: '+509 3700 1234  /  you@gmail.com', autocomplete: 'username' });
-  const name = h('input', { placeholder: t('Full name (as on your ID)') });
+  const nm2 = nameFields();
   const byEmail = cfg.code_channel === 'email';
   const email = h('input', { type: 'email', placeholder: 'you@gmail.com', autocomplete: 'email' });
   const code = h('input', { placeholder: byEmail ? 'Email code' : 'SMS code', inputmode: 'numeric', autocomplete: 'one-time-code' });
@@ -314,8 +314,9 @@ function authCard(startMode = 'signup') {
     try {
       if (mode === 'signup') {
         if (!agree.checked) throw new Error('Tick the box to accept the Terms and Conditions first.');
+        if (!nm2.ready()) throw new Error(t('Write your family name and your given names, like on your ID.'));
         if (pwNew.value().length < 8) throw new Error(t('Choose a password: at least 8 characters, with letters and numbers.'));
-        done(await api('POST', '/auth/signup', { phone: phoneF.value(), full_name: name.value, email: byEmail ? email.value.trim() : undefined, code: code.value.trim() || undefined, accept_terms: true, password: pwNew.value() }));
+        done(await api('POST', '/auth/signup', { phone: phoneF.value(), full_name: nm2.value(), email: byEmail ? email.value.trim() : undefined, code: code.value.trim() || undefined, accept_terms: true, password: pwNew.value() }));
       } else if (how === 'pw' || how === 'pw2') done(await api('POST', '/auth/login', { login: loginIn.value.trim(), password: pwIn.value(), code: how === 'pw2' ? code.value.trim() : undefined }));
       else if (how === 'code') done(await api('POST', '/auth/login', { login: loginIn.value.trim(), code: code.value.trim() }));
       else done(await api('POST', '/auth/reset-password', { login: loginIn.value.trim(), code: code.value.trim(), password: pwReset.value() }));
@@ -323,7 +324,7 @@ function authCard(startMode = 'signup') {
   }) });
   const fPhone = h('div', {}, h('label', {}, 'Phone (with country code)'), phoneF.el);
   const fLogin = h('div', {}, h('label', {}, t('Phone or email')), loginIn);
-  const fName = h('div', {}, h('label', {}, 'Full name (as on your ID)'), name);
+  const fName = nm2.el;
   const fEmail = byEmail ? h('div', {}, h('label', {}, 'Email. Your code goes there.'), email) : null;
   const fPwNew = h('div', {}, h('label', {}, t('Choose a password')), pwNew.el, h('div', { class: 'mute small' }, t('At least 8 characters, with letters and numbers.')));
   const fPwIn = h('div', {}, h('label', {}, t('Password')), pwIn.el);
@@ -496,78 +497,145 @@ async function sharedAdView(app, id) {
 
 // ---------- market ----------
 let marketSide = 'SELL'; // SELL ads = you buy USDT
-function rateBoard() {
-  const host = h('div', { class: 'rateboard' });
-  const amt = h('input', { inputmode: 'decimal', value: '200' });
-  const cur = h('select', {}, ['USD', 'EUR', 'GBP', 'DOP', 'CLP'].map((c) => h('option', { value: c }, c)));
-  const seller = h('input', { inputmode: 'decimal', placeholder: 'Gourdes per 1 USDT' });
-  const out = h('div', { class: 'rateout mute' }, t('Loading the bank rate…'));
-  let board = null;
-  const paint = () => {
-    if (!board) return;
-    const table = h('table', { class: 'ratetable' }, board.rows.map((r) => h('tr', {},
-      h('td', {}, h('b', {}, r.code)), h('td', {}, r.name),
-      h('td', { style: 'text-align:right' }, Number(r.htg).toLocaleString(undefined, { maximumFractionDigits: 2 }) + ' HTG'))));
-    const n = Number(amt.value || 0);
-    const row = board.rows.find((r) => r.code === cur.value) || board.rows[0];
-    const dollars = n && row ? n * (board.usd / row.htg) : 0;
-    const p = Number(seller.value || 0);
-    const parts = [table, h('p', { class: 'mute small' }, board.source)];
-    if (n > 0 && p > 0 && dollars > 0) {
-      const gap = (p / board.usd - 1) * 100;
-      const fee = Number(cfg.fee_rate || 0.005) * 100;
-      const lock = (Number(cfg.lock_fee || 0.25) / dollars) * 100;
-      const all = gap + fee + lock;
-      const save = dollars * (0.05 - all / 100);
-      parts.push(h('p', {},
-        h('b', {}, 'This offer: '), all.toFixed(2) + '% off the bank dollar rate',
-        ' (seller ' + gap.toFixed(2) + '% + Ayiti ' + fee.toFixed(1) + '% + lock). ',
-        h('b', {}, 'You save '), '$' + save.toFixed(2), ' versus a normal 5% send. A cheap app is about 2.6%. Cash pickup is about 7%.'));
-    } else parts.push(h('p', { class: 'mute' }, 'Type an amount and a seller rate in gourdes per USDT.'));
-    out.replaceChildren(...parts);
-  };
-  amt.addEventListener('input', paint);
-  cur.addEventListener('change', paint);
-  seller.addEventListener('input', paint);
-  api('GET', '/rates').then((b) => { board = b; if (!seller.value) seller.placeholder = String(Math.round(b.usd * 100) / 100); paint(); }).catch(() => { out.textContent = 'The bank rate could not be loaded.'; });
-  host.append(
-    h('h3', { class: 'ct' }, 'Bank rate'),
-    h('p', { class: 'mute' }, 'Haitian bank rate for the dollar, the euro, the pound, the Dominican peso and the Chilean peso.'),
-    h('div', { class: 'row r3' }, h('div', {}, h('label', {}, 'Amount'), amt), h('div', {}, h('label', {}, 'Currency'), cur), h('div', {}, h('label', {}, 'Seller rate, HTG per USDT'), seller)),
+const nfmt = (n, d = 2) => Number(n).toLocaleString(undefined, { minimumFractionDigits: d, maximumFractionDigits: d });
+
+// Smart calculator: only USDT and the fees. Works from the best price on the market, or a price you type.
+function marketCalc(getBest) {
+  const fee = Number(cfg.fee_rate || 0.005), lockFee = Number(cfg.lock_fee || 0.25);
+  let mode = 'BUY', bank = null, band = [143, 145];
+  const amt = h('input', { inputmode: 'decimal', value: '100', 'aria-label': 'USDT' });
+  const price = h('input', { inputmode: 'decimal', placeholder: '144', 'aria-label': t('Price (HTG for 1)') });
+  const seg = h('div', { class: 'mk-seg' });
+  const out = h('div', { class: 'mk-out' });
+  const best = h('button', { type: 'button', class: 'chip', onclick: () => { const b = getBest(mode); if (b) { price.value = String(b); paint(); } } }, t('Best price'));
+  const paintSeg = () => seg.replaceChildren(...[['BUY', 'I buy USDT'], ['SELL', 'I sell USDT']].map(([k, l]) =>
+    h('button', { type: 'button', class: mode === k ? 'on' : '', onclick: () => { mode = k; price.value = ''; paint(); } }, t(l))));
+  const row = (label, val, cls) => h('div', { class: 'mk-line ' + (cls || '') }, h('span', {}, label), h('b', {}, val));
+  function paint() {
+    paintSeg();
+    const n = Number(amt.value || 0), p = Number(price.value || getBest(mode) || (band[0] + band[1]) / 2);
+    if (!price.value) price.placeholder = nfmt(p, p % 1 ? 2 : 0);
+    if (!(n > 0 && p > 0)) { out.replaceChildren(h('p', { class: 'mute small' }, t('Type how many USDT.'))); return; }
+    const gross = n * p, pf = Math.floor(n * fee * 1e6) / 1e6, lines = [];
+    if (mode === 'BUY') {
+      lines.push(row(t('You pay'), nfmt(gross, 0) + ' HTG', 'mk-lg'));
+      lines.push(row(t('Seller fee') + ' (' + (fee * 100).toFixed(1) + '%)', t('paid by the seller'), 'mk-soft'));
+      if (lockFee > 0) lines.push(row(t('Your lock fee'), nfmt(lockFee) + ' USDT'));
+      lines.push(row(t('You get'), nfmt(Math.max(0, n - lockFee)) + ' USDT', 'mk-lg mk-pos'));
+    } else {
+      lines.push(row(t('You get'), nfmt(gross, 0) + ' HTG', 'mk-lg mk-pos'));
+      lines.push(row(t('Ayiti fee') + ' (' + (fee * 100).toFixed(1) + '%)', nfmt(pf, 4) + ' USDT'));
+      lines.push(row(t('You put on hold'), nfmt(n + pf, 4) + ' USDT', 'mk-lg'));
+      lines.push(row(t('The buyer pays the lock fee'), nfmt(lockFee) + ' USDT', 'mk-soft'));
+    }
+    if (bank) {
+      const viaBank = n * bank, more = gross - viaBank;
+      lines.push(h('div', { class: 'mk-cmp' },
+        h('div', {}, h('small', {}, t('Bank dollar rate')), h('b', {}, nfmt(viaBank, 0) + ' HTG')),
+        h('div', {}, h('small', {}, t('USDT at this price')), h('b', {}, nfmt(gross, 0) + ' HTG')),
+        h('div', { class: more >= 0 ? 'up' : 'dn' }, h('small', {}, t('Difference')), h('b', {}, (more >= 0 ? '+' : '') + nfmt(more, 0) + ' HTG'))));
+    }
+    out.replaceChildren(...lines);
+  }
+  amt.addEventListener('input', paint); price.addEventListener('input', paint);
+  const el = h('div', { class: 'card mk-calc' },
+    h('div', { class: 'mk-ch' }, icon('calc'), h('h3', {}, t('Smart calculator'))), seg,
+    h('div', { class: 'mk-in' },
+      h('label', {}, h('span', {}, t('Amount')), h('div', { class: 'mk-box' }, amt, h('em', {}, 'USDT'))),
+      h('label', {}, h('span', {}, t('Price (HTG for 1)')), h('div', { class: 'mk-box' }, price, h('em', {}, 'HTG')))),
+    h('div', { class: 'mk-quick' }, best, [143, 144, 145].map((n) => h('button', { type: 'button', class: 'chip', onclick: () => { price.value = String(n); paint(); } }, String(n)))),
     out);
-  return host;
+  paint();
+  return { el, repaint: paint, setRates: (b) => { bank = b.usd; band = b.usdt_band || band; paint(); } };
 }
+
+// Rates: the bank dollar, the USDT street price (a plus for people sending money), and other countries against the dollar.
+function marketRates(getBest) {
+  const host = h('div', { class: 'card mk-rates' });
+  const render = (b, usdtP) => {
+    const lo = b.usdt_band[0], hi = b.usdt_band[1], p = usdtP || (lo + hi) / 2;
+    const plus = (p / b.usd - 1) * 100;
+    host.replaceChildren(
+      h('div', { class: 'mk-ch' }, icon('chart'), h('h3', {}, t('Rates today'))),
+      h('div', { class: 'mk-rate bank' }, h('div', {}, h('small', {}, t('Bank rate (BRH)')), h('b', {}, '1 USD = ' + nfmt(b.usd) + ' HTG'))),
+      h('div', { class: 'mk-rate usdt' }, h('div', {}, h('small', {}, t('USDT on Ayiti P2P')), h('b', {}, '1 USDT ≈ ' + (usdtP ? nfmt(usdtP, usdtP % 1 ? 2 : 0) : lo + ' – ' + hi) + ' HTG')),
+        h('span', { class: 'mk-plus' }, '+' + plus.toFixed(0) + '%')),
+      h('p', { class: 'mk-note' }, t('Sending money with USDT: your family gets more gourdes in NatCash or MonCash than with the bank rate.')),
+      h('details', { class: 'mk-more' }, h('summary', {}, t('Other countries: 1 dollar in their money')),
+        h('div', { class: 'mk-tbl' }, b.rows.filter((r) => r.code !== 'USD').map((r) => h('div', { class: 'mk-trow' },
+          h('span', {}, h('b', {}, r.country), h('small', {}, ' ' + r.code)),
+          h('span', {}, '1 USD = ' + nfmt(r.per_usd, r.per_usd > 100 ? 0 : 2) + ' ' + r.code),
+          h('span', { class: 'mute' }, '1 ' + r.code + ' = ' + nfmt(r.htg) + ' HTG'))))),
+      h('small', { class: 'mute' }, t('Dollar: Bank of the Republic of Haiti reference. Other money is shown against the dollar.')));
+  };
+  host.append(h('div', { class: 'mk-ch' }, icon('chart'), h('h3', {}, t('Rates today'))), h('p', { class: 'mute small' }, t('Loading the bank rate…')));
+  return { el: host, render };
+}
+
 async function marketView(app) {
   const asset = h('select', {}, h('option', { value: '' }, 'USDT + USDC'), h('option', {}, 'USDT'), h('option', {}, 'USDC'));
-  const pay = h('select', {}, h('option', { value: '' }, 'All payment types'), h('option', {}, 'MONCASH'), h('option', {}, 'NATCASH'), h('option', {}, 'BANK'));
+  const pay = h('select', {}, h('option', { value: '' }, t('All payment types')), h('option', {}, 'MONCASH'), h('option', {}, 'NATCASH'), h('option', {}, 'BANK'));
   const who = h('select', { 'aria-label': t('Sellers') }, h('option', { value: '' }, t('All traders')), h('option', { value: '1' }, t('Commercial Sellers only')));
-  const box = h('div', { class: 'scroll' });
-  const load = act(async () => {
+  const box = h('div', { class: 'mk-list' });
+  const stats = h('div', { class: 'mk-stats' });
+  const stamp = h('span', { class: 'mk-stamp' }, '');
+  let bestSell = null, bestBuy = null, board = null; // bestSell = lowest price of SELL ads (what you pay), bestBuy = highest price of BUY ads (what you get)
+  const calc = marketCalc((m) => (m === 'BUY' ? bestSell : bestBuy));
+  const rates = marketRates();
+  const adRow = (a) => h('div', { class: 'mk-row' },
+    h('div', { class: 'mk-who link', title: t('See profile'), onclick: () => go('u/' + a.owner_id) }, avatarEl(a.owner_id, a.owner_name, a.has_avatar),
+      h('div', {}, h('strong', {}, a.owner_name, a.id_verified ? h('span', { class: 'vtick', title: 'ID verified' }, '✓') : null), h('div', { class: 'mute small' }, whoLine(a)), repBadges(a))),
+    h('div', { class: 'mk-price' }, h('small', {}, t('Price')), h('b', {}, money(a.price_htg), h('i', {}, ' HTG'))),
+    h('div', { class: 'mk-avail' }, h('small', {}, t('Available')),
+      h('b', {}, usd(a.remaining) + ' ' + a.asset), h('span', { class: 'mute small' }, ` ≈ ${money(Number(a.remaining) * Number(a.price_htg), 0)} HTG`),
+      h('div', { class: 'mute small' }, a.allow_split === false ? t('All at once') : `${money(a.min_order_htg, 0)} – ${money(a.max_order_htg, 0)} HTG`)),
+    h('div', { class: 'mk-pay' }, payChips(a), lockBadge(a)),
+    h('div', { class: 'mk-act' },
+      a.owner_id === me.user.id ? h('span', { class: 'mute' }, t('your ad')) : h('button', { class: 'btn sm ' + (marketSide === 'SELL' ? 'good' : 'danger'), onclick: () => takeAd(a) }, (marketSide === 'SELL' ? t('Buy USDT') : t('Sell USDT'))),
+      h('button', { type: 'button', class: 'ibtn sm', title: t('Share this ad'), 'aria-label': t('Share this ad'), onclick: () => shareAd(a) }, icon('share'))));
+  const paintStats = (ads, other) => {
+    const mineSide = marketSide === 'SELL' ? ads : other, mineBuy = marketSide === 'SELL' ? other : ads;
+    bestSell = mineSide.length ? Math.min(...mineSide.map((x) => Number(x.price_htg))) : null;
+    bestBuy = mineBuy.length ? Math.max(...mineBuy.map((x) => Number(x.price_htg))) : null;
+    const all = [...ads, ...other], total = all.reduce((n, x) => n + Number(x.remaining), 0), verified = new Set(all.filter((x) => x.id_verified).map((x) => x.owner_id)).size;
+    const st = (lab, val, sub, cls) => h('div', { class: 'mk-st ' + (cls || '') }, h('small', {}, lab), h('b', {}, val), sub ? h('span', {}, sub) : null);
+    stats.replaceChildren(
+      st(t('Best price to buy'), bestSell ? nfmt(bestSell, bestSell % 1 ? 2 : 0) + ' HTG' : '—', t('lowest seller'), 'good'),
+      st(t('Best price to sell'), bestBuy ? nfmt(bestBuy, bestBuy % 1 ? 2 : 0) + ' HTG' : '—', t('highest buyer'), 'bad'),
+      st(t('Ads online'), String(all.length), usd(total) + ' USDT/USDC'),
+      st(t('ID verified traders'), String(verified), t('real people')));
+    calc.repaint(); if (board) rates.render(board, bestSell);
+  };
+  const loadRaw = async () => {
     const qs = new URLSearchParams({ side: marketSide });
     if (asset.value) qs.set('asset', asset.value);
     if (pay.value) qs.set('pay_type', pay.value);
     if (who.value) qs.set('business', '1');
-    const ads = await api('GET', '/ads?' + qs);
-    box.replaceChildren(ads.length ? h('div', { class: 'ads' }, ads.map((a) => h('div', { class: 'ad' },
-      h('div', { class: 'who link', title: 'See profile', onclick: () => go('u/' + a.owner_id) }, avatarEl(a.owner_id, a.owner_name, a.has_avatar),
-        h('div', {}, h('strong', {}, a.owner_name, a.id_verified ? h('span', { class: 'vtick', title: 'ID verified' }, '✓') : null), h('div', { class: 'mute' }, whoLine(a), ' · ', h('span', { class: 'plink' }, 'See profile ›')), repBadges(a))),
-      h('div', {}, h('div', { class: 'lab' }, t('Price')), h('div', { class: 'price' }, money(a.price_htg), h('small', {}, ' HTG'))),
-      h('div', {}, h('div', { class: 'lab' }, 'Available · Limits'),
-        h('div', {}, usd(a.remaining) + ' ' + a.asset, h('span', { class: 'mute' }, ` ≈ ${money(Number(a.remaining) * Number(a.price_htg), 0)} HTG`)),
-        h('div', { class: 'mute' }, a.allow_split === false ? t('All at once') : `Per order: ${money(a.min_order_htg, 0)} – ${money(a.max_order_htg, 0)} HTG`),
-        payChips(a), lockBadge(a)),
-      h('div', { class: 'adbtns' },
-        a.owner_id === me.user.id ? h('span', { class: 'mute' }, 'your ad') : h('button', { class: 'btn sm ' + (marketSide === 'SELL' ? 'good' : 'danger'), onclick: () => takeAd(a) }, (marketSide === 'SELL' ? t('Buy USDT') : t('Sell USDT'))),
-        h('button', { type: 'button', class: 'ibtn sm', title: t('Share this ad'), 'aria-label': t('Share this ad'), onclick: () => shareAd(a) }, icon('share')))))) : h('p', { class: 'mute' }, 'No ads yet.'));
-  });
+    const [ads, other] = await Promise.all([api('GET', '/ads?' + qs), api('GET', '/ads?side=' + (marketSide === 'SELL' ? 'BUY' : 'SELL')).catch(() => [])]);
+    ads.sort((x, y) => marketSide === 'SELL' ? x.price_htg - y.price_htg : y.price_htg - x.price_htg);
+    box.replaceChildren(ads.length ? h('div', {}, h('div', { class: 'mk-th' }, [t('Trader'), t('Price'), t('Available · Limits'), t('Payment'), ''].map((x) => h('span', {}, x))), ads.map(adRow))
+      : h('div', { class: 'mk-empty' }, icon('megaphone'), h('b', {}, t('No ads yet.')), h('span', {}, t('Be the first: post your ad at your price.'))));
+    paintStats(ads, other);
+    stamp.textContent = t('Updated') + ' ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  };
+  const load = act(loadRaw);
   [asset, pay, who].forEach((s) => s.addEventListener('change', load));
-  app.append(h('div', { class: 'card' },
-    h('h2', { class: 'nt' }, 'Ayiti P2P - Live MarketPlace'),
-    h('div', { class: 'seg' },
-      h('button', { class: 'buy' + (marketSide === 'SELL' ? ' on' : ''), onclick: () => { marketSide = 'SELL'; route(); } }, t('Buy USDT')),
-      h('button', { class: 'sell' + (marketSide === 'BUY' ? ' on' : ''), onclick: () => { marketSide = 'BUY'; route(); } }, t('Sell USDT'))),
-    h('div', { class: 'row r3' }, asset, pay, who), rateBoard(), scamRule(true), box));
+  api('GET', '/rates').then((b) => { board = b; calc.setRates(b); rates.render(b, bestSell); }).catch(() => {});
+  const tiles = typeof fourTiles === 'function' ? fourTiles() : null;
+  app.append(h('div', { class: 'mk' },
+    h('div', { class: 'mk-top' }, h('div', {}, h('h2', { class: 'nt' }, 'Ayiti P2P'), h('span', { class: 'mk-live' }, h('i', { class: 'livedot' }), 'LIVE'), stamp)),
+    tiles,
+    stats,
+    h('div', { class: 'mk-grid' },
+      h('div', { class: 'mk-main card' },
+        h('div', { class: 'seg' },
+          h('button', { class: 'buy' + (marketSide === 'SELL' ? ' on' : ''), onclick: () => { marketSide = 'SELL'; route(); } }, t('Buy USDT')),
+          h('button', { class: 'sell' + (marketSide === 'BUY' ? ' on' : ''), onclick: () => { marketSide = 'BUY'; route(); } }, t('Sell USDT'))),
+        h('div', { class: 'row r3' }, asset, pay, who), scamRule(true), box),
+      h('aside', { class: 'mk-side' }, calc.el, rates.el))));
   load();
+  // Keep the market alive: refresh every 20 seconds while this page is open.
+  const timer = setInterval(() => { if (!document.body.contains(box)) clearInterval(timer); else if (!document.hidden) loadRaw().catch(() => {}); }, 20000);
 }
 
 // Trust badges for a trader. Real numbers only: a new trader is shown as new, never with a made-up score.
@@ -733,7 +801,7 @@ function takeAd(a) {
     if (u2 !== unit && v) amount.value = u2 === 'HTG' ? (v * P).toFixed(2) : (v / P).toFixed(2);
     unit = u2; unitSeg.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b === e.currentTarget)); upd();
   } }, u2 === 'HTG' ? 'Gourdes (HTG)' : u2)));
-  const total = h('div', { class: 'big' }, '0 HTG'), other = h('div', { class: 'mute' }), feeLine = h('div', { class: 'feeline' });
+  const total = h('div', { class: 'mk-lg' }, '0 HTG'), other = h('div', { class: 'mute' }), feeLine = h('div', { class: 'feeline' });
   // USDT with 2 decimals, nudged to stay inside the order limits.
   const usdtOf = () => {
     if (tail) return Number(a.remaining);
@@ -1131,7 +1199,7 @@ function renderOrder(col, v) {
   col.replaceChildren(...[
     h('div', { class: 'card' },
       h('div', { class: 'ohead' },
-        h('div', {}, h('div', { class: 'mute' }, r === 'BUYER' ? 'You buy' : r === 'SELLER' ? 'You sell' : 'Order'), h('div', { class: 'big' }, usd(o.amount) + ' ' + o.asset)),
+        h('div', {}, h('div', { class: 'mute' }, r === 'BUYER' ? 'You buy' : r === 'SELLER' ? 'You sell' : 'Order'), h('div', { class: 'mk-lg' }, usd(o.amount) + ' ' + o.asset)),
         h('div', { class: 'timer' }, h('div', { class: 'lab' }, t('Time left')), h('div', { class: 'tnum', id: 'clock' }, '–'))),
       stepper(o.state),
       h('div', { class: 'cp' }, avatarEl(other.id, other.full_name, other.has_avatar),
@@ -1427,7 +1495,7 @@ async function idCheckCard() {
   const types = h('div', { class: 'idtypes' }, Object.entries(st.id_types).map(([k, label]) => h('button', { type: 'button', class: 'idt', onclick: (e) => {
     idType = k; types.querySelectorAll('.idt').forEach((b) => b.classList.toggle('on', b === e.currentTarget)); paint();
   } }, h('span', {}, { NATIONAL_ID: '🪪', PASSPORT: '🛂', DRIVER_LICENSE: '🚗' }[k]), label)));
-  const nameIn = h('input', { value: st.full_name }), numIn = h('input', { placeholder: 'The number printed on your ID' });
+  const nameIn = nameFields(), numIn = h('input', { placeholder: 'The number printed on your ID' });
 
   // ---- video ----
   const vStatus = h('div', { class: 'mute' }, have.has('VIDEO') ? '✓ Video uploaded. You can record again.' : '');
@@ -1446,51 +1514,25 @@ async function idCheckCard() {
     for (const kind of ['FACE1', 'FACE2', 'FACE3']) if (fr[kind]) await sendFile(kind, fr[kind]).catch(() => {});
   }));
   const canRecord = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder);
-  const record = act(async () => {
-    let stream;
-    try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } }, audio: true }); }
-    catch { throw new Error('Camera blocked. Allow the camera and microphone for this site, then try again.'); }
-    const live = h('video', { autoplay: true, muted: true, playsinline: true }); live.srcObject = stream;
-    const clock = h('span', { class: 'rec' }, '● 0s');
-    const stop = h('button', { class: 'btn danger', type: 'button' }, 'Stop');
-    // The app tells the person what to do, and takes 3 face pictures by itself for the automatic check.
-    const say = h('div', { class: 'vsay' }), sayTxt = h('b', {}, t('Look straight at the camera')), sayScript = h('div', { class: 'vscript hidden' }, '"' + st.script + '"');
-    say.append(sayTxt, sayScript);
-    vBox.classList.remove('hidden'); vBox.replaceChildren(h('div', { class: 'vlive' }, live, say), h('div', { class: 'vbar' }, clock, stop));
-    const faces = {};
-    const grab = (kind) => {
-      if (!live.videoWidth) return;
-      const k = Math.min(1, 720 / Math.max(live.videoWidth, live.videoHeight)), c = document.createElement('canvas');
-      c.width = Math.round(live.videoWidth * k); c.height = Math.round(live.videoHeight * k);
-      c.getContext('2d').drawImage(live, 0, 0, c.width, c.height); c.toBlob((b) => { if (b) faces[kind] = b; }, 'image/jpeg', 0.88);
-    };
-    const STEPS = { 3: 'Turn your head slowly to the LEFT ⬅️', 6: 'Now turn your head to the RIGHT ➡️', 9: 'Hold your ID next to your face and read out loud:' };
-    const SHOTS = { 2: 'FACE1', 5: 'FACE2', 8: 'FACE3' };
-    const mime = ['video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4'].find((m) => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(m));
-    const rec = new MediaRecorder(stream, mime ? { mimeType: mime, videoBitsPerSecond: 700000 } : undefined);
-    const parts = []; rec.ondataavailable = (e) => e.data.size && parts.push(e.data);
-    let secs = 0; const tick = setInterval(() => {
-      clock.textContent = '● ' + (++secs) + 's';
-      if (SHOTS[secs]) grab(SHOTS[secs]);
-      if (STEPS[secs]) { sayTxt.textContent = t(STEPS[secs]); if (secs === 9) sayScript.classList.remove('hidden'); }
-      if (secs >= 30) rec.stop();
-    }, 1000);
-    rec.onstop = act(async () => {
-      clearInterval(tick); stream.getTracks().forEach((tr) => tr.stop());
-      const blob = new Blob(parts, { type: rec.mimeType || 'video/webm' });
-      vBox.replaceChildren(h('video', { src: URL.createObjectURL(blob), controls: true, playsinline: true }));
-      if (secs < 12) throw new Error('Too short. Follow the steps on the screen and say the whole sentence.');
-      await uploadVideo(blob);
-      const all = Object.keys(faces).length >= 3 ? faces : await framesFromVideo(blob, faces);
-      for (const kind of ['FACE1', 'FACE2', 'FACE3']) if (all[kind]) await sendFile(kind, all[kind]).catch(() => {});
+  // The full-screen face check (public/liveness.js) checks the light, finds the face, asks for a turn each way and the reading.
+  const record = () => {
+    livenessCapture({
+      script: st.script,
+      onCancel: (err) => { if (err) toast(err.message); },
+      onDone: act(async (blob, faces, secs) => {
+        vBox.classList.remove('hidden'); vBox.replaceChildren(h('video', { src: URL.createObjectURL(blob), controls: true, playsinline: true }));
+        if (secs < 10) throw new Error('Too short. Follow the steps on the screen and say the whole sentence.');
+        await uploadVideo(blob);
+        const all = Object.keys(faces).length >= 3 ? faces : await framesFromVideo(blob, faces);
+        for (const kind of ['FACE1', 'FACE2', 'FACE3']) if (all[kind]) await sendFile(kind, all[kind]).catch(() => {});
+      }),
     });
-    stop.onclick = () => rec.state !== 'inactive' && rec.stop();
-    rec.start(1000);
-  });
+  };
 
   const send = h('button', { class: 'btn big-btn', type: 'button', onclick: act(async () => {
     if (!idType) throw new Error('Pick your ID type (step 2).');
-    await api('POST', '/kyc', { id_type: idType, name_on_id: nameIn.value, id_number: numIn.value });
+    if (!nameIn.ready()) throw new Error(t('Write your family name and your given names, like on your ID.'));
+    await api('POST', '/kyc', { id_type: idType, name_on_id: nameIn.value(), id_number: numIn.value });
     toast('Sent. We will check it soon.'); route();
   }) }, 'Send for review');
   const checklist = h('div', { class: 'mute center' });
@@ -1505,7 +1547,7 @@ async function idCheckCard() {
   }
   const s2 = step(2, 'Choose your ID', 'Use a real, valid ID with your photo.', types); s2.dataset.k = 'type';
   const s3 = step(3, 'Take photos of your ID', 'With the camera in the app. Put the ID on a table: all 4 corners visible, no light reflection, text easy to read. Passport: one photo of the page with your picture.', h('div', { class: 'ptiles' }, front, back)); s3.dataset.k = 'photos';
-  const s5 = step(5, 'Record a short video', canRecord ? t('Follow what the screen says: look straight, turn your head left, then right. Then hold your ID next to your face and read this sentence out loud:') : 'Look at the camera. Hold your ID next to your face. Read this sentence out loud:',
+  const s5 = step(5, 'Record a short video', canRecord ? t('The screen checks your light and your face. Turn your head to one side, then the other. Then hold your ID next to your face and read this sentence out loud:') : 'Look at the camera. Hold your ID next to your face. Read this sentence out loud:',
     h('div', {}, h('div', { class: 'script' }, '"' + st.script + '"'),
       h('div', { class: 'gactions' }, canRecord ? h('button', { class: 'btn', type: 'button', onclick: record }, '🎥 Record now') : h('label', { class: 'btn filebtn' }, vFile, '🎥 Record a video')),
       vBox, vStatus)); s5.dataset.k = 'video';
@@ -1515,7 +1557,7 @@ async function idCheckCard() {
     st.last && st.last.status === 'REJECTED' ? h('p', { class: 'warn-note' }, 'Your last ID was not accepted. Please try again with clear photos and a clear video.') : null,
     step(1, 'Account confirmed', `${st.phone} — you confirmed your account with a code when you signed up.`, null, true),
     s2, s3,
-    step(4, 'Your name and ID number', 'Exactly as written on the ID.', h('div', {}, h('label', {}, 'Name on the ID'), nameIn, h('label', {}, 'ID number'), numIn)),
+    step(4, 'Your name and ID number', 'Exactly as written on the ID.', h('div', {}, nameIn.el, h('label', {}, 'ID number'), numIn)),
     s5,
     h('div', { class: 'kfoot' }, checklist, send),
     h('p', { class: 'mute center' }, '🔒 Only our staff can see your ID and video. We never show them to other users.')].filter(Boolean));
@@ -1524,6 +1566,16 @@ async function idCheckCard() {
 }
 
 
+// Haitian IDs write the FAMILY name first (Nom), then the given names (Prénoms). So we ask in that same order.
+// The saved name is "given family" (so greetings say the first name); names are compared with the order ignored.
+function nameFields() {
+  const fam = h('input', { autocomplete: 'family-name', placeholder: 'ETIENNE' }), giv = h('input', { autocomplete: 'given-name', placeholder: 'Bachelin Max' });
+  const el = h('div', { class: 'namefields' },
+    h('div', {}, h('label', {}, t('Family name (first line on your ID)')), fam),
+    h('div', {}, h('label', {}, t('Given names (second line on your ID)')), giv),
+    h('small', { class: 'mute' }, t('Write them like your ID. Order does not matter to us.')));
+  return { el, value: () => `${giv.value.trim()} ${fam.value.trim()}`.trim(), ready: () => !!(fam.value.trim() && giv.value.trim()), fam, giv };
+}
 // ---------- account home: like a mobile bank app ----------
 const L3 = (o) => o[lang] || o.en;
 // Payments into my account that I must check (when I lent my account to someone).
@@ -1755,7 +1807,7 @@ function robotBox(k) {
   const r = k.auto_result || {}, st = k.auto_status;
   if (!st || st === 'QUEUED' || st === 'RUNNING') return h('div', { class: 'robot' }, h('b', {}, icon('bot'), ' Automatic check: ' + (st === 'RUNNING' ? 'running now…' : 'waiting in line (about 1 minute)')));
   return h('div', { class: 'robot' }, h('b', {}, icon('bot'), ' Automatic check: ' + (r.pass ? 'everything passed' : 'needs you')), r.note ? h('div', { class: 'mute' }, r.note) : null,
-    h('ul', {}, (r.checks || []).map((c) => h('li', { class: c.ok ? 'ok' : c.blocking ? 'no' : 'soft' }, (c.ok ? '✓ ' : c.blocking ? '✗ ' : '• ') + c.label + (c.detail ? ' — ' + c.detail : '')))),
+    h('ul', {}, (r.checks || []).map((c) => h('li', { class: c.ok ? 'ok' : c.blocking ? 'no' : 'mk-soft' }, (c.ok ? '✓ ' : c.blocking ? '✗ ' : '• ') + c.label + (c.detail ? ' — ' + c.detail : '')))),
     h('button', { class: 'btn alt small', type: 'button', onclick: act(async () => { await api('POST', `/staff/kyc/${k.id}/recheck`); toast('Checking again…'); route(); }) }, 'Check again'));
 }
 // One ID check for staff: details, photos, the video, and what the person had to say.

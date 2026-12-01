@@ -132,13 +132,17 @@ export async function myAds(userId) {
 
 // Change an ad while nobody is in an order on it: price, order limits, how you get paid,
 // and the amount (not for "lock now" sell ads: their USDT is already locked; close and post again for that).
+const blank0 = (v) => v === undefined || v === null || String(v).trim() === '';
 export async function updateAd(user, id, b) {
   return tx(async (c) => {
     const ad = (await c.query('SELECT * FROM ads WHERE id=$1 FOR UPDATE', [id])).rows[0];
     if (!ad || ad.user_id !== user.id) throw notFound();
     if (ad.status === 'CLOSED') throw conflict('This ad is closed. Post a new one.');
     const open = (await c.query(`SELECT 1 FROM orders WHERE ad_id=$1 AND state <> ALL($2::order_state[]) LIMIT 1`, [id, ['COMPLETED', 'REFUNDED', 'CANCELLED_TIMEOUT']])).rowCount;
-    if (open) throw conflict('Someone is in an order on this ad. You can change it when the order is finished.', 'AD_BUSY');
+    // Orders keep the price they started with, so the price, limits and split switch can change any time.
+    // The amount and the payment accounts are tied to the open order: those wait until it is finished.
+    const touchesOrder = (!blank0(b.amount) && Number(b.amount) !== Number(ad.remaining)) || b.payment_method_ids || b.pay_types;
+    if (open && touchesOrder) throw conflict('Someone is in an order on this ad. You can change the price now; the amount and payment accounts when the order is finished.', 'AD_BUSY');
     const blank = (v) => v === undefined || v === null || String(v).trim() === '';
     const price = blank(b.price_htg) ? ad.price_htg : num(b.price_htg, 'Price', 2, 1e6);
     const fixedAmount = ad.side === 'SELL' && ad.lock_mode !== 'MATCH';

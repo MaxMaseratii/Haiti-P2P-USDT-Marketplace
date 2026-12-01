@@ -88,6 +88,43 @@ async function buyerAddr(order) {
 }
 const chainOrder = (order) => get().base.orders(oid(order));
 
+// ---------- several wallets per account ----------
+// The contract keeps USDT per address. An account can link several wallets. users.wallet_addr is the one in use now;
+// the others stay linked, so USDT and orders under them stay reachable (the person switches wallet in their app to sign).
+export async function walletsOf(userId) {
+  return (await q(`SELECT addr FROM user_wallets WHERE user_id=$1
+                   UNION SELECT wallet_addr FROM users WHERE id=$1 AND wallet_addr IS NOT NULL`, [userId])).rows.map((r) => r.addr);
+}
+export async function ownsWallet(userId, addr) {
+  if (!addr) return false;
+  return (await walletsOf(userId)).some((a) => a.toLowerCase() === String(addr).toLowerCase());
+}
+// Free and held (reserved) USDT/USDC of one address, read from the contract.
+export async function chainBalances(addr) {
+  const { base, tokens } = get();
+  const out = {};
+  for (const [asset, t] of Object.entries(tokens)) {
+    out[asset] = { available: human(await base.available(t, addr)), reserved: human(await base.reserved(t, addr)) };
+  }
+  return out;
+}
+// Which of the seller's wallets pays for a lock from free balance: the one in use if it has enough, else another one.
+export async function sellerWalletFor(userId, asset, total) {
+  const { base } = get();
+  const token = tokenOf(asset), need = units(total);
+  const active = (await q('SELECT wallet_addr FROM users WHERE id=$1', [userId])).rows[0]?.wallet_addr;
+  const list = await walletsOf(userId);
+  list.sort((a, b) => (a === active ? -1 : b === active ? 1 : 0));
+  for (const a of list) if ((await base.available(token, a)) >= need) return a;
+  return null;
+}
+// The wallet that must sign the release: the seller address the order was locked with.
+export async function orderSeller(order) {
+  if (order.seller_addr) return order.seller_addr;
+  const o = await chainOrder(order);
+  return o.status === 0n ? addrOf(order.seller_id) : o.seller;
+}
+
 // ---------- start up ----------
 export async function initEvm() {
   const { base, provider, tokens } = get();
@@ -112,6 +149,8 @@ export async function initEvm() {
   const fr = await base.feeRecipient();
   await q('UPDATE users SET wallet_addr=NULL WHERE lower(wallet_addr)=lower($1) AND id<>$2', [fr, config.platformUserId]);
   await q('UPDATE users SET wallet_addr=$1 WHERE id=$2', [fr, config.platformUserId]);
+  await q('DELETE FROM user_wallets WHERE lower(addr)=lower($1) AND user_id<>$2', [fr, config.platformUserId]);
+  await q(`INSERT INTO user_wallets (addr, user_id, name) VALUES ($1,$2,'Fees') ON CONFLICT DO NOTHING`, [fr, config.platformUserId]);
 }
 
 // ---------- wallet link proof ----------
@@ -156,19 +195,33 @@ function checkWithdraw(asset, amount, to) {
   return { dest, fee };
 }
 export async function feeRecipient() { return get().base.feeRecipient(); }
-export async function withdrawPrep(userId, asset, amount, to) {
+// Which wallet the USDT leaves from: the one the person signs with (it must be one of theirs, with enough free USDT).
+async function withdrawFrom(userId, asset, amount, from) {
+  const { base } = get();
+  let user;
+  if (from) {
+    try { user = ethers.getAddress(String(from)); } catch { throw bad('Wallet address looks wrong.'); }
+    if (!(await ownsWallet(userId, user))) throw bad('This wallet is not linked to your account. Link it first (Profile, My wallets).', 'NOT_LINKED');
+  } else user = await addrOf(userId);
+  const free = await base.available(tokenOf(asset), user);
+  if (free < units(amount)) {
+    throw bad(`This wallet (${user.slice(0, 6)}…${user.slice(-4)}) has only ${Number(human(free)).toFixed(2)} ${asset} free. In your wallet app, switch to the wallet that has the ${asset}, then try again.`, 'WALLET_SHORT');
+  }
+  return user;
+}
+export async function withdrawPrep(userId, asset, amount, to, from) {
   const { base } = get();
   const { dest, fee } = checkWithdraw(asset, amount, to);
-  const user = await addrOf(userId);
+  const user = await withdrawFrom(userId, asset, amount, from);
   const nonce = await base.nonces(user);
   const deadline = Math.floor(Date.now() / 1000) + 15 * 60;
   return { domain: wDomain(), types: W_TYPES, primaryType: 'Withdraw', fee: config.withdrawFee,
     value: { token: tokenOf(asset), amount: units(amount).toString(), to: dest, maxFee: fee.toString(), nonce: nonce.toString(), deadline } };
 }
-export async function relayWithdraw(userId, asset, amount, to, deadline, signature) {
+export async function relayWithdraw(userId, asset, amount, to, deadline, signature, from) {
   const { op, base } = get();
   const { dest, fee } = checkWithdraw(asset, amount, to);
-  const user = await addrOf(userId);
+  const user = await withdrawFrom(userId, asset, amount, from);
   const now = Math.floor(Date.now() / 1000);
   if (!Number.isInteger(deadline) || deadline < now || deadline > now + 3600) throw bad('This withdraw request expired. Try again.');
   const free = (await q('SELECT available FROM wallet_balances WHERE user_id=$1 AND asset=$2', [userId, asset])).rows[0]?.available || '0';
@@ -185,14 +238,24 @@ export async function relayWithdraw(userId, asset, amount, to, deadline, signatu
 export const adapter = {
   async lock(order) {
     const { op } = get();
-    const st = (await chainOrder(order)).status;
-    if (st === LOCKED) return { txHash: 'chain:already-locked' };
-    if (st !== 0n) throw new Error('Order is already finished on chain');
-    const ad = (await q('SELECT side, lock_mode FROM ads WHERE id=$1', [order.ad_id])).rows[0];
-    const txHash = await send(op, 'lock', oid(order), await addrOf(order.seller_id), await buyerAddr(order),
+    const co = await chainOrder(order);
+    if (co.status === LOCKED) {
+      await q('UPDATE orders SET seller_addr=$2, buyer_addr=$3 WHERE id=$1 AND seller_addr IS NULL', [order.id, co.seller, co.buyer]);
+      return { txHash: 'chain:already-locked' };
+    }
+    if (co.status !== 0n) throw new Error('Order is already finished on chain');
+    const ad = (await q('SELECT side, lock_mode, wallet_addr FROM ads WHERE id=$1', [order.ad_id])).rows[0];
+    // fromReserved: only normal SELL ads hold a reserve (under the wallet the ad was posted with).
+    // Buy ads and lock-on-match ads lock from the free deposit of one of the seller's wallets.
+    const fromReserved = ad.side === 'SELL' && ad.lock_mode !== 'MATCH';
+    const total = human(units(order.amount) + units(order.fee_amount));
+    const seller = fromReserved ? (ad.wallet_addr || await addrOf(order.seller_id))
+      : (await sellerWalletFor(order.seller_id, order.asset, total)) || await addrOf(order.seller_id);
+    const buyer = await buyerAddr(order);
+    const txHash = await send(op, 'lock', oid(order), seller, buyer,
       // The chain pays the buyer "amount" and the fee wallet "fee". The buyer's lock fee moves from one to the other.
-      // fromReserved: only normal SELL ads hold a reserve. Buy ads and lock-on-match ads lock from the seller's free deposit.
-      tokenOf(order.asset), units(order.amount) - units(order.lock_fee || '0'), units(order.fee_amount) + units(order.lock_fee || '0'), ad.side === 'SELL' && ad.lock_mode !== 'MATCH');
+      tokenOf(order.asset), units(order.amount) - units(order.lock_fee || '0'), units(order.fee_amount) + units(order.lock_fee || '0'), fromReserved);
+    await q('UPDATE orders SET seller_addr=$2, buyer_addr=$3 WHERE id=$1', [order.id, seller, buyer]);
     return { txHash };
   },
 
@@ -229,20 +292,26 @@ export const adapter = {
   },
 
   // Keep chain "reserved" equal to the open SELL ads' reserve in the database.
+  // One reserve per wallet: each SELL ad holds its USDT under the wallet it was posted with.
   async syncReserve(userId, asset) {
     const { op, base } = get();
-    const user = (await q('SELECT wallet_addr FROM users WHERE id=$1', [userId])).rows[0];
-    if (!user?.wallet_addr) return;
     // A lock in flight is using the reserve right now. Try again later.
     if ((await q(`SELECT 1 FROM orders o JOIN ads a ON a.id=o.ad_id WHERE o.seller_id=$1 AND o.asset=$2 AND o.state='ORDER_CREATED'
                     AND a.side='SELL' AND a.lock_mode='NOW' LIMIT 1`, [userId, asset])).rowCount) return;
-    const target = units((await q(
-      `SELECT COALESCE(SUM(reserved),0)::text AS s FROM ads WHERE user_id=$1 AND asset=$2 AND side='SELL' AND status<>'CLOSED'`,
-      [userId, asset])).rows[0].s);
+    const rows = (await q(
+      `SELECT COALESCE(a.wallet_addr, u.wallet_addr) AS addr,
+              COALESCE(SUM(a.reserved) FILTER (WHERE a.status<>'CLOSED'),0)::text AS s
+         FROM ads a JOIN users u ON u.id=a.user_id
+        WHERE a.user_id=$1 AND a.asset=$2 AND a.side='SELL'
+        GROUP BY 1`, [userId, asset])).rows;
     const token = tokenOf(asset);
-    const cur = await base.reserved(token, user.wallet_addr);
-    if (target > cur) await send(op, 'reserve', user.wallet_addr, token, target - cur);
-    else if (target < cur) await send(op, 'unreserve', user.wallet_addr, token, cur - target);
+    for (const r of rows) {
+      if (!r.addr) continue;
+      const target = units(r.s);
+      const cur = await base.reserved(token, r.addr);
+      if (target > cur) await send(op, 'reserve', r.addr, token, target - cur);
+      else if (target < cur) await send(op, 'unreserve', r.addr, token, cur - target);
+    }
   },
 
   async syncAllReserves() {
@@ -341,7 +410,8 @@ export async function applyEvents() {
   const { assetOf } = get();
   let n = 0;
   for (const e of (await q('SELECT * FROM chain_events WHERE NOT applied ORDER BY block_number, log_index')).rows) {
-    const u = (await q('SELECT id FROM users WHERE lower(wallet_addr)=lower($1)', [e.address])).rows[0];
+    const u = (await q(`SELECT user_id AS id FROM user_wallets WHERE lower(addr)=lower($1)
+                        UNION SELECT id FROM users WHERE lower(wallet_addr)=lower($1) LIMIT 1`, [e.address])).rows[0];
     if (!u) continue;
     try {
       await tx(async (c) => {

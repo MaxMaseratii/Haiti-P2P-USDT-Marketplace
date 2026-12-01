@@ -16,7 +16,7 @@ const SKIP = !ganache || !fs.existsSync(built) ? 'contracts not built (cd contra
 const ADMIN_URL = process.env.TEST_ADMIN_URL || 'postgres://postgres:postgres@localhost:5432/postgres';
 const DB = 'haiti_evm_' + process.pid;
 const base = new URL(ADMIN_URL); base.pathname = '/' + DB;
-const KEYS = Object.fromEntries(['owner', 'operator', 'arbiter', 'fee', 'seller', 'buyer', 'stranger'].map((n) => [n, ethers.Wallet.createRandom().privateKey]));
+const KEYS = Object.fromEntries(['owner', 'operator', 'arbiter', 'fee', 'seller', 'buyer', 'stranger', 'seller2', 'buyer2'].map((n) => [n, ethers.Wallet.createRandom().privateKey]));
 
 let srv, provider, pool, server, url, esc, usdt, C, W, evm, config;
 const U = {};
@@ -80,9 +80,18 @@ before(async () => {
   pool = new pg.Pool({ connectionString: base.toString() });
   await pool.query(fs.readFileSync(new URL('../db/schema.sql', import.meta.url), 'utf8'));
 
-  srv = ganache.server({ logging: { quiet: true }, chain: { chainId: 1337 },
+  // ganache.server() needs a native web-socket module that has no build for new Node versions.
+  // So run ganache in-process and put a tiny HTTP JSON-RPC bridge in front of it.
+  const chain = ganache.provider({ logging: { quiet: true }, chain: { chainId: 1337 },
     wallet: { accounts: Object.values(KEYS).map((k) => ({ secretKey: k, balance: '0x' + (10n ** 21n).toString(16) })) } });
-  await srv.listen(0);
+  const http = await import('node:http');
+  const one = async (m) => { try { return { jsonrpc: '2.0', id: m.id, result: await chain.request({ method: m.method, params: m.params || [] }) }; }
+    catch (e) { return { jsonrpc: '2.0', id: m.id, error: { code: e.code || -32000, message: e.message, data: e.data } }; } };
+  srv = http.createServer((req, res) => { let b = ''; req.on('data', (d) => { b += d; }); req.on('end', async () => {
+    const m = JSON.parse(b); const out = Array.isArray(m) ? await Promise.all(m.map(one)) : await one(m);
+    res.setHeader('content-type', 'application/json'); res.end(JSON.stringify(out)); }); });
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  srv.chain = chain;
   provider = new ethers.JsonRpcProvider(`http://127.0.0.1:${srv.address().port}`, 1337, { staticNetwork: true, pollingInterval: 50, cacheTimeout: -1, batchMaxCount: 1 });
   W = Object.fromEntries(Object.entries(KEYS).map(([n, k]) => [n, new ethers.Wallet(k, provider)]));
   C = JSON.parse(fs.readFileSync(built, 'utf8'));
@@ -108,7 +117,7 @@ after(async () => {
   if (SKIP) return;
   server?.close(); evm?.resetEvm();
   await (await import('../src/db.js')).pool.end(); await pool.end();
-  provider.destroy(); await srv.close();
+  provider.destroy(); await new Promise((r) => srv.close(r)); await srv.chain.disconnect();
   const admin = new pg.Client({ connectionString: ADMIN_URL });
   await admin.connect(); await admin.query(`DROP DATABASE IF EXISTS ${DB} WITH (FORCE)`); await admin.end();
 });
@@ -129,9 +138,6 @@ test('setup: wallet links need a signature, one wallet per account', { skip: SKI
   assert.equal((await linkWallet('seller', 'stranger')).status, 400, 'signed by another wallet');
   assert.equal((await linkWallet('seller')).status, 200);
   assert.equal((await linkWallet('buyer')).status, 200);
-  const { message } = await ok('GET', '/me/wallet-link-message', null, tk('stranger'));
-  const sig = await new ethers.Wallet(KEYS.seller).signMessage(message); // seller wallet signs for the stranger account
-  assert.equal((await call('PUT', '/me/wallet-address', { wallet_addr: addr('seller'), signature: sig }, tk('stranger'))).status, 409, 'wallet already belongs to the seller account');
   // the fake deposit route is closed on a real chain
   assert.equal((await call('POST', '/wallet/dev-deposit', { asset: 'USDT', amount: '5' }, tk('seller'))).status, 403);
   // an order or ad needs a linked wallet
@@ -143,6 +149,10 @@ test('deposit on chain shows up in the database once. Withdraw is mirrored.', { 
   assert.deepEqual(await dbBal('seller'), { a: '100.000000', l: '0.000000' });
   await sync(); await sync();
   assert.equal((await dbBal('seller')).a, '100.000000', 'no double credit');
+  // the seller account now holds USDT on this wallet: another account cannot take the wallet, even with its signature
+  const { message } = await ok('GET', '/me/wallet-link-message', null, tk('stranger'));
+  const sig = await new ethers.Wallet(KEYS.seller).signMessage(message); // seller wallet signs for the stranger account
+  assert.equal((await call('PUT', '/me/wallet-address', { wallet_addr: addr('seller'), signature: sig }, tk('stranger'))).status, 409, 'wallet already belongs to the seller account');
   const r = await reconcile();
   assert.equal(r.ok, true, JSON.stringify(r));
   // a deposit from an unlinked wallet waits and is never credited to anyone else
@@ -296,4 +306,65 @@ test('gasless withdraw: buyer signs in the app, app key pays gas, fee goes to th
   const rc = await reconcile();
   assert.equal(rc.ok, true, JSON.stringify(rc));  const st = await evm.chainStatus();
   assert.equal(st.paused, false); assert.equal(st.app_wallet_matches, true); assert.ok(Number(st.fees_waiting.USDT) >= 1);
+});
+
+test('several named wallets: change wallet during an order, the order still finishes, each wallet keeps its own USDT', { skip: SKIP }, async () => {
+  const link2 = async (key, w, name) => {
+    const { message } = await ok('GET', '/me/wallet-link-message', null, tk(key));
+    const sig = await new ethers.Wallet(KEYS[w]).signMessage(message);
+    return call('PUT', '/me/wallet-address', { wallet_addr: addr(w), signature: sig, name }, tk(key));
+  };
+  await deposit('seller', 30);
+  const a = await ok('POST', '/ads', { side: 'SELL', pay_type: 'MONCASH', price_htg: '140', amount: '20', min_order_htg: '100', max_order_htg: '10000', payment_method_id: pmS.id }, tk('seller'));
+  const o = await ok('POST', '/orders', { ad_id: a.id, amount: '10' }, tk('buyer'));
+  assert.equal(o.state, 'AWAITING_PAYMENT');
+  assert.equal(await chainResv('seller'), '10.050000', 'the rest of the ad stays held under the old wallet');
+  // both change wallet in the middle of the order, and give it a name
+  assert.equal((await link2('seller', 'seller2', 'Binance')).status, 200);
+  assert.equal((await link2('buyer', 'buyer2', 'Coinbase')).status, 200);
+  const ws = await ok('GET', '/me/wallets', null, tk('seller'));
+  assert.deepEqual(ws.map((w) => [w.name, w.active]), [['Wallet 1', false], ['Binance', true]]);
+  assert.equal(ws[0].busy.orders, 1, 'the old wallet still has the open order');
+  // the reserve does not move to the new wallet
+  await ok('POST', '/admin/run-timers', {}, tk('admin'));
+  assert.equal(await chainResv('seller'), '10.050000');
+  assert.equal(await chainResv('seller2'), '0.000000');
+  // a deposit into the new wallet is credited to the same account
+  const before = Number((await dbBal('seller')).a);
+  await deposit('seller2', 5);
+  assert.equal(Number((await dbBal('seller')).a), before + 5);
+  await ok('POST', `/orders/${o.id}/paid`, {}, tk('buyer'));
+  // the release is signed by the wallet the order was locked with, not the new one
+  const td = await ok('GET', `/orders/${o.id}/release-typed-data`, null, tk('seller'));
+  assert.equal(td.signer.toLowerCase(), addr('seller').toLowerCase());
+  assert.equal(td.signer_name, 'Wallet 1');
+  const wrong = await new ethers.Wallet(KEYS.seller2).signTypedData(td.domain, td.types, td.value);
+  assert.equal((await call('POST', `/orders/${o.id}/confirm`, { sig: wrong, deadline: td.deadline }, tk('seller'))).status, 400);
+  assert.equal((await ok('POST', `/orders/${o.id}/confirm`, await sellerSig(o.id), tk('seller'))).state, 'COMPLETED');
+  // the USDT went to the buyer wallet that was in use when it locked
+  assert.equal(await chainAvail('buyer'), '10.000000');
+  assert.equal((await esc.available(await usdt.getAddress(), addr('buyer2'))), 0n);
+  // withdraw: the wallet in use now is empty, so it says which wallet to switch to; the old wallet works
+  const to = addr('stranger');
+  const short = await call('GET', `/wallet/withdraw-typed-data?asset=USDT&amount=5&to=${to}`, null, tk('buyer'));
+  assert.equal(short.status, 400); assert.equal(short.body.code, 'WALLET_SHORT');
+  const td2 = await ok('GET', `/wallet/withdraw-typed-data?asset=USDT&amount=5&to=${to}&from=${addr('buyer')}`, null, tk('buyer'));
+  const sig = await new ethers.Wallet(KEYS.buyer).signTypedData(td2.domain, td2.types, td2.value);
+  await ok('POST', '/wallet/withdraw-gasless', { asset: 'USDT', amount: '5', to, deadline: td2.value.deadline, signature: sig, from: addr('buyer') }, tk('buyer'));
+  await sync();
+  assert.equal(await chainAvail('buyer'), '5.000000');
+  // someone else's wallet cannot be used as "from"
+  assert.equal((await call('GET', `/wallet/withdraw-typed-data?asset=USDT&amount=2&to=${to}&from=${addr('seller')}`, null, tk('buyer'))).body.code, 'NOT_LINKED');
+  // rename and switch back
+  await ok('PUT', `/me/wallets/${addr('seller')}`, { name: 'MetaMask', use: true }, tk('seller'));
+  assert.deepEqual((await ok('GET', '/me/wallets', null, tk('seller'))).map((w) => [w.name, w.active]), [['MetaMask', true], ['Binance', false]]);
+  // a wallet with USDT or an open ad cannot be removed
+  const rm = await call('DELETE', `/me/wallets/${addr('seller2')}`, null, tk('seller'));
+  assert.equal(rm.status, 409); assert.equal(rm.body.code, 'WALLET_HAS_FUNDS');
+  assert.equal((await call('DELETE', `/me/wallets/${addr('seller')}`, null, tk('seller'))).status, 409);
+  // an empty wallet can be removed; the account goes back to the other one
+  await ok('DELETE', `/me/wallets/${addr('buyer2')}`, null, tk('buyer'));
+  assert.equal((await ok('GET', '/me', null, tk('buyer'))).user.wallet_addr.toLowerCase(), addr('buyer').toLowerCase());
+  const rc = await reconcile();
+  assert.equal(rc.ok, true, JSON.stringify(rc));
 });

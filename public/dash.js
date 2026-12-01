@@ -265,8 +265,9 @@ async function withdrawView(app) {
           await chainWithdraw(asset.value, amt.value, to.value.trim()); me = await api('GET', '/me'); route();
         }) }, icon('upload'), ' ', h('span', {}, 'Withdraw')),
         h('p', { class: 'mute small' }, 'You only sign in your wallet. You need no ETH.'),
+        h('p', { class: 'mute small' }, t('The USDT leaves from the wallet open in your app now. To take USDT from another of your wallets, switch to it in your app first.')),
         h('div', { class: 'warn-note' }, 'Check the address two times. A transfer on the blockchain cannot be undone.'))),
-      h('div', { class: 'dcol' }, balancesCard(),
+      h('div', { class: 'dcol' }, balancesCard(), walletCard(route),
         dcard('Receive', 'Your saved Binance UID and addresses.', null, h('button', { class: 'btn alt full', onclick: () => go('receive') }, icon('inbox'), ' ', h('span', {}, 'See my accounts'))))));
 }
 
@@ -660,12 +661,12 @@ function binanceOff(refresh) {
   toast(t('Binance Wallet is off. Your address stays until you connect another wallet.'));
   refresh();
 }
-async function connectBinance(refresh) {
+async function connectBinance(refresh, name) {
   if (!cfg.chain) return toast(t('Test mode: no real wallet here.'), true);
   const p = binanceProvider();
   if (!p) return binanceOpen();
   try {
-    await linkWalletWithSignature(p);
+    await linkWalletWithSignature(p, name || 'Binance');
     localStorage.setItem('ayiti_wallet', 'binance');
     toast(t('Binance Wallet linked.'));
     me = await api('GET', '/me');
@@ -717,36 +718,76 @@ function binanceOpen() {
     [{ label: t('Close') }]);
 }
 
-// Change the USDT wallet. The USDT in the contract belongs to the old wallet, so the server only allows it
-// when the old wallet is empty and nothing is running. The person picks the new account in their wallet app first.
+// Several wallets per account, each with a name. The one "in use" gets new deposits, ads and orders.
+// Old wallets stay linked: the contract keeps USDT per wallet, so their USDT and open orders stay safe.
 let walletChanging = false;
 function changeWallet(refresh) {
-  if (!cfg.chain) return toast(t('Test mode: no real wallet here.'), true);
-  const u = me.user;
-  const pick = (fn) => () => { walletChanging = true; setTimeout(() => Promise.resolve(fn(refresh)).finally(() => { walletChanging = false; }), 0); };
-  return modal(t('Change wallet'), h('div', { class: 'walletnote' },
-    u.wallet_addr ? h('p', {}, h('span', {}, t('Wallet now:')), ' ', h('code', { class: 'nt' }, short(u.wallet_addr))) : null,
-    h('p', {}, t('Before you change: withdraw all your USDT and finish your orders. USDT left in the old wallet stays with the old wallet.')),
-    h('ol', { class: 'wsteps' },
-      h('li', {}, t('In your wallet app, choose the new wallet or account.')),
-      h('li', {}, t('Come back here and press Binance Wallet or Another wallet.')),
-      h('li', {}, t('Sign once. It is free.')))),
-    [{ label: t('Close') }, { label: t('Another wallet'), run: pick(connectWallet) }, { label: t('Binance Wallet'), cls: 'binbtn', run: pick(connectBinance) }]);
+  return modal(t('My wallets'), walletCard(refresh), [{ label: t('Close') }]);
 }
-// "My USDT wallet": what is linked now, the Binance switch, and the button to change it.
-function walletCard() {
-  const u = me.user;
-  return h('div', { class: 'card' }, h('h3', { class: 'ct' }, icon('wallet'), ' ', t('My USDT wallet')),
-    u.wallet_addr
-      ? h('div', { class: 'addr' }, h('span', { class: 'dstat ok' }, h('i'), t('Connected')), h('code', { class: 'nt' }, u.wallet_addr), copyBtn(u.wallet_addr))
-      : h('p', { class: 'mute' }, t('No wallet yet. Binance Wallet is the easiest.')),
-    binanceSwitch(route),
-    cfg.chain ? h('button', { class: 'btn alt', onclick: () => (u.wallet_addr ? changeWallet(route) : connectWallet(route)) }, icon('wallet'), ' ', h('span', {}, u.wallet_addr ? 'Change wallet' : 'Connect another wallet')) : null,
-    h('p', { class: 'mute small' }, t('Network: Arbitrum One. Your USDT is released to this wallet.')));
+// Ask a name, then link the wallet open in the app (Binance Wallet or another one).
+function addWallet(kind, refresh) {
+  if (!cfg.chain) return toast(t('Test mode: no real wallet here.'), true);
+  const name = h('input', { maxlength: '30', value: kind === 'binance' ? 'Binance' : 'MetaMask', placeholder: t('Name, like Binance or MetaMask') });
+  return modal(t('Add a wallet'), h('div', { class: 'walletnote' },
+    h('label', {}, t('Name of this wallet')), name,
+    h('ol', { class: 'wsteps' },
+      h('li', {}, t('In your wallet app, choose the wallet or account you want to add.')),
+      h('li', {}, t('Press Continue and sign once. It is free.')))),
+    [{ label: t('Close') }, { label: t('Continue'), cls: kind === 'binance' ? 'binbtn' : 'good', run: () => {
+      const n = name.value.trim();
+      walletChanging = true;
+      setTimeout(() => Promise.resolve(kind === 'binance' ? connectBinance(refresh, n) : connectWallet(refresh, n)).finally(() => { walletChanging = false; }), 0);
+    } }]);
+}
+function renameWallet(w, refresh) {
+  const name = h('input', { maxlength: '30', value: w.name || '' });
+  return modal(t('Rename wallet'), h('div', {}, h('label', {}, t('Name of this wallet')), name, h('p', { class: 'mute small nt' }, w.addr)),
+    [{ label: t('Close') }, { label: t('Save'), cls: 'good', run: async () => {
+      await api('PUT', '/me/wallets/' + w.addr, { name: name.value });
+      me = await api('GET', '/me'); refresh(); } }]);
+}
+function removeWallet(w, refresh) {
+  return modal(t('Remove this wallet?'), h('div', {}, h('p', {}, h('b', { class: 'nt' }, w.name), ' ', h('code', { class: 'nt' }, short(w.addr))),
+    h('p', { class: 'mute' }, t('You can add it again later. It must have no USDT, no open order and no ad.'))),
+    [{ label: t('Close') }, { label: t('Remove'), cls: 'bad', run: async () => {
+      try { await api('DELETE', '/me/wallets/' + w.addr); }
+      catch (e) { setTimeout(() => walletProblem(e, refresh), 0); return; }
+      toast(t('Wallet removed.')); me = await api('GET', '/me'); refresh(); } }]);
+}
+// "My wallets": each linked wallet with its name, the one in use, and what it holds. Add, rename, use, remove.
+function walletCard(refresh) {
+  const redraw = () => { (refresh || route)(); document.querySelectorAll('.modal-back').forEach((x) => x.remove()); };
+  const box = h('div', { class: 'mw-list' }, h('p', { class: 'mute' }, t('Loading…')));
+  const card = h('div', { class: 'card mw-card' }, h('h3', { class: 'ct' }, icon('wallet'), ' ', t('My wallets')),
+    h('p', { class: 'mute small' }, t('Link several wallets and give each a name. The one "In use" gets new deposits, ads and orders. Your other wallets stay linked: their USDT and orders are safe.')),
+    box,
+    cfg.chain ? h('div', { class: 'mw-add' },
+      h('button', { class: 'btn binbtn', onclick: () => addWallet('binance', redraw) }, '+ ', h('span', {}, t('Add Binance Wallet'))),
+      h('button', { class: 'btn alt', onclick: () => addWallet('other', redraw) }, '+ ', h('span', {}, t('Add another wallet'))))
+      : h('p', { class: 'mute small' }, t('Test mode: no real wallet here.')),
+    h('p', { class: 'mute small' }, t('Network: Arbitrum One.')));
+  (async () => {
+    const list = await api('GET', '/me/wallets').catch(() => []);
+    if (!list.length) return box.replaceChildren(h('p', { class: 'mute' }, t('No wallet yet. Binance Wallet is the easiest.')));
+    box.replaceChildren(...list.map((w) => {
+      const bal = w.balances ? Object.entries(w.balances).filter(([, b]) => Number(b.available) > 0 || Number(b.reserved) > 0)
+        .map(([as, b]) => `${usd2(Number(b.available) + Number(b.reserved))} ${as}`).join(' · ') : '';
+      const busy = w.busy && (w.busy.orders || w.busy.ads);
+      return h('div', { class: 'mw-row' + (w.active ? ' on' : '') },
+        h('div', { class: 'mw-top' }, h('b', { class: 'nt' }, w.name), w.active ? h('span', { class: 'pill good' }, t('In use')) : null),
+        h('div', { class: 'addr' }, h('code', { class: 'nt' }, short(w.addr)), copyBtn(w.addr), bal ? h('span', { class: 'mw-bal nt' }, bal) : null),
+        busy ? h('p', { class: 'mute small' }, w.busy.orders ? t('An open order uses this wallet.') : t('An ad holds USDT in this wallet.')) : null,
+        h('div', { class: 'mw-btns' },
+          !w.active ? h('button', { class: 'btn good sm', onclick: act(async () => { await api('PUT', '/me/wallets/' + w.addr, { use: true }); toast(t('Now using') + ' ' + w.name); me = await api('GET', '/me'); redraw(); }) }, t('Use this wallet')) : null,
+          h('button', { class: 'btn alt sm', onclick: () => renameWallet(w, redraw) }, t('Rename')),
+          !busy ? h('button', { class: 'btn alt sm', onclick: () => removeWallet(w, redraw) }, t('Remove')) : null));
+    }));
+  })();
+  return card;
 }
 
 // Connect the USDT wallet. On a phone without a wallet app in the browser, explain how to open the site inside the wallet app.
-function connectWallet(refresh) {
+function connectWallet(refresh, name) {
   if (!cfg.chain) return toast(t('Test mode: no real wallet here.'), true);
   if (!window.ethereum) {
     const here = (cfg.site_url || location.origin).replace(/^https?:\/\//, '') + '/#ads';
@@ -762,7 +803,7 @@ function connectWallet(refresh) {
   return (async () => {
     try {
       localStorage.removeItem('ayiti_wallet');
-      await linkWalletWithSignature();
+      await linkWalletWithSignature(undefined, name);
     }
     catch (e) { return walletProblem(e, refresh); }
     toast(t('Wallet linked.')); me = await api('GET', '/me'); refresh();

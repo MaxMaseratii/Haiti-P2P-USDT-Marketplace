@@ -170,30 +170,106 @@ export async function getAvatar(id) {
 
 export const BANKS = ['Sogebank', 'Unibank', 'BNC', 'BUH', 'Capital Bank', 'Sogebel', 'Other'];
 
-export async function setWallet(user, addr, signature) {
+// Link a wallet (proven by a signature) and use it. Old wallets stay linked: the contract keeps USDT per address,
+// so their USDT and their open orders stay reachable. A person can change wallet any time, even during an order.
+export async function setWallet(user, addr, signature, name) {
   if (!addr || addr.length < 20) throw bad('Wallet address looks wrong.');
   // On a real chain deposits are credited to the account that owns the wallet, so the user must prove it.
   const proven = !isMock();
-  if (proven) {
-    addr = evm.verifyWalletLink(user.id, addr, signature);
-    // Changing wallet: the contract keeps USDT under the OLD address. Only the old wallet can take it out.
-    // So the old wallet must be empty and have nothing running, or that USDT would be cut off from the account.
-    if (user.wallet_addr && user.wallet_addr.toLowerCase() !== addr.toLowerCase()) {
-      if ((await q(`SELECT 1 FROM wallet_balances WHERE user_id=$1 AND (available > 0 OR locked > 0) LIMIT 1`, [user.id])).rowCount)
-        throw new HttpError(403, 'You still have USDT under your old wallet. Withdraw it first (Withdraw page), then change wallet.', 'WALLET_HAS_FUNDS');
-      if ((await q(`SELECT 1 FROM orders WHERE (buyer_id=$1 OR seller_id=$1) AND state <> ALL($2::order_state[]) LIMIT 1`, [user.id, ['COMPLETED', 'REFUNDED', 'CANCELLED_TIMEOUT']])).rowCount)
-        throw new HttpError(403, 'You have an order that is not finished. Finish it first, then change wallet.', 'WALLET_BUSY');
-      if ((await q(`SELECT 1 FROM ads WHERE user_id=$1 AND status IN ('ACTIVE','PAUSED') AND reserved > 0 LIMIT 1`, [user.id])).rowCount)
-        throw new HttpError(403, 'You have USDT locked in an ad. Stop the ad first, then change wallet.', 'WALLET_BUSY');
-    }
-  }
+  if (proven) addr = evm.verifyWalletLink(user.id, addr, signature);
+  const label = cleanName(name);
   return tx(async (c) => {
     if (await isBlocked(c, 'WALLET', addr)) throw forbidden('This wallet is blocked.');
     await claimWallet(c, user, addr, proven);
+    const mine = (await c.query('SELECT name FROM user_wallets WHERE lower(addr)=lower($1) AND user_id=$2', [addr, user.id])).rows[0];
+    if (!mine) {
+      const n = (await c.query('SELECT COUNT(*)::int AS n FROM user_wallets WHERE user_id=$1', [user.id])).rows[0].n;
+      if (n >= MAX_WALLETS) throw bad(`You can link up to ${MAX_WALLETS} wallets. Remove one you do not use first.`, 'WALLET_LIMIT');
+      // The wallet used before this feature is kept as "Wallet 1".
+      if (user.wallet_addr && user.wallet_addr.toLowerCase() !== addr.toLowerCase())
+        await c.query(`INSERT INTO user_wallets (addr, user_id, name) VALUES ($1,$2,'Wallet 1') ON CONFLICT DO NOTHING`, [user.wallet_addr, user.id]);
+      const count = (await c.query('SELECT COUNT(*)::int AS n FROM user_wallets WHERE user_id=$1', [user.id])).rows[0].n;
+      await c.query('INSERT INTO user_wallets (addr, user_id, name) VALUES ($1,$2,$3)', [addr, user.id, label || `Wallet ${count + 1}`]);
+    } else if (label) await c.query('UPDATE user_wallets SET name=$3 WHERE lower(addr)=lower($1) AND user_id=$2', [addr, user.id, label]);
     try { await c.query('UPDATE users SET wallet_addr=$2 WHERE id=$1', [user.id, addr]); }
     catch (e) { if (e.code === '23505') throw new HttpError(409, 'This wallet is already linked to another account.', 'WALLET_TAKEN'); throw e; }
-    return { ok: true };
+    return { ok: true, addr };
   });
+}
+
+const MAX_WALLETS = 10;
+const cleanName = (n) => String(n || '').replace(/[<>]/g, '').trim().slice(0, 30);
+
+// My wallets: name, which one is in use, and (on a real chain) the USDT each one holds in the contract.
+export async function listWallets(user) {
+  const active = (user.wallet_addr || '').toLowerCase();
+  const rows = (await q('SELECT addr, name, created_at FROM user_wallets WHERE user_id=$1 ORDER BY created_at', [user.id])).rows;
+  if (user.wallet_addr && !rows.some((r) => r.addr.toLowerCase() === active)) rows.unshift({ addr: user.wallet_addr, name: 'Wallet 1' });
+  const out = [];
+  for (const r of rows) {
+    let balances = null;
+    if (!isMock()) { try { balances = await evm.chainBalances(r.addr); } catch { balances = null; } }
+    const busy = await walletBusy(user.id, r.addr);
+    out.push({ addr: r.addr, name: r.name || 'Wallet', active: r.addr.toLowerCase() === active, balances, busy });
+  }
+  return out;
+}
+
+async function mineOrThrow(user, addr) {
+  const r = (await q('SELECT addr FROM user_wallets WHERE lower(addr)=lower($1) AND user_id=$2', [String(addr || ''), user.id])).rows[0];
+  if (r) return r.addr;
+  if (user.wallet_addr && user.wallet_addr.toLowerCase() === String(addr || '').toLowerCase()) {
+    await q(`INSERT INTO user_wallets (addr, user_id, name) VALUES ($1,$2,'Wallet 1') ON CONFLICT DO NOTHING`, [user.wallet_addr, user.id]);
+    return user.wallet_addr;
+  }
+  throw notFound('This wallet is not linked to your account.');
+}
+
+export async function renameWallet(user, addr, name) {
+  const a = await mineOrThrow(user, addr);
+  const label = cleanName(name);
+  if (!label) throw bad('Give the wallet a name, like "Binance" or "MetaMask".');
+  await q('UPDATE user_wallets SET name=$3 WHERE lower(addr)=lower($1) AND user_id=$2', [a, user.id, label]);
+  return { ok: true };
+}
+
+// Use another linked wallet from now on (new ads, new orders, deposits shown). No signature needed: it was proven when linked.
+export async function useWallet(user, addr) {
+  const a = await mineOrThrow(user, addr);
+  await q('UPDATE users SET wallet_addr=$2 WHERE id=$1', [user.id, a]);
+  return { ok: true };
+}
+
+// What still uses this wallet: an open order locked with it, or an open ad holding USDT under it.
+async function walletBusy(userId, addr) {
+  const orders = (await q(`SELECT COUNT(*)::int AS n FROM orders WHERE (buyer_id=$1 OR seller_id=$1) AND state <> ALL($3::order_state[])
+      AND (lower(seller_addr)=lower($2) OR lower(buyer_addr)=lower($2)
+           OR (seller_addr IS NULL AND buyer_addr IS NULL AND lower($2) = (SELECT lower(wallet_addr) FROM users WHERE id=$1)))`,
+    [userId, addr, ['COMPLETED', 'REFUNDED', 'CANCELLED_TIMEOUT']])).rows[0].n;
+  const ads = (await q(`SELECT COUNT(*)::int AS n FROM ads a JOIN users u ON u.id=a.user_id WHERE a.user_id=$1 AND a.side='SELL'
+      AND a.status IN ('ACTIVE','PAUSED') AND a.reserved > 0 AND lower(COALESCE(a.wallet_addr, u.wallet_addr))=lower($2)`, [userId, addr])).rows[0].n;
+  return { orders, ads };
+}
+
+// Remove a wallet from the account. Only when nothing is left on it: no USDT in the contract, no open order, no ad.
+export async function removeWallet(user, addr) {
+  const a = await mineOrThrow(user, addr);
+  const busy = await walletBusy(user.id, a);
+  if (busy.orders) throw new HttpError(409, 'An order still uses this wallet. Finish it first, then remove the wallet.', 'WALLET_BUSY');
+  if (busy.ads) throw new HttpError(409, 'An ad holds USDT in this wallet. Stop the ad first, then remove the wallet.', 'WALLET_BUSY');
+  if (!isMock()) {
+    const b = await evm.chainBalances(a);
+    if (Object.values(b).some((x) => Number(x.available) > 0 || Number(x.reserved) > 0))
+      throw new HttpError(409, 'This wallet still has USDT in Ayiti P2P. Withdraw it first (switch to this wallet in your app, then Withdraw).', 'WALLET_HAS_FUNDS');
+  }
+  await tx(async (c) => {
+    await c.query('DELETE FROM user_wallets WHERE lower(addr)=lower($1) AND user_id=$2', [a, user.id]);
+    if (user.wallet_addr && user.wallet_addr.toLowerCase() === a.toLowerCase()) {
+      const next = (await c.query('SELECT addr FROM user_wallets WHERE user_id=$1 ORDER BY created_at DESC LIMIT 1', [user.id])).rows[0];
+      await c.query('UPDATE users SET wallet_addr=$2 WHERE id=$1', [user.id, next ? next.addr : null]);
+    }
+  });
+  return { ok: true };
 }
 
 const maskPhone = (p) => { const d = String(p || '').replace(/\D/g, ''); return d.length > 4 ? '•••• ' + d.slice(-4) : '••••'; };
@@ -201,7 +277,8 @@ const maskPhone = (p) => { const d = String(p || '').replace(/\D/g, ''); return 
 // The wallet is already tied to another account. Explain it clearly, and when the person has just proven (by signing)
 // that the wallet is theirs, move it to this account if the other account has nothing running on it.
 export async function claimWallet(c, user, addr, proven) {
-  const other = (await c.query('SELECT id, phone, banned FROM users WHERE lower(wallet_addr)=lower($1) AND id<>$2 FOR UPDATE', [addr, user.id])).rows[0];
+  const other = (await c.query(`SELECT id, phone, banned FROM users WHERE id<>$2 AND (lower(wallet_addr)=lower($1)
+      OR id IN (SELECT user_id FROM user_wallets WHERE lower(addr)=lower($1))) FOR UPDATE`, [addr, user.id])).rows[0];
   if (!other) return;
   // The platform fee wallet: the contract keeps the fees under this address. It can never be a trading wallet,
   // or fees and personal USDT would mix in the contract.
@@ -216,7 +293,8 @@ export async function claimWallet(c, user, addr, proven) {
          OR EXISTS (SELECT 1 FROM ads WHERE user_id=$1 AND status IN ('ACTIVE','PAUSED') AND reserved > 0) AS busy`,
     [other.id, ['COMPLETED', 'REFUNDED', 'CANCELLED_TIMEOUT']])).rows[0].busy;
   if (busy) throw new HttpError(409, `This wallet is linked to ${where}, and that account still has USDT, an open order or a locked ad. Log in to that account, finish or withdraw, then try again.`, 'WALLET_TAKEN');
-  await c.query('UPDATE users SET wallet_addr=NULL WHERE id=$1', [other.id]);
+  await c.query('DELETE FROM user_wallets WHERE lower(addr)=lower($1) AND user_id=$2', [addr, other.id]);
+  await c.query('UPDATE users SET wallet_addr=NULL WHERE id=$1 AND lower(wallet_addr)=lower($2)', [other.id, addr]);
   await notes.add(c, other.id, 'WALLET_MOVED', `Your USDT wallet ${addr.slice(0, 6)}…${addr.slice(-4)} was moved to another Ayiti P2P account. The owner of the wallet signed to prove it. If this was not you, contact support.`, null);
 }
 

@@ -1231,19 +1231,30 @@ async function eth(provider) {
     await p.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: want }] });
   return account;
 }
-async function linkWalletWithSignature(provider) {
+const sameAddr = (x, y) => !!x && !!y && String(x).toLowerCase() === String(y).toLowerCase();
+const shortAddr = (a) => (a ? a.slice(0, 6) + '…' + a.slice(-4) : '');
+const walletName = (a) => ((me.wallets || []).find((w) => sameAddr(w.addr, a)) || {}).name;
+// Link the wallet open in the app (it signs once), or switch to it when it is already one of mine.
+async function linkWalletWithSignature(provider, name) {
   const p = provider || walletProvider();
   const account = await eth(p);
-  if (typeof walletChanging !== 'undefined' && walletChanging && me.user.wallet_addr && me.user.wallet_addr.toLowerCase() === String(account).toLowerCase())
+  if (sameAddr(me.user.wallet_addr, account) && typeof walletChanging !== 'undefined' && walletChanging)
     throw Object.assign(new Error('Same wallet'), { code: 'SAME_WALLET' });
+  if ((me.wallets || []).some((w) => sameAddr(w.addr, account))) {   // already linked: no new signature needed
+    await api('PUT', '/me/wallets/' + account, name ? { name, use: true } : { use: true });
+    return;
+  }
   const { message } = await api('GET', '/me/wallet-link-message');
   const hex = '0x' + [...new TextEncoder().encode(message)].map((b) => b.toString(16).padStart(2, '0')).join('');
   const signature = await p.request({ method: 'personal_sign', params: [hex, account] });
-  await api('PUT', '/me/wallet-address', { wallet_addr: account, signature });
+  await api('PUT', '/me/wallet-address', { wallet_addr: account, signature, name: name || undefined });
 }
 async function signRelease(orderId) {
   const account = await eth();
   const td = await api('GET', `/orders/${orderId}/release-typed-data`);
+  // The order was locked with one of my wallets. That wallet signs, even if I use another one now.
+  if (td.signer && !sameAddr(td.signer, account))
+    throw new Error(t('Switch your wallet app to this wallet, then press again:') + ' ' + (td.signer_name || walletName(td.signer) || 'Wallet') + ' (' + shortAddr(td.signer) + ')');
   const data = { domain: td.domain, types: { EIP712Domain: [
     { name: 'name', type: 'string' }, { name: 'version', type: 'string' }, { name: 'chainId', type: 'uint256' }, { name: 'verifyingContract', type: 'address' }],
     ...td.types }, primaryType: 'Release', message: td.value };
@@ -1252,6 +1263,9 @@ async function signRelease(orderId) {
 }
 async function chainDeposit(asset, amount) {
   const account = await eth(); const token = cfg.chain.tokens[asset]; const v = toUnits(amount).toString(16);
+  // A deposit from a wallet that is not linked would not show in the account. Link it first.
+  if (!sameAddr(me.user.wallet_addr, account) && !(me.wallets || []).some((w) => sameAddr(w.addr, account)))
+    throw new Error(t('The wallet open in your app is not linked yet. Go to Profile, My wallets, and press "Add a wallet" first.') + ' (' + shortAddr(account) + ')');
   const send = (to, data) => walletProvider().request({ method: 'eth_sendTransaction', params: [{ from: account, to, data }] });
   await send(token, '0x095ea7b3' + pad(cfg.chain.contract) + pad(v));            // approve(escrow, amount)
   toast('Approved. Now confirm the deposit in your wallet.');
@@ -1262,12 +1276,13 @@ async function chainDeposit(asset, amount) {
 // A small flat fee (cfg.withdraw_fee) is taken from the amount. You need no ETH.
 async function chainWithdraw(asset, amount, to) {
   const account = await eth();
-  const td = await api('GET', `/wallet/withdraw-typed-data?asset=${encodeURIComponent(asset)}&amount=${encodeURIComponent(amount)}&to=${encodeURIComponent(to)}`);
+  // The USDT leaves from the wallet open in the app now (it signs). It must be one of my linked wallets.
+  const td = await api('GET', `/wallet/withdraw-typed-data?asset=${encodeURIComponent(asset)}&amount=${encodeURIComponent(amount)}&to=${encodeURIComponent(to)}&from=${encodeURIComponent(account)}`);
   const data = { domain: td.domain, types: { EIP712Domain: [
     { name: 'name', type: 'string' }, { name: 'version', type: 'string' }, { name: 'chainId', type: 'uint256' }, { name: 'verifyingContract', type: 'address' }],
     ...td.types }, primaryType: 'Withdraw', message: td.value };
   const signature = await walletProvider().request({ method: 'eth_signTypedData_v4', params: [account, JSON.stringify(data)] });
-  const r = await api('POST', '/wallet/withdraw-gasless', { asset, amount, to, deadline: td.value.deadline, signature });
+  const r = await api('POST', '/wallet/withdraw-gasless', { asset, amount, to, deadline: td.value.deadline, signature, from: account });
   toast(`Sent. ${r.receive} ${asset} is on the way. Your balance updates after a few blocks.`);
 }
 
@@ -1613,7 +1628,7 @@ async function profileView(app, part) {
   if (part === 'account') {
     app.append(
       ...(u.tier < 1 ? [await idCheckCard()] : []),
-      walletCard(),
+      walletCard(route),
       h('div', { class: 'card' }, h('h3', { class: 'ct' }, t('My account')),
         kv([[t('Name on my ID'), u.full_name], [t('Phone'), u.phone], [t('Email'), u.email || '—'], [t('Level'), String(u.tier)],
           [t('ID check'), u.tier >= 1 ? t('Done') : t('Not done yet')], [t('Account type'), u.business_status === 'APPROVED' ? t('Commercial Seller') : t('Personal (buy and sell)')]]),

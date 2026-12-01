@@ -211,6 +211,8 @@ api.put('/me/alerts', wrap(async (req) => notes.setAlerts(req.user, req.body?.on
 api.get('/me', wrap(async (req) => ({
   user: users.publicUser(req.user),
   wallet: await wallet.balances({ query: q }, req.user.id),
+  wallets: (await q('SELECT addr, name FROM user_wallets WHERE user_id=$1 ORDER BY created_at', [req.user.id])).rows
+    .map((w) => ({ ...w, active: !!req.user.wallet_addr && w.addr.toLowerCase() === req.user.wallet_addr.toLowerCase() })),
   payment_methods: [...(await users.myPaymentMethods(req.user.id)).filter((p) => !p.is_receiver && p.active !== false), ...(await links.linkedAccounts(req.user.id))],
 })));
 // Gasless withdraw on the real chain: get the message to sign, then send the signature. The app pays the gas.
@@ -218,16 +220,25 @@ api.get('/wallet/withdraw-typed-data', wrap(async (req) => {
   if (isMock()) throw bad('Only needed on a real chain.');
   const asset = String(req.query.asset || 'USDT').toUpperCase();
   if (!['USDT', 'USDC'].includes(asset)) throw bad('Asset must be USDT or USDC.');
-  return evm.withdrawPrep(req.user.id, asset, req.query.amount, req.query.to);
+  return evm.withdrawPrep(req.user.id, asset, req.query.amount, req.query.to, req.query.from);
 }));
 api.post('/wallet/withdraw-gasless', wrap(async (req) => {
   if (isMock()) throw bad('Only needed on a real chain.');
   const b = req.body || {}, asset = String(b.asset || 'USDT').toUpperCase();
   if (!['USDT', 'USDC'].includes(asset)) throw bad('Asset must be USDT or USDC.');
-  return evm.relayWithdraw(req.user.id, asset, String(b.amount), b.to, Number(b.deadline), String(b.signature || ''));
+  return evm.relayWithdraw(req.user.id, asset, String(b.amount), b.to, Number(b.deadline), String(b.signature || ''), b.from);
 }));
 api.get('/me/wallet-link-message', wrap(async (req) => ({ message: evm.linkMessage(req.user.id) })));
-api.put('/me/wallet-address', wrap(async (req) => { await users.setWallet(req.user, req.body?.wallet_addr, req.body?.signature); return { ok: true }; }));
+api.put('/me/wallet-address', wrap(async (req) => users.setWallet(req.user, req.body?.wallet_addr, req.body?.signature, req.body?.name)));
+// Several wallets: list them, rename one, pick the one to use, remove one that is empty.
+api.get('/me/wallets', wrap(async (req) => users.listWallets(req.user)));
+api.put('/me/wallets/:addr', wrap(async (req) => {
+  const b = req.body || {};
+  if (b.name !== undefined) await users.renameWallet(req.user, req.params.addr, b.name);
+  if (b.use === true) await users.useWallet(req.user, req.params.addr);
+  return { ok: true };
+}));
+api.delete('/me/wallets/:addr', wrap(async (req) => users.removeWallet(req.user, req.params.addr)));
 
 // ---------- KYC + payment accounts ----------
 api.get('/kyc/me', wrap(async (req) => users.kycState(req.user)));
@@ -287,7 +298,10 @@ api.get('/orders/:id/release-typed-data', wrap(async (req) => {
   const o = await orders.getOrderRaw(req.params.id);
   if (o.seller_id !== req.user.id) throw forbidden('Only the seller can release.');
   const deadline = Math.floor(Date.now() / 1000) + 3 * 86400; // the seller signs this
-  return { ...evm.releaseTypedData(o, deadline), deadline };
+  // The wallet that must sign: the one the order was locked with (maybe not the wallet in use now).
+  const signer = await evm.orderSeller(o);
+  const name = (await q('SELECT name FROM user_wallets WHERE lower(addr)=lower($1)', [signer])).rows[0]?.name || null;
+  return { ...evm.releaseTypedData(o, deadline), deadline, signer, signer_name: name };
 }));
 api.post('/orders/:id/confirm', wrap(async (req) => orders.sellerConfirm(req.user, req.params.id, req.body || {})));
 api.post('/orders/:id/dispute', wrap(async (req) => orders.openDispute(req.user, req.params.id, req.body?.reason)));

@@ -52,6 +52,15 @@ for (const sql of [
   'ALTER TABLE orders ADD COLUMN IF NOT EXISTS receiver_at timestamptz',
   'ALTER TABLE orders ADD COLUMN IF NOT EXISTS lock_fee numeric(18,6) NOT NULL DEFAULT 0',
   'ALTER TABLE orders ADD COLUMN IF NOT EXISTS payout_where text',
+  // several named wallets per account (users.wallet_addr = the one in use)
+  `CREATE TABLE IF NOT EXISTS user_wallets (addr text NOT NULL, user_id uuid NOT NULL REFERENCES users(id), name text, created_at timestamptz NOT NULL DEFAULT now())`,
+  'CREATE UNIQUE INDEX IF NOT EXISTS user_wallets_addr ON user_wallets (lower(addr))',
+  'CREATE INDEX IF NOT EXISTS user_wallets_user ON user_wallets (user_id)',
+  "INSERT INTO user_wallets (addr, user_id, name) SELECT wallet_addr, id, 'Wallet 1' FROM users WHERE wallet_addr IS NOT NULL ON CONFLICT DO NOTHING",
+  'ALTER TABLE ads ADD COLUMN IF NOT EXISTS wallet_addr text',
+  'ALTER TABLE orders ADD COLUMN IF NOT EXISTS seller_addr text',
+  'ALTER TABLE orders ADD COLUMN IF NOT EXISTS buyer_addr text',
+  "UPDATE ads a SET wallet_addr = u.wallet_addr FROM users u WHERE a.user_id = u.id AND a.wallet_addr IS NULL AND a.side = 'SELL' AND a.lock_mode = 'NOW' AND a.status <> 'CLOSED'",
   'ALTER TABLE users ADD COLUMN IF NOT EXISTS email text', 'ALTER TABLE otp_codes ADD COLUMN IF NOT EXISTS email text',
   'CREATE UNIQUE INDEX IF NOT EXISTS users_email_unique ON users (lower(email)) WHERE email IS NOT NULL',
   // Business profiles, terms, payment-delay protection

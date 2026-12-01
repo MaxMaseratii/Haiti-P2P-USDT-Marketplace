@@ -1215,3 +1215,12 @@ body.dash .hb-btn { display:none; }
 
 /* Binance button (brand yellow) */
 button.btn.binbtn { background:#F0B90B; color:#1e2026; }
+/* My wallets */
+.mw-card .mw-list { display:grid; gap:10px; margin:10px 0; }
+.mw-row { border:1px solid var(--line, #e5e7eb); border-radius:14px; padding:12px; display:grid; gap:6px; }
+.mw-row.on { border-color:var(--good, #0a8f5a); box-shadow:0 0 0 1px var(--good, #0a8f5a) inset; }
+.mw-row .mw-top { display:flex; align-items:center; gap:8px; justify-content:space-between; }
+.mw-row .addr { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.mw-row .mw-bal { margin-left:auto; font-weight:600; }
+.mw-row .mw-btns, .mw-card .mw-add { display:flex; gap:8px; flex-wrap:wrap; }
+button.btn.bad { background:#c62828; color:#fff; }

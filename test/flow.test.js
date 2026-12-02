@@ -1142,3 +1142,30 @@ test('affiliate link clicks are counted for the inviter, and Entrepreneurs sell 
   assert.equal((await call('POST', '/ads', { side: 'SELL', pay_type: 'MONCASH', price_htg: '139', amount: '10', payment_method_id: pm.id }, tk('clk'))).body.code, 'PRICE_BAND');
   await ok('POST', '/ads', { side: 'SELL', pay_type: 'MONCASH', price_htg: '140', amount: '10', payment_method_id: pm.id }, tk('clk'));
 });
+
+test('Entrepreneur month is taken by itself from the next purchase, after the free month and a first deal', async () => {
+  await signup('eS', '+50937000991', 'Month Seller'); await kyc('eS');
+  await signup('eB', '+50937000992', 'Month Buyer'); await kyc('eB');
+  await ok('POST', '/wallet/dev-deposit', { asset: 'USDT', amount: '200' }, tk('eS'));
+  const pm = await ok('POST', '/payment-methods', { type: 'MONCASH', account_name: 'Month Seller', account_ref: '37990001' }, tk('eS'));
+  await ok('POST', '/payment-methods', { type: 'MONCASH', account_name: 'Month Buyer', account_ref: '37990002' }, tk('eB'));
+  const ad = await ok('POST', '/ads', { side: 'SELL', pay_type: 'MONCASH', price_htg: '140', amount: '150', min_order_htg: '1000', max_order_htg: '100000', payment_method_id: pm.id }, tk('eS'));
+  const buy = async (amount) => {
+    const o = await ok('POST', '/orders', { ad_id: ad.id, amount }, tk('eB'));
+    await ok('POST', `/orders/${o.id}/paid`, null, tk('eB'));
+    await ok('POST', `/orders/${o.id}/confirm`, null, tk('eS'));
+    return (await pool.query('SELECT lock_fee::text lf, biz_fee::text bf FROM orders WHERE id=$1', [o.id])).rows[0];
+  };
+  const first = await buy('20');
+  assert.equal(Number(first.bf), 0, 'free month: nothing taken');
+  await pool.query(`UPDATE users SET entrepreneur_at = now() - interval '31 days' WHERE id=$1`, [U.eB.id]);
+  const st = (await ok('GET', '/me', null, tk('eB'))).biz;
+  assert.equal(st.owes, true); assert.equal(st.active, true, 'grace: still active while the next purchase pays it');
+  const b0 = Number((await bal('eB')).a);
+  const second = await buy('20');
+  assert.equal(Number(second.bf), 2.5); assert.equal(Number(second.lf), Number(process.env.LOCK_FEE_USDT || 0) + 2.5);
+  assert.ok(Math.abs(Number((await bal('eB')).a) - b0 - (20 - Number(second.lf))) < 1e-6, 'the buyer gets the USDT minus the lock fee and the month');
+  const after = (await ok('GET', '/me', null, tk('eB'))).biz;
+  assert.equal(after.owes, false); assert.ok(new Date(after.paid_until) > new Date(Date.now() + 29 * 864e5));
+  assert.equal(Number((await buy('20')).bf), 0, 'paid: not taken again');
+});

@@ -50,9 +50,9 @@ async function sendView(app) {
   const body = h('div', { class: 'swiz' });
   const bar = h('div', { class: 'ssteps' });
   const head = pageHead(T3('Get gourdes in Haiti', 'Resevwa Goud Ayiti', 'Recevoir des gourdes en Haïti'),
-    T3('Enter the amount you need to receive in Haiti. You get one total, all fees included. Then follow the steps.',
-      'Antre kantite ou bezwen resevwa Ayiti. Ou jwenn yon sèl total, tout frè enkli. Apre sa swiv etap yo.',
-      'Entrez le montant à recevoir en Haïti. Vous avez un seul total, tous frais compris. Puis suivez les étapes.'), backHome());
+    T3(`Enter the amount you need to receive in Haiti. The fee is $${Number(cfg.diaspora_flat || 0.5).toFixed(2)} per exchange, already inside the total. Then follow the steps.`,
+      `Antre kantite ou bezwen resevwa Ayiti. Frè a se $${Number(cfg.diaspora_flat || 0.5).toFixed(2)} pa echanj, li deja nan total la. Apre sa swiv etap yo.`,
+      `Entrez le montant à recevoir en Haïti. Les frais sont de ${Number(cfg.diaspora_flat || 0.5).toFixed(2)} $ par échange, déjà dans le total. Puis suivez les étapes.`), backHome());
   app.append(head, bar, body);
 
   const firstStep = () => {
@@ -128,8 +128,8 @@ async function sendView(app) {
           const acc = PAY_NAME[st.pmType] || 'NatCash';
           out.replaceChildren(...[
             Number(q.buy_usdt) > 0
-              ? h('div', { class: 'sq-hero' }, h('small', {}, T3('You need to exchange', 'Ou bezwen echanje', 'Vous devez échanger')), h('b', {}, '$' + money(q.total_usd, 2)),
-                h('small', {}, T3(`into USDT on Binance · all fees included ($${q.fee_usdt} fee inside)`, `an USDT sou Binance · tout frè enkli (frè $${q.fee_usdt} a ladan l)`, `en USDT sur Binance · tous frais compris (frais de ${q.fee_usdt} $ inclus)`)))
+              ? h('div', { class: 'sq-hero' }, h('small', {}, T3('You will need', 'Wap bezwen', 'Il vous faut')), h('b', {}, '$' + money(q.total_usd, 2)),
+                h('small', {}, T3(`to buy ${q.buy_usdt} USDT on Binance and get $${money(v, 0)} in gourdes in Haiti`, `pou w achte ${q.buy_usdt} USDT sou Binance pou w jwenn $${money(v, 0)} an goud Ayiti`, `pour acheter ${q.buy_usdt} USDT sur Binance et recevoir ${money(v, 0)} $ en gourdes en Haïti`)))
               : h('div', { class: 'sq-hero ok' }, h('small', {}, T3('You already have the USDT here', 'Ou gen USDT a deja isit', 'Vous avez déjà les USDT ici')), h('b', {}, q.have_usdt + ' USDT')),
             line(T3('Amount arriving on ', 'Montan k ap rive sou ', 'Montant qui arrive sur ') + acc, '$' + money(v, 2) + ' (' + money(q.family_htg, 0) + ' ' + T3('gourdes', 'goud', 'gourdes') + ')', 'sq-pos'),
             line(T3('Central bank rate', 'To Bank Santral', 'Taux de la Banque centrale'), T3('1 dollar = ', '1 dola = ', '1 dollar = ') + q.bank + ' ' + T3('gourdes', 'goud', 'gourdes')),
@@ -300,17 +300,20 @@ function bizCard() {
         'Achte ak vann USDT pou w fè lavi w. Ou wè nouvo òf ki soti aletranje an premye, nan pi bon pri, epi ou poste pwòp anons Vann ak Achte ou.',
         'Achetez et vendez des USDT pour en vivre. Vous voyez d\'abord les nouvelles offres de l\'étranger, au meilleur prix, et publiez vos annonces.')))),
     h('ul', { class: 'affsteps' }, h('li', {}, T3('Free to open. First month free.', 'Gratis pou louvri. Premye mwa a gratis.', 'Gratuit à l\'ouverture. Premier mois gratuit.')),
-      h('li', {}, T3(`Then ${b.fee || '2.5'} USDT a month, only after your first deal.`, `Apre sa ${b.fee || '2.5'} USDT pa mwa, sèlman apre premye zafè w.`, `Ensuite ${b.fee || '2,5'} USDT par mois, seulement après votre première affaire.`))),
+      h('li', {}, T3(`Then ${b.fee || '2.5'} USDT a month, only after your first deal, taken automatically from your balance.`, `Apre sa ${b.fee || '2.5'} USDT pa mwa, sèlman apre premye zafè w, li retire otomatikman nan balans ou.`, `Ensuite ${b.fee || '2,5'} USDT par mois, seulement après votre première affaire, pris automatiquement sur votre solde.`))),
     h('button', { type: 'button', class: 'btn good', onclick: act(async () => {
       if (u.tier < 1) { toast(T3('Check your ID first.', 'Verifye ID ou anvan.', 'Vérifiez d\'abord votre identité.'), true); return go('profile'); }
       await api('POST', '/me/book', { book: 'ENTREPRENEUR' }); me = await api('GET', '/me'); toast(T3('Your Entrepreneur account is open.', 'Kont Antreprenè w la louvri.', 'Votre compte Entrepreneur est ouvert.')); route();
     }) }, icon('building'), ' ', T3('Open my Entrepreneur account', 'Louvri kont Antreprenè mwen', 'Ouvrir mon compte Entrepreneur')));
-  const state = b.owes ? h('p', { class: 'warn-note' }, T3(`Your free month is over. Pay ${b.fee} USDT for the next 30 days to keep seeing new offers first and posting ads.`, `Mwa gratis ou fini. Peye ${b.fee} USDT pou 30 pwochen jou yo pou w kontinye wè nouvo òf yo an premye epi poste anons.`, `Votre mois gratuit est fini. Payez ${b.fee} USDT pour les 30 prochains jours.`))
+  const state = b.owes ? h('p', { class: 'warn-note' }, T3(`Your free month is over. The ${b.fee} USDT for the next 30 days is taken by itself from your next purchase.`, `Mwa gratis ou fini. ${b.fee} USDT pou 30 pwochen jou yo ap retire pou kont li nan pwochen acha w.`, `Votre mois gratuit est fini. Les ${b.fee} USDT des 30 prochains jours sont pris tout seuls sur votre prochain achat.`))
     : b.paid_until && new Date(b.paid_until) > new Date() ? h('p', { class: 'mute' }, T3('Paid until ', 'Peye jiska ', 'Payé jusqu\'au ') + until(b.paid_until))
       : h('p', { class: 'mute' }, T3('Free until ', 'Gratis jiska ', 'Gratuit jusqu\'au ') + until(b.free_until) + (b.deals ? '' : T3(' (and until your first deal)', ' (epi jiskaske w fè premye zafè w)', ' (et jusqu\'à votre première affaire)')));
+  const howPay = h('p', { class: 'mute small' }, T3(`After the free month and your first deal, ${b.fee} USDT a month is taken automatically from your balance, inside your next purchase. Nothing to do.`,
+    `Apre mwa gratis la epi premye zafè w, ${b.fee} USDT pa mwa ap retire otomatikman nan balans ou, nan pwochen acha w. Ou pa bezwen fè anyen.`,
+    `Après le mois gratuit et votre première affaire, ${b.fee} USDT par mois sont pris automatiquement sur votre solde, dans votre prochain achat. Rien à faire.`));
   return h('div', { class: 'card bizcard on' },
     h('div', { class: 'bz-h' }, h('span', { class: 'bz-ic' }, icon('building')), h('div', {}, h('h2', {}, T3('Entrepreneur', 'Antreprenè', 'Entrepreneur')), state)),
-    b.owes ? h('button', { type: 'button', class: 'btn good', onclick: act(async () => { await api('POST', '/me/business/fee'); me = await api('GET', '/me'); toast(T3('Paid. Thank you!', 'Peye. Mèsi!', 'Payé. Merci !')); route(); }) }, T3(`Pay ${b.fee} USDT`, `Peye ${b.fee} USDT`, `Payer ${b.fee} USDT`)) : null,
+    howPay,
     profitCalc());
 }
 

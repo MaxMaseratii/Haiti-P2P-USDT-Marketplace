@@ -55,6 +55,8 @@ export async function decide(staff, id, { approve, note }) {
 export async function payMonth(user) {
   if (!(user.book === 'ENTREPRENEUR' || user.business_status === 'APPROVED')) throw bad('Open an Entrepreneur account first.', 'BUSINESS');
   const fee = config.businessMonth;
+  // On the real chain the app cannot move anyone's USDT by itself: the month is taken from the next purchase instead.
+  if (config.escrowMode === 'EVM') throw bad(`The ${fee} USDT is taken by itself from your next purchase. Buy as usual.`, 'BIZ_AUTO');
   const until = await tx(async (c) => {
     if (Number(await wallet.available(c, user.id, 'USDT')) < Number(fee)) throw bad(`Add ${fee} USDT to your account first.`, 'BALANCE');
     await wallet.debit(c, user.id, 'USDT', fee);

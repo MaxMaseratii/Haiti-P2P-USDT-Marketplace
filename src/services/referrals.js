@@ -57,7 +57,24 @@ export async function rewardFirstOrder(c, order) {
   }
 }
 
-// Called inside the release transaction, for the seller. The seller pays the 0.5% fee; the fee credit pays it back, up to the credit they have.
+// Called when an order is created, for the seller: the credit pays (part of) the seller fee, so the order's fee
+// is lower. Nothing moves on the chain except the lower fee itself. Returns how much credit was used.
+export async function useCredit(c, sellerId, fee) {
+  const f = Number(fee);
+  if (!(f > 0)) return '0';
+  const r = (await c.query('SELECT fee_credit::text AS c FROM users WHERE id=$1 FOR UPDATE', [sellerId])).rows[0];
+  if (!r || !(Number(r.c) > 0)) return '0';
+  const use = (await c.query('SELECT LEAST($1::numeric, $2::numeric)::text AS u', [r.c, fee])).rows[0].u;
+  await c.query('UPDATE users SET fee_credit = fee_credit - $2::numeric, fee_credit_used = fee_credit_used + $2::numeric WHERE id=$1', [sellerId, use]);
+  return use;
+}
+// The order was refunded or cancelled: the credit it used comes back.
+export async function giveBackCredit(c, order) {
+  if (!(Number(order.fee_credit_used) > 0)) return;
+  await c.query('UPDATE users SET fee_credit = fee_credit + $2::numeric, fee_credit_used = GREATEST(0, fee_credit_used - $2::numeric) WHERE id=$1', [order.seller_id, order.fee_credit_used]);
+}
+
+// (old) Called inside the release transaction, for the seller. The seller pays the 0.5% fee; the fee credit pays it back, up to the credit they have.
 // Returns how much was given back (0 if none). The caller moves the money (seller gets it, the platform keeps the rest of the fee).
 export async function feeRebate(c, sellerId, fee) {
   const f = Number(fee);

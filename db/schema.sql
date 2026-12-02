@@ -325,8 +325,8 @@ CREATE TABLE wallet_balances (
 
 INSERT INTO tier_limits (tier, max_order_htg, max_daily_htg, max_open_orders) VALUES
   (0, 0, 0, 0),
-  (1, 15000, 30000, 1),
-  (2, 50000, 150000, 3),
+  (1, 150000, 300000, 1),
+  (2, 150000, 300000, 3),
   (3, 250000, 750000, 5);
 
 -- The platform's own fee account (receives fees in USDT/USDC only).
@@ -484,3 +484,5 @@ ALTER TABLE users ADD COLUMN sent_fee_100 numeric(10,2);
 ALTER TABLE users ADD COLUMN survey_at timestamptz;
 ALTER TABLE users ADD COLUMN gas_sent_at timestamptz;
 ALTER TABLE users ADD COLUMN ref_clicks integer NOT NULL DEFAULT 0;     -- how many times the invite link was opened
+ALTER TABLE orders ADD COLUMN fee_credit_used numeric(18,6) NOT NULL DEFAULT 0; -- affiliate credit that paid part of the seller fee (given back if refunded)
+ALTER TABLE orders ADD COLUMN biz_fee numeric(18,6) NOT NULL DEFAULT 0;          -- Entrepreneur month taken from this purchase (inside the lock fee)

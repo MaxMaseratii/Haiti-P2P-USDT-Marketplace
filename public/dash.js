@@ -151,7 +151,7 @@ async function depositView(app) {
       h('p', { class: 'mute' }, t('Or use another wallet, such as MetaMask or Trust Wallet, on Arbitrum. You sign once. It costs nothing.')),
       h('button', { class: 'btn alt', onclick: () => connectWallet(route) }, icon('wallet'), ' ', h('span', {}, 'Connect another wallet')));
   app.append(
-    pageHead(sendOnly ? 'Send to your family' : 'Deposit to sell', sendOnly ? 'Buy USDT in Binance with your card. Withdraw on Arbitrum only. Then deposit it here.' : 'Put USDT or USDC in your Ayiti P2P account. Then post an ad to sell it.', backHome()),
+    pageHead(sendOnly ? 'Swap for your family' : 'Deposit to sell', sendOnly ? 'Buy the USDT in Binance with your card. Withdraw on Arbitrum only, then deposit it here.' : 'Put USDT or USDC in your Ayiti P2P account. Then post an ad to sell it.', backHome()),
     h('div', { class: 'dgrid' },
       h('div', { class: 'dcol' },
         cfg.onramp ? buyCardBox() : changeMoneyBox(),
@@ -334,7 +334,7 @@ async function adsView(app) {
     if (sendOnly && side === 'BUY') side = 'SELL';
     sellBox.classList.toggle('hidden', side !== 'SELL'); lockSeg.classList.toggle('hidden', side !== 'SELL' || sendOnly); paintLock();
     paintReady(); paintFee();
-    sideSeg.replaceChildren(h('button', { type: 'button', class: 'sell' + (side === 'SELL' ? ' on' : ''), onclick: () => { side = 'SELL'; paintSide(); } }, sendOnly ? t('I send USDT to my family') : 'I sell USDT/USDC (I get HTG)'),
+    sideSeg.replaceChildren(h('button', { type: 'button', class: 'sell' + (side === 'SELL' ? ' on' : ''), onclick: () => { side = 'SELL'; paintSide(); } }, sendOnly ? t('I swap USDT for my family') : 'I sell USDT/USDC (I get HTG)'),
       sendOnly ? null : h('button', { type: 'button', class: 'buy' + (side === 'BUY' ? ' on' : ''), onclick: () => { side = 'BUY'; paintSide(); } }, 'I buy USDT/USDC (I pay HTG)'));
     sellBox.classList.toggle('hidden', side !== 'SELL'); buyBox.classList.toggle('hidden', side !== 'BUY');
   };
@@ -408,11 +408,11 @@ async function adsView(app) {
   const goal = h('input', { inputmode: 'decimal', value: '100', 'aria-label': t('Family should receive') });
   const guide = h('div', { class: 'mk-out' });
   const form = h('div', { class: 'card dcard' + (window.__adForm || !mine.length ? '' : ' hidden'), id: 'adform' },
-    h('div', { class: 'dch' }, h('div', {}, h('h2', {}, sendOnly ? 'Send to your family' : 'Post an ad'), h('p', {}, sendOnly ? 'Type the dollars. We set the USDT. Your family receives that amount.' : 'Your price, your amount. Buyers or sellers come to you.'))),
+    h('div', { class: 'dch' }, h('div', {}, h('h2', {}, sendOnly ? 'Swap for your family' : 'Post an ad'), h('p', {}, sendOnly ? 'Type the dollars. We set the price. Your family receives the gourdes.' : 'Your price, your amount. Buyers or sellers come to you.'))),
     readyBox,
     sideSeg,
-    sendOnly ? h('div', { class: 'sendguide' }, h('label', {}, 'Family should receive'), h('div', { class: 'mk-box' }, goal, h('em', {}, 'USD')), guide) : null,
-    h('div', { class: 'row' },
+    sendOnly ? h('div', { class: 'sendguide' }, h('label', {}, 'How many dollars should your family receive?'), h('div', { class: 'mk-box' }, goal, h('em', {}, 'USD')), guide) : null,
+    h('div', { class: 'row' + (sendOnly ? ' hidden' : '') },
       h('div', {}, h('label', {}, 'Asset'), assetSel),
       h('div', {}, h('label', {}, 'Price (HTG for 1)'), inp('price_htg', me.user.book === 'DIASPORA' ? String(dLo) : '140'),
         h('p', { class: 'mute small' }, me.user.book === 'DIASPORA'
@@ -445,7 +445,7 @@ async function adsView(app) {
         if (side === 'SELL' && !b.payment_method_ids.length) return pickAccounts();
         if (!(b.payment_method_ids || b.pay_types).length) throw new Error(t('Tick at least one payment method.'));
         await postIt();
-      }) }, icon('megaphone'), ' ', h('span', {}, sendOnly ? 'Post this send' : 'Post an ad')),
+      }) }, icon('megaphone'), ' ', h('span', {}, sendOnly ? 'Post this swap' : 'Post an ad')),
       mine.length ? h('button', { class: 'btn alt', onclick: () => { form.classList.add('hidden'); window.__adForm = false; } }, 'Cancel') : null));
   const updWorth = () => { const v = Number(f.price_htg.value) * Number(f.amount.value); worth.textContent = v > 0 ? '= ' + money(v, 0) + ' HTG' : ''; };
   f.price_htg.addEventListener('input', updWorth); f.amount.addEventListener('input', updWorth);
@@ -456,21 +456,28 @@ async function adsView(app) {
       const flat = Number(cfg.diaspora_flat != null ? cfg.diaspora_flat : 1);
       const fee = Number(cfg.fee_rate || 0.005);
       const target = Number(goal.value || 0);
-      const price = Number(f.price_htg.value || 0);
-      if (!(target > 0) || !(price > 0)) {
+      const want = Number((cfg.bands && cfg.bands.swap) || 135);
+      const price = Math.min(dHi, Math.max(want, dLo));
+      if (!(target > 0)) {
         guide.replaceChildren(h('p', { class: 'mute small' }, t('Type the dollars your family should receive.')));
         return;
       }
-      const sellable = Math.floor((target * bankRate / price) * 1e6) / 1e6;
-      const buy = Math.ceil((sellable * (1 + fee) + flat + 0.3) * 100) / 100;
-      const family = Math.round(sellable * price);
+      const family = Math.round(target * bankRate);
+      const sellable = Math.ceil((family / price) * 100) / 100;
+      const buy = Math.max(Math.ceil(sellable * (1 + fee) + flat + 0.3), Math.ceil(target));
+      const htg = Math.round(sellable * price);
+      f.price_htg.value = String(price);
       f.amount.value = String(sellable);
+      assetSel.value = 'USDT';
       guide.replaceChildren(
-        h('div', { class: 'mk-line mk-lg mk-pos' }, h('span', {}, t('Family receives')), h('b', {}, '$' + nfmt(target, 2))),
-        h('div', { class: 'mk-line mk-lg' }, h('span', {}, t('That is')), h('b', {}, nfmt(family, 0) + ' HTG')),
-        h('div', { class: 'mk-line mk-lg mk-pos' }, h('span', {}, t('Buy this much USDT')), h('b', {}, nfmt(buy, 2) + ' USDT')),
-        h('div', { class: 'mk-line' }, h('span', {}, t('Post this amount')), h('b', {}, nfmt(sellable, 2) + ' USDT')),
-        h('p', { class: 'mute small' }, t('Buy it in Binance with your card. Withdraw on Arbitrum only. Then deposit and post. Your family receives the exact dollars.')));
+        h('div', { class: 'mk-line mk-lg mk-pos' }, h('span', {}, t('Buy this much USDT')), h('b', {}, nfmt(buy, 0) + ' USDT')),
+        h('div', { class: 'mk-line mk-lg' }, h('span', {}, t('We swap')), h('b', {}, nfmt(sellable, 2) + ' USDT')),
+        h('div', { class: 'mk-line mk-lg' }, h('span', {}, t('The price is set at')), h('b', {}, nfmt(price, 0) + ' ' + t('gourdes'))),
+        h('div', { class: 'mk-line mk-lg mk-pos' }, h('span', {}, t('Your family receives')), h('b', {}, nfmt(htg, 0) + ' ' + t('gourdes'))),
+        h('div', { class: 'mk-line' }, h('span', {}, t('On')), h('b', {}, 'NatCash ' + t('or') + ' MonCash')),
+        h('div', { class: 'mk-line mk-lg mk-pos' }, h('span', {}, t('That is')), h('b', {}, '$' + nfmt(target, 2))),
+        h('p', { class: 'mute small' }, tf('Buy {n} USDT in Binance with your card. Withdraw on Arbitrum only, then deposit it here.', { n: nfmt(buy, 0) })),
+        h('p', { class: 'mute small' }, tf('We swap {n} USDT at {price} gourdes. Your family receives {htg} gourdes on NatCash or MonCash. That is {usd} dollars at the bank rate.', { n: nfmt(sellable, 2), price: nfmt(price, 0), htg: nfmt(htg, 0), usd: nfmt(target, 2) })));
       updWorth();
     };
     goal.addEventListener('input', syncSend);
@@ -481,7 +488,7 @@ async function adsView(app) {
 
   const openForm = () => { form.classList.remove('hidden'); form.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
   app.append(...[
-    pageHead(sendOnly ? 'Send to your family' : 'Ads', sendOnly ? 'Check your ID, buy the USDT, then post.' : 'Post an ad and see your ads.', h('button', { class: 'btn sm', onclick: openForm }, icon('plus'), ' ', h('span', {}, sendOnly ? 'Post this send' : 'Post an ad'))),
+    pageHead(sendOnly ? 'Swap for your family' : 'Ads', sendOnly ? 'Check your ID, buy the USDT, then post the swap.' : 'Post an ad and see your ads.', h('button', { class: 'btn sm', onclick: openForm }, icon('plus'), ' ', h('span', {}, sendOnly ? 'Post this swap' : 'Post an ad'))),
     loadErr ? h('div', { class: 'card dcard' }, h('b', {}, t('We could not load your ads.')), h('p', { class: 'mute' }, loadErr.message || ''),
       h('button', { class: 'btn', type: 'button', onclick: () => route() }, t('Try again'))) : null,
     await awayCard(),
@@ -1089,10 +1096,10 @@ function fourTiles() {
     h('span', { class: 'fti' }, icon(ic)), h('span', { class: 'ftt' }, h('b', {}, t(title)), h('small', {}, t(sub))), h('span', { class: 'ftgo' }, '›'));
   const postAd = (side) => () => { window.__adForm = true; window.__adSide = side; go('ads'); };
   if (me && me.user && me.user.book === 'DIASPORA') return h('div', { class: 'ftiles' },
-    tile('t1', 'send', 'Send to your family', 'Type the dollars. We set the USDT. Your family receives that amount.', postAd('SELL')),
+    tile('t1', 'send', 'Swap for your family', 'Type the dollars. We set the price. Your family receives the gourdes.', postAd('SELL')),
     tile('t2', 'card', 'Buy USDT in Binance', 'Use your card, then withdraw on Arbitrum only.', () => go('deposit')),
     tile('t3', 'bank', 'Add the family account', 'NatCash, MonCash or bank. The gourdes go there.', () => go('receive')),
-    tile('t4', 'id', me.user.tier >= 1 ? 'ID checked' : 'Check my ID', me.user.tier >= 1 ? 'You can send.' : 'Once. Then you can send.', () => go('profile')));
+    tile('t4', 'id', me.user.tier >= 1 ? 'ID checked' : 'Check my ID', me.user.tier >= 1 ? 'You can swap.' : 'Once. Then you can swap.', () => go('profile')));
   return h('div', { class: 'ftiles' },
     tile('t1', 'arrow-d', 'Get USDT', 'Pay with NatCash, MonCash, bank or any other money.', () => { marketSide = 'SELL'; go('market'); }),
     tile('t2', 'arrow-u', 'Get gourdes', 'Pay with USDT or any other money. The gourdes arrive in NatCash, MonCash or bank.', () => { marketSide = 'BUY'; go('market'); }),

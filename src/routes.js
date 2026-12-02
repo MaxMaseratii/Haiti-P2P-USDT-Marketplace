@@ -57,7 +57,7 @@ api.get('/config', wrap(async () => {
   networks: Object.entries(NETWORKS).map(([k, v]) => ({ id: k, label: v.label, fee: v.fee, auto: k === config.escrowNetwork })),
   withdraw_fee: config.withdrawFee,
   lock_fee: config.lockFee,
-  bands: { diaspora: live.diaspora, public: live.public, bank: live.bank, business_month: config.businessMonth },
+  bands: { diaspora: live.diaspora, public: live.public, bank: live.bank, swap: live.swap, business_month: config.businessMonth },
   match_lock_min: config.matchLockMin,
   site_url: config.siteUrl,
   onramp: onramp.ready() ? { provider: 'transak', test: config.transakEnv === 'STAGING' } : null,
@@ -74,7 +74,7 @@ api.get('/config', wrap(async () => {
 api.get('/rates', wrap(async () => {
   const b = await rates.board();
   const live = await bands.refreshBands();
-  return { ...b, diaspora: live.diaspora, public: live.public };
+  return { ...b, diaspora: live.diaspora, public: live.public, swap: live.swap };
 }));
 
 // ---------- auth ----------

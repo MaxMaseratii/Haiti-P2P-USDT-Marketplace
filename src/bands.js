@@ -10,6 +10,8 @@ import * as rates from './services/rates.js';
 export const diasporaMax = 136;
 export const publicMin = 137;
 export const publicMax = 145;
+// A diaspora swap does not choose a price. It is 135, inside the book above.
+export const diasporaSwap = 135;
 
 // Binance convert is about 1.725%. The Ayiti fee is 0.5%. Both sit inside the dollars.
 // 1.01725 * 1.005 = 1.02233625. Round the bank rate up so the family is not short.
@@ -36,6 +38,7 @@ export function snapshot() {
     publicMax,
     diaspora: [liveMin, diasporaMax],
     public: [publicMin, publicMax],
+    swap: diasporaSwap,
   };
 }
 

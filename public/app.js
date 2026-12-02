@@ -542,34 +542,31 @@ function marketCalc(getBest) {
   const quick = h('div', { class: 'mk-quick' });
   const out = h('div', { class: 'mk-out' });
   const row = (label, val, cls) => h('div', { class: 'mk-line ' + (cls || '') }, h('span', {}, label), h('b', {}, val));
-  const paintSeg = () => seg.replaceChildren(...[['SEND', 'I send'], ['BUY', 'I buy USDT'], ['SELL', 'I sell USDT']].map(([k, l]) =>
+  const paintSeg = () => seg.replaceChildren(...[['SEND', 'I swap'], ['BUY', 'I buy USDT'], ['SELL', 'I sell USDT']].map(([k, l]) =>
     h('button', { type: 'button', class: mode === k ? 'on' : '', onclick: () => { mode = k; paint(); } }, t(l))));
   function paintSend() {
     const target = Number(goal.value || 0);
-    const net = NETS.find((n) => n.id === netId);
     const bankRate = Number(bank) || 131;
-    quick.replaceChildren(...NETS.map((n) => h('button', { type: 'button', class: 'chip' + (n.id === netId ? ' on' : ''), onclick: () => { netId = n.id; paint(); } }, n.id)));
+    quick.replaceChildren();
     fields.replaceChildren(
-      h('label', {}, h('span', {}, t('Family should receive')), h('div', { class: 'mk-box' }, goal, h('em', {}, 'USD'))));
-    if (!(target > 0)) { out.replaceChildren(h('p', { class: 'mute small' }, t('Type what the family should receive.'))); return; }
+      h('label', {}, h('span', {}, t('How many dollars should your family receive?')), h('div', { class: 'mk-box' }, goal, h('em', {}, 'USD'))));
+    if (!(target > 0)) { out.replaceChildren(h('p', { class: 'mute small' }, t('Type the dollars your family should receive.'))); return; }
     const flat = Number(cfg.diaspora_flat != null ? cfg.diaspora_flat : 1);
     const dBand = (cfg.bands && cfg.bands.diaspora) || [134, 136];
-    const pBand = (cfg.bands && cfg.bands.public) || [137, 145];
-    const lo = dBand[0], hi = dBand[1], plo = pBand[0], phi = pBand[1];
-    const targetHtg = target * bankRate;
-    const post = lo;
-    const sellable = Math.floor((targetHtg / post) * 1e6) / 1e6;
-    const buy = Math.ceil((sellable * (1 + fee) + flat + net.fee) * 100) / 100;
-    const family = Math.round(sellable * post);
-    const liveNet = String(cfg.network || 'ARBITRUM').toUpperCase();
+    const want = Number((cfg.bands && cfg.bands.swap) || 135);
+    const post = Math.min(dBand[1], Math.max(want, dBand[0]));
+    const family = Math.round(target * bankRate);
+    const sellable = Math.ceil((family / post) * 100) / 100;
+    const buy = Math.max(Math.ceil(sellable * (1 + fee) + flat + 0.3), Math.ceil(target));
     out.replaceChildren(
-      row(t('Family receives'), '$' + nfmt(target, 2), 'mk-lg mk-pos'),
-      row(t('That is'), nfmt(family, 0) + ' HTG', 'mk-lg'),
-      row(t('Buy this much USDT'), nfmt(buy, 2) + ' USDT · ' + net.id, 'mk-lg mk-pos'),
-      row(t('Post this amount'), nfmt(sellable, 2) + ' USDT'),
-      row(t('Post this price'), nfmt(post, 2) + ' HTG'),
-      net.id !== liveNet ? h('p', { class: 'warn-note' }, t('Only Arbitrum is open today. Do not send on another network: the USDT can be lost.')) : null,
-      h('p', { class: 'mute small' }, t('Your family receives the exact dollars. You do not need to look at fees.') + ' ' + tf('Diaspora prices stay between {lo} and {hi}. The public sees {plo} to {phi}.', { lo, hi, plo, phi })));
+      row(t('Buy this much USDT'), nfmt(buy, 0) + ' USDT', 'mk-lg mk-pos'),
+      row(t('We swap'), nfmt(sellable, 2) + ' USDT', 'mk-lg'),
+      row(t('The price is set at'), nfmt(post, 0) + ' ' + t('gourdes'), 'mk-lg'),
+      row(t('Your family receives'), nfmt(Math.round(sellable * post), 0) + ' ' + t('gourdes'), 'mk-lg mk-pos'),
+      row(t('On'), 'NatCash ' + t('or') + ' MonCash'),
+      row(t('That is'), '$' + nfmt(target, 2), 'mk-lg mk-pos'),
+      h('p', { class: 'mute small' }, tf('Buy {n} USDT in Binance with your card. Withdraw on Arbitrum only, then deposit it here.', { n: nfmt(buy, 0) })),
+      h('p', { class: 'mute small' }, tf('We swap {n} USDT at {price} gourdes. Your family receives {htg} gourdes on NatCash or MonCash. That is {usd} dollars at the bank rate.', { n: nfmt(sellable, 2), price: nfmt(post, 0), htg: nfmt(Math.round(sellable * post), 0), usd: nfmt(target, 2) })));
   }
   function paintTrade() {
     const best = h('button', { type: 'button', class: 'chip', onclick: () => { const b = getBest(mode); if (b) { price.value = String(b); paint(); } } }, t('Best price'));
@@ -609,9 +606,9 @@ function marketCalc(getBest) {
   }
   amt.addEventListener('input', paint); price.addEventListener('input', paint); goal.addEventListener('input', paint);
   const el = h('div', { class: 'card mk-calc' },
-    h('div', { class: 'mk-ch' }, icon('calc'), h('h3', {}, t('Send calculator'))), seg, fields, quick, out);
+    h('div', { class: 'mk-ch' }, icon('calc'), h('h3', {}, t('Swap calculator'))), seg, fields, quick, out);
   paint();
-  return { el, repaint: paint, setRates: (b) => { bank = b.usd; band = b.usdt_band || band; if (b.diaspora) cfg.bands = { ...(cfg.bands || {}), diaspora: b.diaspora, public: b.public || (cfg.bands && cfg.bands.public), bank: b.usd }; paint(); } };
+  return { el, repaint: paint, setRates: (b) => { bank = b.usd; band = b.usdt_band || band; if (b.diaspora) cfg.bands = { ...(cfg.bands || {}), diaspora: b.diaspora, public: b.public || (cfg.bands && cfg.bands.public), bank: b.usd, swap: b.swap || (cfg.bands && cfg.bands.swap) || 135 }; paint(); } };
 }
 
 // Rates: the bank dollar, the USDT street price (a plus for people sending money), and other countries against the dollar.
@@ -659,7 +656,7 @@ async function marketView(app) {
       h('div', { class: 'mute small' }, a.allow_split === false ? t('All at once') : `${money(a.min_order_htg, 0)} – ${money(a.max_order_htg, 0)} HTG`)),
     h('div', { class: 'mk-pay' }, payChips(a), lockBadge(a), offlineBadge(a)),
     h('div', { class: 'mk-act' },
-      a.owner_id === me.user.id ? h('span', { class: 'mute' }, t('your ad')) : (me.user.book === 'DIASPORA' && marketSide === 'SELL') ? h('span', { class: 'mute small' }, t('You send USDT. You do not buy it.')) : a.owner_offline ? h('button', { class: 'btn sm alt', onclick: () => takeAd(a) }, t('Reserve')) : h('button', { class: 'btn sm ' + (marketSide === 'SELL' ? 'good' : 'danger'), onclick: () => takeAd(a) }, (marketSide === 'SELL' ? t('Buy USDT') : t('Sell USDT'))),
+      a.owner_id === me.user.id ? h('span', { class: 'mute' }, t('your ad')) : (me.user.book === 'DIASPORA' && marketSide === 'SELL') ? h('span', { class: 'mute small' }, t('You swap USDT for your family. You do not buy it here.')) : a.owner_offline ? h('button', { class: 'btn sm alt', onclick: () => takeAd(a) }, t('Reserve')) : h('button', { class: 'btn sm ' + (marketSide === 'SELL' ? 'good' : 'danger'), onclick: () => takeAd(a) }, (marketSide === 'SELL' ? t('Buy USDT') : t('Sell USDT'))),
       h('button', { type: 'button', class: 'ibtn sm', title: t('Share this ad'), 'aria-label': t('Share this ad'), onclick: () => shareAd(a) }, icon('share'))));
   const paintStats = (ads, other) => {
     const mineSide = marketSide === 'SELL' ? ads : other, mineBuy = marketSide === 'SELL' ? other : ads;

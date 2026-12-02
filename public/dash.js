@@ -900,9 +900,26 @@ function changeWallet(refresh) {
   return modal(t('My wallets'), walletCard(refresh), [{ label: t('Close') }]);
 }
 // Ask a name, then link the wallet open in the app (Binance Wallet or another one).
-function addWallet(kind, refresh) {
+// A wallet app button: its logo when the file is there (img/brand/<id>.png), or a coloured letter.
+const WALLET_APPS = [['metamask', 'MetaMask', '#f6851b'], ['trust', 'Trust Wallet', '#3375bb'], ['brave', 'Brave Wallet', '#fb542b'], ['other', 'Another wallet', '#64748b']];
+function walletLogo(id, label, color) {
+  const fallback = h('span', { class: 'wlogo', style: 'background:' + color }, id === 'other' ? '+' : label[0]);
+  if (id === 'other') return fallback;
+  const img = h('img', { class: 'wlogo', src: 'img/brand/' + id + '.png', alt: '' });
+  img.addEventListener('error', () => img.replaceWith(fallback));
+  return img;
+}
+// "Add another wallet": pick the app. Binance Wallet is the cheapest for fees, said once here.
+function pickWallet(refresh) {
+  return modal(t('Add another wallet'), h('div', { class: 'walletnote' },
+    h('div', { class: 'wapps' }, WALLET_APPS.map(([id, label, color]) => h('button', { type: 'button', class: 'wapp', onclick: () => { document.querySelectorAll('.modal-back').forEach((x) => x.remove()); addWallet('other', refresh, id === 'other' ? '' : label); } },
+      walletLogo(id, label, color), h('b', { class: id === 'other' ? '' : 'nt' }, id === 'other' ? t(label) : label)))),
+    h('p', { class: 'mute small' }, t('Binance Wallet is the cheapest for fees.'))),
+    [{ label: t('Close') }]);
+}
+function addWallet(kind, refresh, preset) {
   if (!cfg.chain) return toast(t('Test mode: no real wallet here.'), true);
-  const name = h('input', { maxlength: '30', value: kind === 'binance' ? 'Binance' : 'MetaMask', placeholder: t('Name, like Binance or MetaMask') });
+  const name = h('input', { maxlength: '30', value: kind === 'binance' ? 'Binance' : (preset != null ? preset : 'MetaMask'), placeholder: t('Name, like Binance or MetaMask') });
   return modal(t('Add a wallet'), h('div', { class: 'walletnote' },
     h('label', {}, t('Name of this wallet')), name,
     h('ol', { class: 'wsteps' },
@@ -933,16 +950,20 @@ function removeWallet(w, refresh) {
 function walletCard(refresh) {
   const redraw = () => { (refresh || route)(); document.querySelectorAll('.modal-back').forEach((x) => x.remove()); };
   const box = h('div', { class: 'mw-list' }, h('p', { class: 'mute' }, t('Loading…')));
+  // The add buttons are drawn when the list is known: no "Add Binance Wallet" when a Binance wallet is already here.
+  const addBox = h('div', { class: 'mw-add' });
+  const paintAdd = (list) => addBox.replaceChildren(...(!cfg.chain ? [h('p', { class: 'mute small' }, t('Test mode: no real wallet here.'))] : [
+    list.some((w) => /binance/i.test(w.name || '')) ? null
+      : h('button', { class: 'btn binbtn', onclick: () => addWallet('binance', redraw) }, h('img', { class: 'wlogo sm', src: 'img/brand/binance.png', alt: '' }), h('span', {}, t('Add Binance Wallet'))),
+    h('button', { class: 'btn alt', onclick: () => pickWallet(redraw) }, '+ ', h('span', {}, t('Add another wallet')))].filter(Boolean)));
   const card = h('div', { class: 'card mw-card' }, h('h3', { class: 'ct' }, icon('wallet'), ' ', t('My wallets')),
     h('p', { class: 'mute small' }, t('Link several wallets and give each a name. The one "In use" gets new deposits, ads and orders. Your other wallets stay linked: their USDT and orders are safe.')),
     box,
-    cfg.chain ? h('div', { class: 'mw-add' },
-      h('button', { class: 'btn binbtn', onclick: () => addWallet('binance', redraw) }, '+ ', h('span', {}, t('Add Binance Wallet'))),
-      h('button', { class: 'btn alt', onclick: () => addWallet('other', redraw) }, '+ ', h('span', {}, t('Add another wallet'))))
-      : h('p', { class: 'mute small' }, t('Test mode: no real wallet here.')),
+    addBox,
     h('p', { class: 'mute small' }, t('Network: Arbitrum One.')));
   (async () => {
     const list = await api('GET', '/me/wallets').catch(() => []);
+    paintAdd(list);
     if (!list.length) return box.replaceChildren(h('p', { class: 'mute' }, t('No wallet yet. Binance Wallet is the easiest.')));
     box.replaceChildren(...list.map((w) => {
       const bal = w.balances ? Object.entries(w.balances).filter(([, b]) => Number(b.available) > 0 || Number(b.reserved) > 0)
@@ -955,8 +976,8 @@ function walletCard(refresh) {
         h('div', { class: 'mw-btns' },
           !w.active ? h('button', { class: 'btn good sm', onclick: act(async () => { await api('PUT', '/me/wallets/' + w.addr, { use: true }); toast(t('Now using') + ' ' + w.name); me = await api('GET', '/me'); redraw(); }) }, t('Use this wallet')) : null,
           h('button', { class: 'btn alt sm', onclick: () => renameWallet(w, redraw) }, t('Rename')),
-          !busy ? h('button', { class: 'btn alt sm', onclick: () => removeWallet(w, redraw) }, t('Remove')) : null));
-    }));
+          !busy && list.length > 1 ? h('button', { class: 'btn alt sm', onclick: () => removeWallet(w, redraw) }, t('Remove')) : null));
+    }), ...(list.length === 1 ? [h('p', { class: 'mute small' }, t('To remove a wallet, add another one first. Fees you owe are taken from your next purchase, whichever wallet you use.'))] : []));
   })();
   return card;
 }

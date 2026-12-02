@@ -375,3 +375,10 @@ test('several named wallets: change wallet during an order, the order still fini
   const rc = await reconcile();
   assert.equal(rc.ok, true, JSON.stringify(rc));
 });
+
+test('the last wallet cannot be removed: add another one first', { skip: SKIP }, async () => {
+  const list = await ok('GET', '/me/wallets', null, tk('buyer'));
+  assert.equal(list.length, 1);
+  const rm = await call('DELETE', `/me/wallets/${list[0].addr}`, null, tk('buyer'));
+  assert.equal(rm.status, 409); assert.equal(rm.body.code, 'WALLET_LAST');
+});

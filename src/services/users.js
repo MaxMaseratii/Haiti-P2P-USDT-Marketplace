@@ -311,6 +311,9 @@ async function walletBusy(userId, addr) {
 // Remove a wallet from the account. Only when nothing is left on it: no USDT in the contract, no open order, no ad.
 export async function removeWallet(user, addr) {
   const a = await mineOrThrow(user, addr);
+  // An account always keeps one wallet: add another one first, then remove this one.
+  const n = (await q('SELECT COUNT(*)::int AS n FROM user_wallets WHERE user_id=$1', [user.id])).rows[0].n;
+  if (n < 2) throw new HttpError(409, 'Add another wallet first, then you can remove this one.', 'WALLET_LAST');
   const busy = await walletBusy(user.id, a);
   if (busy.orders) throw new HttpError(409, 'An order still uses this wallet. Finish it first, then remove the wallet.', 'WALLET_BUSY');
   if (busy.ads) throw new HttpError(409, 'An ad holds USDT in this wallet. Stop the ad first, then remove the wallet.', 'WALLET_BUSY');

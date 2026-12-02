@@ -25,7 +25,7 @@ for (const sql of [
   'CREATE INDEX IF NOT EXISTS kyc_files_kyc ON kyc_files (kyc_id)',
   // automatic ID check: 3 face pictures taken during the video, and the robot's answer on each ID
   'ALTER TABLE kyc_files DROP CONSTRAINT IF EXISTS kyc_files_kind_check',
-  "ALTER TABLE kyc_files ADD CONSTRAINT kyc_files_kind_check CHECK (kind IN ('FRONT','BACK','VIDEO','FACE1','FACE2','FACE3'))",
+  "ALTER TABLE kyc_files ADD CONSTRAINT kyc_files_kind_check CHECK (kind IN ('FRONT','BACK','VIDEO','FACE1','FACE2','FACE3','SELFIE'))",
   // extra receiving accounts: one-time fee; UNPAID = accepted, waiting for the fee
   'ALTER TABLE account_links ADD COLUMN IF NOT EXISTS paid_at timestamptz',
   'ALTER TABLE account_links DROP CONSTRAINT IF EXISTS account_links_status_check',

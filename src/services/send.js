@@ -9,8 +9,8 @@ import { CHAIN_INFO } from '../networks.js';
 import * as wallet from './wallet.js';
 
 const up2 = (x) => Math.ceil(x * 100 - 1e-9) / 100;
-// A card purchase in Binance: about 196.25 USDT for 200 dollars (BINANCE_CARD_RATE).
-const CARD = Number(process.env.BINANCE_CARD_RATE || 0.98125);
+// A card purchase inside Binance Wallet: 96.12 USDT for 100 dollars, seen on 2 Dec 2026 (BINANCE_CARD_RATE).
+const CARD = Number(process.env.BINANCE_CARD_RATE || 0.961);
 
 export async function quote(usdIn, user) {
   const usd = Number(usdIn);

@@ -57,7 +57,12 @@ export async function refreshBands() {
 
 // Resevwa Goud price for 1 USDT: 135 (SENDER_PRICE_HTG). If the daily bank rate needs more so the family gets
 // the full dollars, it goes up with the bank rate. It never follows the street.
-export const senderPrice = () => Math.max(config.senderPrice, Math.ceil(liveBank * COVER - 1e-9));
+// "Spend $100, the family gets $100": the Resevwa Goud price pays for the Binance card cost and our fees.
+// 100 dollars on a card gives 100 x CARD USDT; our fees take 0.5% + 0.5 + 0.01. What is left must be worth
+// 100 dollars at the bank rate. It follows the bank rate every day and never goes under SENDER_PRICE_HTG.
+const CARD = Number(process.env.BINANCE_CARD_RATE || 0.961);
+export const MATCH = Number(process.env.SENDER_MATCH || 0) || 1.005 / (CARD - 0.0051);
+export const senderPrice = () => Math.max(config.senderPrice, Math.ceil(liveBank * MATCH - 1e-9));
 export const bankRate = () => liveBank;
 
 export const bandFor = (user) => (user?.book === 'DIASPORA'

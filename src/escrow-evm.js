@@ -144,8 +144,20 @@ export async function initEvm() {
   if (found.length) dec = found[0];
   // One database = one contract. Never mix test-mode (fake) balances or another contract's books with this one.
   const bound = (await q(`SELECT value FROM chain_state WHERE key='escrow_contract'`)).rows[0]?.value;
-  if (bound && bound.toLowerCase() !== config.evmContract.toLowerCase())
-    throw new Error(`This database belongs to another contract (${bound}). Use a new, empty database for this contract.`);
+  if (bound && bound.toLowerCase() !== config.evmContract.toLowerCase()) {
+    // Moving to a new contract (for example Arbitrum -> BNB Chain) is allowed only when the owner names the old
+    // contract in ESCROW_MOVE_FROM and the books hold no money: no balance, no ad holding USDT, no order in progress.
+    const from = String(process.env.ESCROW_MOVE_FROM || '').toLowerCase();
+    if (from !== bound.toLowerCase())
+      throw new Error(`This database belongs to another contract (${bound}). To move to ${config.evmContract}, set ESCROW_MOVE_FROM=${bound} (only works when nobody holds money), or use a new, empty database.`);
+    const held = (await q(`SELECT (SELECT COUNT(*) FROM wallet_balances WHERE available > 0 OR locked > 0)
+      + (SELECT COUNT(*) FROM ads WHERE status='ACTIVE' AND reserved > 0)
+      + (SELECT COUNT(*) FROM orders WHERE state NOT IN ('COMPLETED','REFUNDED','CANCELLED_TIMEOUT')) AS n`)).rows[0].n;
+    if (Number(held) > 0) throw new Error(`Cannot move from ${bound}: ${held} balances, ads or orders still hold money there. Let people withdraw first.`);
+    await q(`UPDATE chain_state SET value=$1 WHERE key='escrow_contract'`, [config.evmContract]);
+    await q(`INSERT INTO chain_state (key, value) VALUES ('escrow_moved_from', $1) ON CONFLICT (key) DO UPDATE SET value=$1`, [bound]);
+    console.log(`Escrow moved from ${bound} to ${config.evmContract}. Nobody held money.`);
+  }
   if (!bound) {
     const used = (await q(`SELECT (SELECT COUNT(*) FROM wallet_balances WHERE available > 0 OR locked > 0)
       + (SELECT COUNT(*) FROM orders) AS n`)).rows[0].n;

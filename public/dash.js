@@ -151,7 +151,7 @@ async function depositView(app) {
       h('p', { class: 'mute' }, t('Or use another wallet, such as MetaMask or Trust Wallet, on Arbitrum. You sign once. It costs nothing.')),
       h('button', { class: 'btn alt', onclick: () => connectWallet(route) }, icon('wallet'), ' ', h('span', {}, 'Connect another wallet')));
   app.append(
-    pageHead(sendOnly ? 'Swap for your family' : 'Deposit to sell', sendOnly ? 'Buy the USDT in Binance with your card. Withdraw on Arbitrum only, then deposit it here.' : 'Put USDT or USDC in your Ayiti P2P account. Then post an ad to sell it.', backHome()),
+    pageHead(sendOnly ? 'Swap for your family' : 'Deposit to sell', sendOnly ? 'Buy the USDT in Binance with your card. Withdraw on BNB Smart Chain (BEP20) only, then deposit it here.' : 'Put USDT or USDC in your Ayiti P2P account. Then post an ad to sell it.', backHome()),
     h('div', { class: 'dgrid' },
       h('div', { class: 'dcol' },
         cfg.onramp ? buyCardBox() : changeMoneyBox(),
@@ -164,13 +164,13 @@ async function depositView(app) {
             else { await api('POST', '/wallet/dev-deposit', { asset: asset.value, amount: amt.value }); toast(t('Test deposit added.')); }
             me = await api('GET', '/me'); route();
           }) }, icon('download'), ' ', h('span', {}, 'Deposit')),
-          h('p', { class: 'mute small' }, 'Your wallet asks you to confirm two times: allow, then send. The network cost is a few cents in ETH on Arbitrum.'),
-          h('div', { class: 'warn-note' }, 'Only on the Arbitrum One network. Never send from another network: the money can be lost.')),
+          h('p', { class: 'mute small' }, sendOnly ? 'Withdraw from Binance on BNB Smart Chain (BEP20). The Binance fee is 0.01 USDT.' : 'Your wallet asks you to confirm two times: allow, then send. The network cost is a few cents in ETH on Arbitrum.'),
+          h('div', { class: 'warn-note' }, sendOnly ? 'Only on BNB Smart Chain (BEP20). Never send from another network: the money can be lost.' : 'Only on the Arbitrum One network. Never send from another network: the money can be lost.')),
         step(3, 'Post an ad', 'When the deposit shows in your balance, sell at your price.',
           h('button', { class: 'btn alt', onclick: () => { window.__adForm = true; go('ads'); } }, icon('megaphone'), ' ', h('span', {}, 'Post an ad')))),
       h('div', { class: 'dcol' }, balancesCard(),
-        dcard('Network', null, null, kv([['Network', 'Arbitrum One'], ['Tokens', 'USDT · USDC'],
-          ...(chain ? [['Contract', h('span', { class: 'addr sm' }, h('code', {}, short(chain.contract)), copyBtn(chain.contract))]] : [])]),
+        dcard('Network', null, null, kv([['Network', sendOnly ? 'BNB Smart Chain (BEP20)' : 'Arbitrum One'], ['Tokens', 'USDT · USDC'],
+          ...(!sendOnly && chain ? [['Contract', h('span', { class: 'addr sm' }, h('code', {}, short(chain.contract)), copyBtn(chain.contract))]] : [])]),
           h('p', { class: 'mute small' }, 'Your crypto is held by a public smart contract. You can always take it back with Withdraw.')))));
 }
 
@@ -398,7 +398,7 @@ async function adsView(app) {
     const need = Number(b.amount) * (1 + Number(cfg.fee_rate || 0)) + flat;
     const have = Number(((me.wallet || []).find((x) => x.asset === b.asset) || {}).available || 0);
     modal(t('Your USDT is not in your wallet yet'), h('div', {},
-      h('p', {}, sendOnly ? t('Buy it in Binance with your card. Withdraw on Arbitrum only. Then deposit and post. Your family receives the exact dollars.') : t('A "Lock now" ad locks the USDT when you post.')),
+      h('p', {}, sendOnly ? t('Buy it in Binance with your card. Withdraw on BNB Smart Chain (BEP20) only. Then deposit and post. Your family receives the exact dollars.') : t('A "Lock now" ad locks the USDT when you post.')),
       h('div', { class: 'kv' }, kv([[t('You need'), usd2(need) + ' ' + b.asset], [t('You have'), usd2(have) + ' ' + b.asset]])),
       sendOnly ? null : h('p', { class: 'mute' }, t('Deposit the USDT first, or post now and lock it when a buyer orders.'))),
       [{ label: t('Cancel') },
@@ -464,7 +464,7 @@ async function adsView(app) {
       }
       const family = Math.round(target * bankRate);
       const sellable = Math.ceil((family / price) * 100) / 100;
-      const buy = Math.max(Math.ceil(sellable * (1 + fee) + flat + 0.3), Math.ceil(target));
+      const buy = Math.max(Math.ceil(sellable * (1 + fee) + flat + 0.01), Math.ceil(target));
       const htg = Math.round(sellable * price);
       f.price_htg.value = String(price);
       f.amount.value = String(sellable);
@@ -476,7 +476,7 @@ async function adsView(app) {
         h('div', { class: 'mk-line mk-lg mk-pos' }, h('span', {}, t('Your family receives')), h('b', {}, nfmt(htg, 0) + ' ' + t('gourdes'))),
         h('div', { class: 'mk-line' }, h('span', {}, t('On')), h('b', {}, 'NatCash ' + t('or') + ' MonCash')),
         h('div', { class: 'mk-line mk-lg mk-pos' }, h('span', {}, t('That is')), h('b', {}, '$' + nfmt(target, 2))),
-        h('p', { class: 'mute small' }, tf('Buy {n} USDT in Binance with your card. Withdraw on Arbitrum only, then deposit it here.', { n: nfmt(buy, 0) })),
+        h('p', { class: 'mute small' }, tf('Buy {n} USDT in Binance with your card. Withdraw on BNB Smart Chain (BEP20) only, then deposit it here.', { n: nfmt(buy, 0) })),
         h('p', { class: 'mute small' }, tf('We swap {n} USDT at {price} gourdes. Your family receives {htg} gourdes on NatCash or MonCash. That is {usd} dollars at the bank rate.', { n: nfmt(sellable, 2), price: nfmt(price, 0), htg: nfmt(htg, 0), usd: nfmt(target, 2) })));
       updWorth();
     };
@@ -742,7 +742,7 @@ function sellSteps(side = 'SELL') {
     if (cfg.chain) steps.push({ k: 'wallet', done: !!u.wallet_addr, title: 'Connect your USDT wallet',
       sub: u.wallet_addr ? short(u.wallet_addr) : (u.book === 'DIASPORA' ? 'Buy USDT in Binance with your card, then deposit it here.' : 'MetaMask or Trust Wallet, on Arbitrum. You sign once to prove it is yours. Free.'), btn: 'Connect my wallet' });
     steps.push({ k: 'usdt', done: usdt > 0, optional: true, title: 'Put USDT in your Ayiti P2P account',
-      sub: usdt > 0 ? usd2(usdt) + ' ' + t('ready to sell') : (u.book === 'DIASPORA' ? 'Buy USDT in Binance with your card. Withdraw on Arbitrum only. Then deposit it here.' : 'Needed for "Lock now" ads. Not needed if you choose "Lock when a buyer orders".'), btn: 'Deposit USDT' });
+      sub: usdt > 0 ? usd2(usdt) + ' ' + t('ready to sell') : (u.book === 'DIASPORA' ? 'Buy USDT in Binance with your card. Withdraw on BNB Smart Chain (BEP20) only. Then deposit it here.' : 'Needed for "Lock now" ads. Not needed if you choose "Lock when a buyer orders".'), btn: 'Deposit USDT' });
   }
   return steps;
 }
@@ -1071,8 +1071,10 @@ function rampGo(r) {
     h('ol', { class: 'wsteps' }, r.id === 'binance'
       ? [
         h('li', {}, t('Buy USDT in Binance. On 200 dollars you keep about 196.02. A card company such as Transak would leave you about 183.')),
-        h('li', {}, h('b', {}, t('Withdraw on Arbitrum only.')), ' ', t('Another network can lose the money.')),
-        cfg.chain && cfg.chain.binance_fee ? h('li', {}, t('In Binance, the network is called:'), ' ', h('b', { class: 'nt' }, cfg.chain.binance), '. ', t('Binance fee:'), ' ', h('b', { class: 'nt' }, cfg.chain.binance_fee + ' USDT')) : null,
+        h('li', {}, h('b', {}, t(me.user && me.user.book === 'DIASPORA' ? 'Withdraw on BNB Smart Chain (BEP20) only.' : 'Withdraw on Arbitrum only.')), ' ', t('Another network can lose the money.')),
+        me.user && me.user.book === 'DIASPORA'
+          ? h('li', {}, t('In Binance, the network is called:'), ' ', h('b', { class: 'nt' }, 'BNB Smart Chain (BEP20)'), '. ', t('Binance fee:'), ' ', h('b', { class: 'nt' }, '0.01 USDT'))
+          : (cfg.chain && cfg.chain.binance_fee ? h('li', {}, t('In Binance, the network is called:'), ' ', h('b', { class: 'nt' }, cfg.chain.binance), '. ', t('Binance fee:'), ' ', h('b', { class: 'nt' }, cfg.chain.binance_fee + ' USDT')) : null),
         h('li', {}, w ? t('Paste this wallet address:') : t('Turn on Binance Wallet here first, so the address is yours.'), addr),
         h('li', {}, t('Come back and press Deposit to put the USDT in your Ayiti P2P account.')),
       ].filter(Boolean)
@@ -1097,7 +1099,7 @@ function fourTiles() {
   const postAd = (side) => () => { window.__adForm = true; window.__adSide = side; go('ads'); };
   if (me && me.user && me.user.book === 'DIASPORA') return h('div', { class: 'ftiles' },
     tile('t1', 'send', 'Swap for your family', 'Type the dollars. We set the price. Your family receives the gourdes.', postAd('SELL')),
-    tile('t2', 'card', 'Buy USDT in Binance', 'Use your card, then withdraw on Arbitrum only.', () => go('deposit')),
+    tile('t2', 'card', 'Buy USDT in Binance', 'Use your card, then withdraw on BNB Smart Chain (BEP20) only.', () => go('deposit')),
     tile('t3', 'bank', 'Add the family account', 'NatCash, MonCash or bank. The gourdes go there.', () => go('receive')),
     tile('t4', 'id', me.user.tier >= 1 ? 'ID checked' : 'Check my ID', me.user.tier >= 1 ? 'You can swap.' : 'Once. Then you can swap.', () => go('profile')));
   return h('div', { class: 'ftiles' },

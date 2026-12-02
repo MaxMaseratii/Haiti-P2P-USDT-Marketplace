@@ -51,9 +51,9 @@ export async function decide(staff, id, { approve, note }) {
   return { id, business_status: st };
 }
 
-// 5 USDT for 30 days. While it is paid, this seller sees the diaspora prices (today's floor to 136) first.
+// Entrepreneur month: BUSINESS_MONTH_USDT (2.5) for 30 days. The first month is free; it is asked after that, once they made a deal.
 export async function payMonth(user) {
-  if (user.business_status !== 'APPROVED') throw bad('Become a Commercial Seller first. Then the 5 USDT a month opens the diaspora prices.', 'BUSINESS');
+  if (!(user.book === 'ENTREPRENEUR' || user.business_status === 'APPROVED')) throw bad('Open an Entrepreneur account first.', 'BUSINESS');
   const fee = config.businessMonth;
   const until = await tx(async (c) => {
     if (Number(await wallet.available(c, user.id, 'USDT')) < Number(fee)) throw bad(`Add ${fee} USDT to your account first.`, 'BALANCE');

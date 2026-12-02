@@ -4,7 +4,7 @@ import crypto from 'node:crypto';
 import { tx, q } from '../db.js';
 import { config, isMock, isMockSms } from '../config.js';
 import { escrow } from '../escrow.js';
-import { seesWholesale, publicMin } from '../bands.js';
+import * as biz from './entrepreneur.js';
 import { bad, conflict, forbidden, notFound } from '../errors.js';
 import * as wallet from './wallet.js';
 import { checkUserCanTrade } from './limits.js';
@@ -51,11 +51,11 @@ export async function createOrder(user, { ad_id, amount, payment_method_id, pay_
     const owner = (await c.query('SELECT * FROM users WHERE id=$1', [ad.user_id])).rows[0];
     if (owner.banned || (owner.suspended_until && new Date(owner.suspended_until) > new Date()))
       throw conflict('This ad is not available.', 'AD_GONE');
-    if (Number(ad.price_htg) < publicMin) {
-      const receiver = ad.side === 'SELL' ? user : owner;
-      if (!seesWholesale(receiver)) throw forbidden('This price is for a Commercial Seller who has paid the 5 USDT monthly fee.');
-    }
-    if (user.book === 'DIASPORA' && ad.side === 'SELL') throw forbidden('People outside Haiti send USDT to their family. They do not buy it here. Choose Entrepreneur to buy and sell.', 'SELL_ONLY');
+    // A new Resevwa Goud offer: Entrepreneurs first, then everyone.
+    if (ad.public_at && new Date(ad.public_at) > new Date() && !(await biz.state(user, c)).active)
+      throw forbidden('Entrepreneurs see this offer first. It opens to everyone at ' + new Date(ad.public_at).toISOString().slice(11, 16) + ' (UTC).', 'FIRST_LOOK');
+    // People outside Haiti send gourdes home; they do not buy USDT here, unless they open an Entrepreneur account.
+    if (user.book === 'DIASPORA' && ad.side === 'SELL' && !biz.isEntrepreneur(user)) throw forbidden('People outside Haiti use Resevwa Goud to send gourdes home. To buy USDT too, open an Entrepreneur account.', 'SELL_ONLY');
 
     // The owner is away (Offline): nobody can order, but people can reserve and are told when the owner is back.
     if (reservations.isOffline(owner)) throw conflict('The seller is offline until ' + new Date(owner.away_until).toISOString().slice(0, 16).replace('T', ' ') + ' (UTC). You can reserve now and we tell you when they are online.', 'OWNER_OFFLINE');

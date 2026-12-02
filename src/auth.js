@@ -56,6 +56,8 @@ export async function auth(req, _res, next) {
     if (u.banned) throw forbidden('Account is frozen or banned.');
     if (u.suspended_until && new Date(u.suspended_until) > new Date()) throw forbidden('Account is suspended until ' + new Date(u.suspended_until).toISOString().slice(0, 10) + '.');
     req.user = u;
+    // "Seen recently": Entrepreneurs who are around get the first look at new Resevwa Goud offers.
+    if (!u.last_seen_at || Date.now() - new Date(u.last_seen_at).getTime() > 5 * 60000) q('UPDATE users SET last_seen_at=now() WHERE id=$1', [u.id]).catch(() => {});
     next();
   } catch (e) { next(e); }
 }

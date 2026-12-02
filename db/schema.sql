@@ -84,7 +84,7 @@ CREATE TABLE kyc_files (
   id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id    uuid NOT NULL REFERENCES users(id),
   kyc_id     uuid REFERENCES kyc(id),
-  kind       text NOT NULL CONSTRAINT kyc_files_kind_check CHECK (kind IN ('FRONT', 'BACK', 'VIDEO', 'FACE1', 'FACE2', 'FACE3')),
+  kind       text NOT NULL CONSTRAINT kyc_files_kind_check CHECK (kind IN ('FRONT', 'BACK', 'VIDEO', 'FACE1', 'FACE2', 'FACE3', 'SELFIE')),
   mime       text NOT NULL,
   size       int NOT NULL,
   data       bytea NOT NULL,
@@ -472,3 +472,14 @@ ALTER TABLE users ADD COLUMN addr_city text;
 ALTER TABLE users ADD COLUMN birth_date date;
 ALTER TABLE users ADD COLUMN fee_credit numeric(18,6) NOT NULL DEFAULT 0;
 ALTER TABLE users ADD COLUMN fee_credit_used numeric(18,6) NOT NULL DEFAULT 0;
+
+-- Resevwa Goud and Entrepreneurs (Dec 2026).
+ALTER TABLE ads ADD COLUMN public_at timestamptz NOT NULL DEFAULT now();  -- before this time only Entrepreneurs see the ad
+ALTER TABLE ads ADD COLUMN sender boolean NOT NULL DEFAULT false;        -- a Resevwa Goud offer (price set by the app)
+ALTER TABLE users ADD COLUMN entrepreneur_at timestamptz;                -- when the person opened the Entrepreneur account (first month free)
+ALTER TABLE users ADD COLUMN last_seen_at timestamptz;
+ALTER TABLE users ADD COLUMN sent_before boolean;                        -- signup questions
+ALTER TABLE users ADD COLUMN sent_with text;
+ALTER TABLE users ADD COLUMN sent_fee_100 numeric(10,2);
+ALTER TABLE users ADD COLUMN survey_at timestamptz;
+ALTER TABLE users ADD COLUMN gas_sent_at timestamptz;

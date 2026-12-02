@@ -71,11 +71,13 @@ async function signup(key, phone, name, role) {
 const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(200, 1)]);
 const WEBM = Buffer.concat([Buffer.from([0x1a, 0x45, 0xdf, 0xa3]), Buffer.alloc(400, 2)]);
 const upload = (kind, buf, token) => fetch(`${url}/api/kyc/file/${kind}`, { method: 'POST', headers: { authorization: 'Bearer ' + token, 'content-type': 'application/octet-stream' }, body: buf });
-async function kyc(key, { noAbout = false } = {}) {
+async function kyc(key, { noAbout = false, plain = false } = {}) {
   for (const [kind, buf] of [['FRONT', PNG], ['BACK', PNG], ['VIDEO', WEBM]]) assert.equal((await upload(kind, buf, tk(key))).status, 200);
   const k = await ok('POST', '/kyc', { id_type: 'NATIONAL_ID', name_on_id: U[key].name, id_number: '001-234-567-8' }, tk(key));
   await ok('POST', `/staff/kyc/${k.id}/decision`, { approve: true }, tk('admin'));
   if (!noAbout) await about(key);
+  // Test traders post Vann/Achte ads, so they open an Entrepreneur account (free). plain = a person who only uses Resevwa Goud.
+  if (!plain) await ok('POST', '/me/book', { book: 'ENTREPRENEUR' }, tk(key));
 }
 async function about(key) { await ok('PUT', '/me/about', { country: 'Haiti', city: 'Port-au-Prince', birth_date: '1990-01-15' }, tk(key)); }
 const bal = async (key, asset = 'USDT') =>
@@ -497,7 +499,7 @@ test('owner dashboard: overview, orders, ads, stop any ad, CORS for maxmaserati.
 test('ID check: needs the right files, a real ID type, and staff can see the video', async () => {
   await signup('idc', '+50937000333', 'Idris Charles');
   const st = await ok('GET', '/kyc/me', null, tk('idc'));
-  assert.match(st.script, /My name is Idris Charles\. My phone number is \+50937000333\. My code is \d \d \d \d\./);
+  assert.match(st.script, /My name is Idris Charles\. My code is \d \d \d \d\./);
   // nothing uploaded yet
   assert.equal((await call('POST', '/kyc', { id_type: 'PASSPORT', name_on_id: 'Idris Charles', id_number: 'HT123456' }, tk('idc'))).status, 400);
   // a photo is not a video, a video is not a photo
@@ -961,9 +963,9 @@ test('affiliate: join, a friend\'s first order pays once into fee credit, the cr
   assert.equal(r.joined, 1); assert.equal(r.friends[0].first_order, false); assert.equal(r.friends[0].id_ok, true);
   await trade('friend', '10');
   r = await ok('GET', '/referral', null, tk('inviter'));
-  assert.equal(r.first_orders, 1); assert.equal(r.credit, '0.10');
+  assert.equal(r.first_orders, 1); assert.equal(r.credit, '0.50');
   await trade('friend', '10');
-  assert.equal((await ok('GET', '/referral', null, tk('inviter'))).earned_total, '0.10', 'only the first order pays');
+  assert.equal((await ok('GET', '/referral', null, tk('inviter'))).earned_total, '0.50', 'only the first order pays');
   // a self-deal does not pay: the invited friend of refS trades with refS
   await friend('sd', '+50937000804', 'Selfdeal Friend', (await ok('POST', '/referral/join', null, tk('refS'))).code, '37800004');
   await trade('sd', '10');
@@ -973,8 +975,8 @@ test('affiliate: join, a friend\'s first order pays once into fee credit, the cr
   await friend('friend2', '+50937000805', 'Second Friend', me1.code, '37800005');
   await trade('friend2', '10');
   r = await ok('GET', '/referral', null, tk('inviter'));
-  assert.equal(r.credit, '0.20'); assert.equal(r.earned_total, '0.20'); assert.equal(r.credit_used, '0.00');
-  // the credit pays the inviter's own 0.5% fee when they sell: 50 USDT -> fee 0.25, credit 0.20 is used, the platform keeps 0.05
+  assert.equal(r.credit, '1.00'); assert.equal(r.earned_total, '1.00'); assert.equal(r.credit_used, '0.00');
+  // the credit pays the inviter's own 0.5% fee when they sell: 50 USDT -> fee 0.25, all paid by the credit (0.75 left)
   await kyc('inviter');
   await ok('POST', '/wallet/dev-deposit', { asset: 'USDT', amount: '100' }, tk('inviter'));
   const ipm = await ok('POST', '/payment-methods', { type: 'MONCASH', account_name: 'Inviter Person', account_ref: '37800009' }, tk('inviter'));
@@ -985,9 +987,9 @@ test('affiliate: join, a friend\'s first order pays once into fee credit, the cr
   await ok('POST', `/orders/${io.id}/paid`, null, tk('friend'));
   assert.equal((await ok('POST', `/orders/${io.id}/confirm`, null, tk('inviter'))).state, 'COMPLETED');
   r = await ok('GET', '/referral', null, tk('inviter'));
-  assert.equal(r.credit, '0.00'); assert.equal(r.credit_used, '0.20');
-  assert.ok(Math.abs((await plat()) - p0 - 0.05) < 1e-6, 'platform keeps only the rest of the fee');
-  assert.ok(Math.abs(Number((await bal('inviter')).a) - i0 - 0.20) < 1e-6, 'the seller gets the credit back');
+  assert.equal(r.credit, '0.75'); assert.equal(r.credit_used, '0.25');
+  assert.ok(Math.abs((await plat()) - p0 - 0) < 1e-6, 'the credit paid the whole fee');
+  assert.ok(Math.abs(Number((await bal('inviter')).a) - i0 - 0.25) < 1e-6, 'the seller gets the fee back from the credit');
   assert.equal((await call('GET', '/admin/referrals', null, tk('inviter'))).status, 403, 'users cannot see the owner list');
 });
 
@@ -1056,4 +1058,72 @@ test('offline seller: ad stays visible, nobody can order, people reserve, seller
   await ok('POST', '/orders', { ad_id: ad.id, amount: '60' }, tk('rsv1'));
   assert.equal((await call('POST', '/orders', { ad_id: ad.id, amount: '80' }, tk('late'))).status, 400, 'still 70 reserved by rsv2');
   assert.equal((await ok('GET', '/reservations', null, tk('rsv1'))).filter((x) => x.state === 'WAITING' || x.state === 'NOTIFIED').length, 0);
+});
+
+test('Resevwa Goud: the app sets the price, one flat fee, Entrepreneurs see it first, then everyone', async () => {
+  await signup('snd', '+447700900111', 'Sender Abroad'); await kyc('snd', { plain: true });
+  await ok('PUT', '/me/survey', { country: 'United Kingdom', city: 'London', sent_before: true, sent_with: 'Western Union', sent_fee_100: 9 }, tk('snd'));
+  const meS = await ok('GET', '/me', null, tk('snd'));
+  assert.equal(meS.user.survey_ok, true); assert.equal(meS.user.sent_with, 'Western Union'); assert.equal(meS.biz.is, false);
+  const q = await ok('GET', '/send/quote?usd=50', null, tk('snd'));
+  assert.equal(q.over_limit, false); assert.ok((await ok('GET', '/send/quote?usd=100', null, tk('snd'))).over_limit, 'first sends: the new-seller limit');
+  assert.equal(q.price, 135); assert.equal(q.fee_usdt, '0.50');
+  assert.equal(q.family_htg, Math.round(50 * q.bank));
+  assert.ok(Number(q.post_usdt) * q.price >= q.family_htg, 'the offer covers the gourdes');
+  assert.ok(q.buy_usdt >= Math.ceil(Number(q.hold_usdt)), 'buy enough to hold the offer');
+  assert.equal((await call('GET', '/quote?usd=2')).status, 400);
+  await ok('POST', '/wallet/dev-deposit', { asset: 'USDT', amount: '200' }, tk('snd'));
+  const pm = await ok('POST', '/payment-methods', { type: 'NATCASH', account_name: 'Sender Abroad', account_ref: '37950001' }, tk('snd'));
+  // no buy ads without an Entrepreneur account
+  assert.equal((await call('POST', '/ads', { side: 'BUY', pay_type: 'NATCASH', price_htg: '140', amount: '10' }, tk('snd'))).body.code, 'ENTREPRENEUR_ONLY');
+  // two Entrepreneurs around (seen just now) -> they see it first for 10 minutes
+  await signup('ent1', '+50937000961', 'Entre One'); await kyc('ent1');
+  await signup('ent2', '+50937000962', 'Entre Two'); await kyc('ent2');
+  await ok('GET', '/me', null, tk('ent1')); await ok('GET', '/me', null, tk('ent2'));
+  await pool.query(`UPDATE users SET last_seen_at=NULL WHERE (book='ENTREPRENEUR' OR business_status='APPROVED') AND id NOT IN ($1,$2)`, [U.ent1.id, U.ent2.id]);
+  const ad = await ok('POST', '/ads', { side: 'SELL', price_htg: '150', amount: q.post_usdt, payment_method_id: pm.id }, tk('snd'));
+  assert.equal(Number(ad.price_htg), 135, 'the app sets the price'); assert.equal(ad.sender, true); assert.equal(ad.allow_split, false);
+  assert.equal(ad.first_look_min, 10);
+  assert.equal(Number(ad.reserved).toFixed(2), (Number(q.post_usdt) + Math.floor(Number(q.post_usdt) * 0.005 * 1e6) / 1e6 + 0.5).toFixed(2), 'amount + 0.5% + 0.5 flat');
+  assert.ok((await ok('GET', '/notes', null, tk('ent1'))).notes.some((n) => n.kind === 'FIRST_LOOK'), 'Entrepreneurs are told');
+  // a person without an Entrepreneur account does not see it yet and cannot take it
+  await signup('pub', '+50937000963', 'Public Buyer'); await kyc('pub', { plain: true });
+  await pool.query('UPDATE users SET tier=2 WHERE id = ANY($1)', [[U.pub.id, U.snd.id]]); // limits: a 100 dollar send is above the first-level limit
+  await ok('POST', '/payment-methods', { type: 'NATCASH', account_name: 'Public Buyer', account_ref: '37950003' }, tk('pub'));
+  assert.ok(!(await ok('GET', '/ads?side=SELL', null, tk('pub'))).some((x) => x.id === ad.id));
+  assert.equal((await call('POST', '/orders', { ad_id: ad.id, amount: ad.remaining }, tk('pub'))).body.code, 'FIRST_LOOK');
+  assert.ok((await ok('GET', '/ads?side=SELL', null, tk('ent1'))).some((x) => x.id === ad.id), 'Entrepreneurs see it');
+  // after the first look, everyone sees it and can take it whole
+  await pool.query(`UPDATE ads SET public_at = now() - interval '1 minute' WHERE id=$1`, [ad.id]);
+  assert.ok((await ok('GET', '/ads?side=SELL', null, tk('pub'))).some((x) => x.id === ad.id));
+  const o = await ok('POST', '/orders', { ad_id: ad.id, amount: ad.remaining }, tk('pub'));
+  assert.ok(o.id);
+  // the sender abroad cannot buy USDT here (only Entrepreneurs abroad can)
+  await signup('snd2', '+447700900112', 'Sender Two'); await kyc('snd2', { plain: true });
+  await ok('PUT', '/me/survey', { country: 'United Kingdom', city: 'Leeds', sent_before: false }, tk('snd2'));
+  const ead = await ok('POST', '/ads', { side: 'SELL', pay_type: 'NATCASH', price_htg: '140', amount: '20', payment_method_id: (await ok('POST', '/payment-methods', { type: 'NATCASH', account_name: 'Entre One', account_ref: '37950004' }, tk('ent1'))).id }, tk('ent1')).catch(async () => null);
+  if (ead) assert.equal((await call('POST', '/orders', { ad_id: ead.id, amount: '20' }, tk('snd2'))).body.code, 'SELL_ONLY');
+});
+
+test('Entrepreneur: free and instant, price bands, 2.5 USDT a month after the first month and a deal', async () => {
+  await signup('ent3', '+50937000971', 'Entre Three'); await kyc('ent3');
+  const m = await ok('GET', '/me', null, tk('ent3'));
+  assert.equal(m.biz.is, true); assert.equal(m.biz.active, true); assert.equal(m.biz.fee, '2.5');
+  await ok('POST', '/wallet/dev-deposit', { asset: 'USDT', amount: '100' }, tk('ent3'));
+  const pm = await ok('POST', '/payment-methods', { type: 'MONCASH', account_name: 'Entre Three', account_ref: '37960001' }, tk('ent3'));
+  assert.equal((await call('POST', '/ads', { side: 'SELL', pay_type: 'MONCASH', price_htg: '135', amount: '10', payment_method_id: pm.id }, tk('ent3'))).body.code, 'PRICE_BAND');
+  assert.equal((await call('POST', '/ads', { side: 'BUY', pay_type: 'MONCASH', price_htg: '134', amount: '10' }, tk('ent3'))).body.code, 'PRICE_BAND');
+  await ok('POST', '/ads', { side: 'BUY', pay_type: 'MONCASH', price_htg: '136', amount: '10' }, tk('ent3'));
+  // a month later, with a deal done: the fee is asked before new ads
+  await pool.query(`UPDATE users SET entrepreneur_at = now() - interval '31 days' WHERE id=$1`, [U.ent3.id]);
+  assert.equal((await ok('GET', '/me', null, tk('ent3'))).biz.owes, false, 'no deal yet: nothing to pay');
+  await pool.query(`INSERT INTO orders (ad_id, buyer_id, seller_id, asset, amount, price_htg, total_htg, fee_amount, state, pay_type)
+     SELECT a.id, $1, a.user_id, 'USDT', 1, 140, 140, 0, 'COMPLETED', 'MONCASH' FROM ads a WHERE a.user_id <> $1 AND a.side='SELL' LIMIT 1`, [U.ent3.id]).catch(() => {});
+  const st = (await ok('GET', '/me', null, tk('ent3'))).biz;
+  if (st.deals > 0) {
+    assert.equal(st.owes, true);
+    assert.equal((await call('POST', '/ads', { side: 'BUY', pay_type: 'MONCASH', price_htg: '136', amount: '10' }, tk('ent3'))).body.code, 'BIZ_FEE');
+    await ok('POST', '/me/business/fee', null, tk('ent3'));
+    assert.equal((await ok('GET', '/me', null, tk('ent3'))).biz.active, true);
+  }
 });

@@ -34,6 +34,8 @@ import * as rates from './services/rates.js';
 import * as referrals from './services/referrals.js';
 import * as reservations from './services/reservations.js';
 import * as bands from './bands.js';
+import * as biz2 from './services/entrepreneur.js';
+import * as sendq from './services/send.js';
 import { readToken } from './auth.js';
 
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res)).then((v) => { if (v !== undefined) res.json(v); }).catch(next);
@@ -213,6 +215,9 @@ api.get('/alerts/off', wrap(async (req, res) => {
 }));
 
 // Everything below needs login.
+// The send calculator on the public page (no login): no balance is counted.
+api.get('/quote', wrap(async (req) => sendq.quote(req.query.usd, null)));
+
 api.use(auth);
 
 // ---------- notifications (the bell) and new-ad emails ----------
@@ -230,6 +235,7 @@ api.get('/referral', wrap(async (req) => referrals.mine(req.user)));
 api.post('/referral/join', wrap(async (req) => referrals.join(req.user)));
 api.get('/me', wrap(async (req) => ({
   user: users.publicUser(req.user),
+  biz: await biz2.state(req.user),
   wallet: await wallet.balances({ query: q }, req.user.id),
   wallets: (await q('SELECT addr, name FROM user_wallets WHERE user_id=$1 ORDER BY created_at', [req.user.id])).rows
     .map((w) => ({ ...w, active: !!req.user.wallet_addr && w.addr.toLowerCase() === req.user.wallet_addr.toLowerCase() })),
@@ -283,6 +289,9 @@ api.post('/me/business', wrap(async (req) => biz.apply(req.user, req.body || {})
 api.post('/me/business/fee', wrap(async (req) => biz.payMonth(req.user)));
 api.post('/me/book', wrap(async (req) => users.setBook(req.user, req.body?.book)));
 api.delete('/me/business', wrap(async (req) => biz.leave(req.user)));
+api.put('/me/survey', wrap(async (req) => users.setSurvey(req.user, req.body || {})));
+api.get('/send/quote', wrap(async (req) => sendq.quote(req.query.usd, req.user)));
+api.post('/wallet/gas', wrap(async (req) => sendq.gas(req.user)));
 api.put('/me/about', wrap(async (req) => users.setAbout(req.user, req.body || {})));
 api.put('/me/profile', wrap(async (req) => users.setProfile(req.user, req.body || {})));
 api.post('/me/accept-terms', wrap(async (req) => users.acceptTerms(req.user)));

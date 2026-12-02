@@ -148,9 +148,9 @@ function livenessCapture(opt) {
       if (Date.now() - stepAt > 900) next('right');
     } else if (step === 'read') {
       const spent = (Date.now() - stepAt) / 1000;
-      say('Hold your ID next to your face and read the sentence out loud.', spent < 12 ? 'Take your time. Read slowly.' : 'Press the green button when you finish.');
-      if (spent > 12) doneBtn.classList.remove('hidden');
-      if (spent > 45) finishReading();
+      say('Say the sentence out loud: your name and the code.', spent < 4 ? 'Once, clearly.' : 'Press the green button when you finish.');
+      if (spent > 4) doneBtn.classList.remove('hidden');
+      if (spent > 25) finishReading();
     }
   }
   function finishReading() { if (done.read) return; mark('read'); say('Done. Sending…', ''); setOval('good'); doneBtn.classList.add('hidden'); finish(); }

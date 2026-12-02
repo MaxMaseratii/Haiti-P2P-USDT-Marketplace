@@ -73,7 +73,7 @@ export function similarity(a, b) {
 export async function judge(k, user, seen) {
   const F = seen.faces || {}, checks = [];
   const add = (key, ok, label, detail = '', blocking = true) => checks.push({ key, ok, label, detail, blocking });
-  const frames = ['FACE1', 'FACE2', 'FACE3'].map((x) => F[x]).filter((f) => f && f.found && f.emb);
+  const frames = ['FACE1', 'FACE2', 'FACE3', 'SELFIE'].map((x) => F[x]).filter((f) => f && f.found && f.emb); // SELFIE: the live photo taken in the app
   const idFace = F.FRONT && F.FRONT.found && F.FRONT.emb ? F.FRONT : null;
 
   add('frames', frames.length >= 2, 'Face pictures taken during the video', frames.length + ' of 3' + (frames.length < 2 ? ' (old phone or upload: no live pictures)' : ''));

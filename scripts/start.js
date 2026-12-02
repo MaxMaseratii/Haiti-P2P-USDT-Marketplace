@@ -130,6 +130,9 @@ for (const sql of [
   'CREATE INDEX IF NOT EXISTS notifications_user ON notifications (user_id, created_at DESC)',
   // Users who joined before alerts existed: start their alerts from now, not from the day they joined.
   'UPDATE users SET alerts_sent_at = now() WHERE alerts_sent_at IS NULL AND created_at < now() - interval \'1 day\'',
+  // First ID level: room for a 100 USDT exchange (100 x 145 = 14,500 gourdes) per order.
+  'UPDATE tier_limits SET max_order_htg = 15000 WHERE tier = 1 AND max_order_htg = 10000',
+  'UPDATE tier_limits SET max_daily_htg = 30000 WHERE tier = 1 AND max_daily_htg = 25000',
   // The live photo (SELFIE) taken in the app before the short video.
   'ALTER TABLE kyc_files DROP CONSTRAINT IF EXISTS kyc_files_kind_check',
   "ALTER TABLE kyc_files ADD CONSTRAINT kyc_files_kind_check CHECK (kind IN ('FRONT','BACK','VIDEO','FACE1','FACE2','FACE3','SELFIE'))",

@@ -192,7 +192,7 @@ function renderNav() {
       item('home', 'grid', 'Dashboard'),
       item('send', 'send', 'Get gourdes in Haiti'),
       item('market', 'chart', 'MarketPlace'),
-      item('ads', 'megaphone', u.entrepreneur ? 'Ads' : 'My sends')),
+      item('ads', 'megaphone', u.entrepreneur ? 'Ads' : 'My exchanges')),
     h('div', { class: 'slabel' }, t('Account')),
     h('nav', { class: 'snav' },
       item('profile', 'user', 'My account'),
@@ -216,7 +216,7 @@ function renderNav() {
 
   // ---- phone: a bank-app style bar at the bottom ----
   tabs.replaceChildren(...(u.entrepreneur ? [['home', 'grid', 'Dashboard'], ['market', 'chart', 'MarketPlace'], ['ads', 'megaphone', 'Ads'], ['profile', 'user', 'Profile']]
-    : [['home', 'grid', 'Dashboard'], ['send', 'send', 'Send'], ['market', 'chart', 'MarketPlace'], ['profile', 'user', 'Profile']])
+    : [['home', 'grid', 'Dashboard'], ['send', 'send', 'Exchange'], ['market', 'chart', 'MarketPlace'], ['profile', 'user', 'Profile']])
     .map(([k, ic, label]) => h('button', { class: curKey === k || (k === 'profile' && String(curKey).startsWith('profile')) ? 'on' : '', onclick: () => go(k) }, h('span', { class: 'ti' }, icon(ic)), h('span', {}, t(label)))));
 }
 

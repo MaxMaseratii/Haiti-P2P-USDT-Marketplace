@@ -325,7 +325,7 @@ CREATE TABLE wallet_balances (
 
 INSERT INTO tier_limits (tier, max_order_htg, max_daily_htg, max_open_orders) VALUES
   (0, 0, 0, 0),
-  (1, 10000, 25000, 1),
+  (1, 15000, 30000, 1),
   (2, 50000, 150000, 3),
   (3, 250000, 750000, 5);
 

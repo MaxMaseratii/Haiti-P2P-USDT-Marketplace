@@ -180,7 +180,7 @@ export async function setAbout(user, { country, city, birth_date }) {
 
 export async function setProfile(user, { display_name, bio, avatar, cover, department, area, response_min }) {
   const dn = String(display_name ?? '').trim(), b = String(bio ?? '').trim(), ar = String(area ?? '').trim();
-  if (dn && (dn.length < 2 || dn.length > 40)) throw bad('Public name must be 2 to 40 letters.');
+  if (dn && (dn.length < 2 || dn.length > 70)) throw bad('Public name must be 2 to 70 letters.');
   if (b.length > 300) throw bad('About text is too long (max 300).');
   if (ar.length > 60) throw bad('Area is too long (max 60).');
   if (NO_CONTACT.test(dn) || NO_CONTACT.test(b) || NO_CONTACT.test(ar)) throw bad('No links, emails or phone numbers in your profile. Keep trades in the app.');

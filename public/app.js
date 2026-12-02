@@ -690,7 +690,8 @@ async function publicProfileView(app, id) {
     h('div', { class: 'card pp-head oncover' },
       h('div', { class: 'pp-av' }, avatarEl(p.id, p.name, p.has_avatar, 'xl'), p.id_verified ? h('span', { class: 'pp-tick', title: 'ID verified' }, '✓') : null),
       h('div', { class: 'pp-id' },
-        h('h1', {}, p.name),
+        h('h1', {}, p.name.split(' · ')[0]),
+        p.name.includes(' · ') ? h('div', { class: 'pp-role' }, p.name.split(' · ').slice(1).join(' · ')) : null,
         repBadges(p, true),
         h('div', { class: 'pp-meta' },
           p.department ? h('span', {}, '📍 ' + (p.area ? p.area + ', ' : '') + p.department) : null,
@@ -1681,17 +1682,25 @@ async function businessCard(u) {
   let photo, rmin = u.response_min || null;
   // The name people see: the business name, the person's own name, or both ("Deal509 · Marie Joseph").
   const SEP = ' · ';
-  const both0 = !!u.display_name && u.display_name.endsWith(SEP + u.full_name);
-  let nameMode = !u.display_name ? 'mine' : both0 ? 'both' : 'biz';
-  const pub = h('input', { value: both0 ? u.display_name.slice(0, -(SEP + u.full_name).length) : (u.display_name || ''), placeholder: 'Deal509', maxlength: 40 });
+  // "Deal509 · CEO: Marie Joseph": the business, then the person's role and name.
+  const dn0 = u.display_name || '', cut0 = dn0.indexOf(SEP);
+  const both0 = cut0 > 0 && dn0.endsWith(u.full_name);
+  let nameMode = !dn0 ? 'mine' : both0 ? 'both' : 'biz';
+  const role0 = both0 ? dn0.slice(cut0 + SEP.length, dn0.length - u.full_name.length).replace(/:\s*$/, '').trim() : 'CEO';
+  const pub = h('input', { value: both0 ? dn0.slice(0, cut0) : dn0, placeholder: 'Deal509', maxlength: 40 });
+  const ROLES = ['CEO', L3({ en: 'Owner', fr: 'Propriétaire', ht: 'Pwopriyetè' }), L3({ en: 'Manager', fr: 'Gérant', ht: 'Manadjè' }), L3({ en: 'Agent', fr: 'Agent', ht: 'Ajan' })];
+  const role = h('select', {}, h('option', { value: '' }, L3({ en: 'No title', fr: 'Sans titre', ht: 'San tit' })), [...new Set([...ROLES, role0].filter(Boolean))].map((r) => h('option', { value: r }, r)));
+  role.value = role0;
+  const roleRow = h('div', {}, h('label', {}, L3({ en: 'Your title', fr: 'Votre titre', ht: 'Tit ou' })), role);
   const nameChips = h('div', { class: 'schips' });
   const namePrev = h('p', { class: 'mute small nt' });
-  const shownName = () => { const b = pub.value.trim(); return nameMode === 'mine' || !b ? '' : nameMode === 'both' ? (b + SEP + u.full_name).slice(0, 40) : b; };
+  const shownName = () => { const b = pub.value.trim(); return nameMode === 'mine' || !b ? '' : nameMode === 'both' ? b + SEP + (role.value ? role.value + ': ' : '') + u.full_name : b; };
   const paintName = () => {
     nameChips.replaceChildren(...[['biz', 'Business name'], ['mine', 'My name'], ['both', 'Both']].map(([k, l]) => h('button', { type: 'button', class: 'schip' + (k === nameMode ? ' on' : ''), onclick: () => { nameMode = k; paintName(); } }, t(l))));
-    pub.classList.toggle('hidden', nameMode === 'mine');
+    pub.classList.toggle('hidden', nameMode === 'mine'); roleRow.classList.toggle('hidden', nameMode !== 'both');
     namePrev.textContent = L3({ en: 'People see: ', fr: 'Les gens voient : ', ht: 'Moun yo wè: ' }) + (shownName() || u.full_name);
   };
+  role.addEventListener('change', () => paintName());
   pub.addEventListener('input', () => paintName());
   const bio = h('textarea', { rows: 3, maxlength: 300, placeholder: 'Tell buyers why to trade with you: your hours, how fast you answer, your experience. No phone numbers or links.' }, u.bio || '');
   const dep = h('select', {}, h('option', { value: '' }, '—'), (cfg.departments || []).map((d) => h('option', { value: d, selected: d === u.department }, d)));
@@ -1729,7 +1738,7 @@ async function businessCard(u) {
       h('b', {}, '📸 ' + t('Profile photo')),
       h('p', { class: 'mute small' }, t('Your face or your business logo. People trust a real face: profiles with a photo get more orders.')),
       h('div', { class: 'gactions' }, h('label', { class: 'btn sm filebtn' }, pick(true), 'Take a selfie'), h('label', { class: 'btn alt sm filebtn' }, pick(false), 'Choose a photo')))),
-    h('label', {}, t('Name people see')), nameChips, pub, namePrev,
+    h('label', {}, t('Name people see')), nameChips, pub, roleRow, namePrev,
     h('label', {}, 'About you'), bio,
     h('div', { class: 'row' }, h('div', {}, h('label', {}, 'Department'), dep), h('div', {}, h('label', {}, 'City or area'), area)),
     h('label', {}, 'How fast do you usually answer an order?'), chips,

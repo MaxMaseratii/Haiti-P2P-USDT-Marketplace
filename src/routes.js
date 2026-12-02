@@ -38,6 +38,7 @@ import * as bands from './bands.js';
 import * as biz2 from './services/entrepreneur.js';
 import * as sendq from './services/send.js';
 import { readToken } from './auth.js';
+import * as insights from './services/insights.js';
 
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res)).then((v) => { if (v !== undefined) res.json(v); }).catch(next);
 
@@ -199,6 +200,12 @@ api.get('/cover/:id', wrap(async (req, res) => {
   res.set('Content-Type', a.cover_mime).set('Cache-Control', 'public, max-age=300').send(a.cover);
 }));
 
+// Page events for the owner insights (logged in or not). Small, and never fails the page.
+api.post('/t', wrap(async (req) => {
+  const h = req.headers.authorization || '', tk = h.startsWith('Bearer ') ? readToken(h.slice(7)) : null;
+  return insights.track(tk ? tk.uid : null, req.body || {});
+}));
+
 // Help: anyone can write to the team (logged in or not). Logged in = we know who it is.
 api.post('/help/ask', otp.ipLimit, wrap(async (req) => {
   const h = req.headers.authorization || '', tk = h.startsWith('Bearer ') ? readToken(h.slice(7)) : null;
@@ -233,7 +240,7 @@ api.post('/auth/handoff/redeem', wrap(async (req) => {
 }));
 
 // The send calculator on the public page (no login): no balance is counted.
-api.get('/quote', wrap(async (req) => sendq.quote(req.query.usd, null)));
+api.get('/quote', wrap(async (req) => { insights.calc(null, req.query.usd); return sendq.quote(req.query.usd, null); }));
 
 api.use(auth);
 
@@ -316,7 +323,7 @@ api.post('/auth/handoff', wrap(async (req) => {
 }));
 api.put('/me/survey', wrap(async (req) => users.setSurvey(req.user, req.body || {})));
 api.put('/me/agent', wrap(async (req) => users.setAgent(req.user, req.body || {})));
-api.get('/send/quote', wrap(async (req) => sendq.quote(req.query.usd, req.user)));
+api.get('/send/quote', wrap(async (req) => { insights.calc(req.user.id, req.query.usd); return sendq.quote(req.query.usd, req.user); }));
 api.post('/wallet/gas', wrap(async (req) => sendq.gas(req.user)));
 api.put('/me/about', wrap(async (req) => users.setAbout(req.user, req.body || {})));
 api.put('/me/photo', wrap(async (req) => users.setPhoto(req.user, req.body?.avatar)));
@@ -486,6 +493,8 @@ admin.get('/overview', wrap(async () => {
     server: { escrow_mode: config.escrowMode, sms: config.smsProvider, network: config.escrowNetwork,
       fee_rate: config.feeRate, commit: (process.env.RENDER_GIT_COMMIT || '').slice(0, 7) || null, started_at: started, owner_code_set: /^\d{6}$/.test(config.adminLoginCode) } };
 }));
+admin.get('/insights', wrap(async () => insights.insights()));
+admin.post('/nudge', wrap(async (req) => insights.nudge(req.user, req.body?.group, req.body?.message)));
 admin.get('/orders', wrap(async (req) => (await q(
   `SELECT o.id, o.state, o.asset, o.amount::text, o.total_htg::text, o.price_htg::text, o.created_at, o.updated_at, o.pay_reference,
           COALESCE(b.display_name, b.full_name) buyer, COALESCE(s.display_name, s.full_name) seller, pm.type pay_type

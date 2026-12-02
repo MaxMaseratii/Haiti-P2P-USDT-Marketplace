@@ -493,3 +493,8 @@ CREATE TABLE login_handoffs (code text PRIMARY KEY, user_id uuid NOT NULL REFERE
 ALTER TABLE users ADD COLUMN is_agent boolean NOT NULL DEFAULT false;
 ALTER TABLE users ADD COLUMN agent_net text;
 ALTER TABLE users ADD COLUMN agent_code text;
+
+-- Page events for the owner insights.
+CREATE TABLE track_events (id bigserial PRIMARY KEY, at timestamptz NOT NULL DEFAULT now(), user_id uuid, anon text, kind text NOT NULL, page text, ms integer, data jsonb);
+CREATE INDEX track_events_at ON track_events (at);
+CREATE INDEX track_events_kind ON track_events (kind, at);

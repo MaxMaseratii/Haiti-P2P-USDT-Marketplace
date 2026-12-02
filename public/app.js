@@ -533,7 +533,7 @@ async function sharedAdView(app, id) {
       gone ? h('span', { class: 'pill' }, t('No longer available')) : h('span', { class: 'pill good' }, t('Open'))),
     h('div', { class: 'tcard' }, avatarEl(a.owner_id, a.owner_name, a.has_avatar),
       h('div', {}, h('b', {}, a.owner_name, a.id_verified ? h('span', { class: 'vtick', title: 'ID verified' }, '✓') : null), h('div', { class: 'mute' }, whoLine(a)), repBadges(a),
-        h('a', { href: '#u/' + a.owner_id, class: 'plink' }, t('See full profile, posters and reviews ›')))),
+        h('a', { href: '#u/' + a.owner_id, class: 'plink' }, t('See full profile and reviews ›')))),
     h('div', { class: 'sadprice' }, h('div', { class: 'lab' }, t('Price')), h('div', { class: 'price' }, money(P), h('small', {}, ' HTG')), h('div', { class: 'mute' }, h('span', {}, t('for 1')), ' ' + a.asset)),
     h('div', { class: 'kv' }, kv([[t('Available'), `${usd2(a.remaining)} ${a.asset}  (≈ ${money(Number(a.remaining) * P, 0)} HTG)`],
       [t('Per order'), a.allow_split === false ? t('All at once') : `${money(a.min_order_htg, 0)} – ${money(a.max_order_htg, 0)} HTG`], [sell ? t('Seller accepts') : t('Buyer pays with'), pays.map((x) => PAY_NAME[x] || x).join(', ')]])),
@@ -704,8 +704,6 @@ async function publicProfileView(app, id) {
       stat(p.avg_release_min != null ? '~' + Math.max(1, p.avg_release_min) + ' min' : '—', t('Average release')),
       stat(p.rating ? Number(p.rating).toFixed(1) + '★' : '—', `${p.ratings_count} ${t('reviews')}`),
       stat(p.volume ? usd2(p.volume) : '0', t('USDT traded'))),
-    p.posters.length ? h('div', { class: 'card' }, h('h3', { class: 'ct' }, t('Business posters')),
-      h('div', { class: 'posters' }, p.posters.map((pid) => h('button', { class: 'poster', onclick: () => lightbox('/api/public/poster/' + pid) }, h('img', { src: '/api/public/poster/' + pid, alt: '', loading: 'lazy' }))))) : null,
     h('div', { class: 'card' }, h('h3', { class: 'ct' }, t('Active ads')), p.ads.length ? h('div', { class: 'pads' }, p.ads.map(adRow)) : h('p', { class: 'mute' }, t('No active ads right now.'))),
     scamRule(),
     h('div', { class: 'card' }, h('h3', { class: 'ct' }, t('Reviews')), p.reviews.length ? h('div', { class: 'reviews' }, p.reviews.map((rv) => h('div', { class: 'rev' },
@@ -874,7 +872,7 @@ function takeAd(a) {
     h('h2', {}, `${a.side === 'SELL' ? t('Buy USDT') : t('Sell USDT')} @ ${money(a.price_htg)} HTG`),
     h('div', { class: 'tcard' }, avatarEl(a.owner_id, a.owner_name, a.has_avatar),
       h('div', {}, h('b', {}, a.owner_name), h('div', { class: 'mute' }, whoLine(a) + ' · member since ' + new Date(a.member_since).toLocaleDateString([], { month: 'short', year: 'numeric' })), a.bio ? h('div', { class: 'bio' }, a.bio) : null, repBadges(a),
-        h('a', { href: '#u/' + a.owner_id, class: 'plink' }, 'See full profile, posters and reviews ›'))),
+        h('a', { href: '#u/' + a.owner_id, class: 'plink' }, 'See full profile and reviews ›'))),
     scamRule(true),
     a.side === 'SELL' && a.lock_mode === 'MATCH' ? h('div', { class: 'alertbar info' }, '⏳ ', h('b', {}, t('The USDT is not on hold yet.')),
       ' ', t('You do not both need to be here. You choose how long the seller has to transfer it. Do not pay until this page says it is on hold.')) : null,
@@ -1680,9 +1678,21 @@ function shrinkCover(file) {
 }
 
 async function businessCard(u) {
-  const pubP = await api('GET', '/public/profile/' + u.id).catch(() => ({ posters: [] }));
   let photo, rmin = u.response_min || null;
-  const pub = h('input', { value: u.display_name || '', placeholder: 'Optional. A company or trading name', maxlength: 40 });
+  // The name people see: the business name, the person's own name, or both ("Deal509 · Marie Joseph").
+  const SEP = ' · ';
+  const both0 = !!u.display_name && u.display_name.endsWith(SEP + u.full_name);
+  let nameMode = !u.display_name ? 'mine' : both0 ? 'both' : 'biz';
+  const pub = h('input', { value: both0 ? u.display_name.slice(0, -(SEP + u.full_name).length) : (u.display_name || ''), placeholder: 'Deal509', maxlength: 40 });
+  const nameChips = h('div', { class: 'schips' });
+  const namePrev = h('p', { class: 'mute small nt' });
+  const shownName = () => { const b = pub.value.trim(); return nameMode === 'mine' || !b ? '' : nameMode === 'both' ? (b + SEP + u.full_name).slice(0, 40) : b; };
+  const paintName = () => {
+    nameChips.replaceChildren(...[['biz', 'Business name'], ['mine', 'My name'], ['both', 'Both']].map(([k, l]) => h('button', { type: 'button', class: 'schip' + (k === nameMode ? ' on' : ''), onclick: () => { nameMode = k; paintName(); } }, t(l))));
+    pub.classList.toggle('hidden', nameMode === 'mine');
+    namePrev.textContent = L3({ en: 'People see: ', fr: 'Les gens voient : ', ht: 'Moun yo wè: ' }) + (shownName() || u.full_name);
+  };
+  pub.addEventListener('input', () => paintName());
   const bio = h('textarea', { rows: 3, maxlength: 300, placeholder: 'Tell buyers why to trade with you: your hours, how fast you answer, your experience. No phone numbers or links.' }, u.bio || '');
   const dep = h('select', {}, h('option', { value: '' }, '—'), (cfg.departments || []).map((d) => h('option', { value: d, selected: d === u.department }, d)));
   const area = h('input', { value: u.area || '', maxlength: 60, placeholder: 'City or area, e.g. Delmas, Cap-Haïtien, Miami' });
@@ -1695,24 +1705,11 @@ async function businessCard(u) {
     f.addEventListener('change', act(async () => { if (!f.files[0]) return; photo = await shrinkPhoto(f.files[0]); face.replaceChildren(h('div', { class: 'avatar xl' }, h('img', { src: photo, alt: '' }))); paintMeter(); })); return f; };
   const chips = h('div', { class: 'chips' }, (cfg.response_mins || [5, 10, 15, 30, 60]).map((m) => h('button', { type: 'button', class: 'chip' + (m === rmin ? ' on' : ''), onclick: (e) => {
     rmin = rmin === m ? null : m; chips.querySelectorAll('.chip').forEach((c) => c.classList.toggle('on', Number(c.dataset.m) === rmin)); paintMeter(); }, 'data-m': m }, SLA(m))));
-  let posters = [...(pubP.posters || [])];
-  const grid = h('div', { class: 'posters edit' });
-  const addIn = h('input', { type: 'file', accept: 'image/*', class: 'hidden', multiple: true });
-  addIn.addEventListener('change', act(async () => {
-    for (const f of [...addIn.files]) {
-      if (posters.length >= 6) { toast('Up to 6 posters.', true); break; }
-      const r = await api('POST', '/me/posters', { image: await shrinkPoster(f) }); posters.push(r.id);
-    }
-    addIn.value = ''; paintPosters(); paintMeter(); toast('Poster added.');
-  }));
-  const paintPosters = () => grid.replaceChildren(...posters.map((id) => h('div', { class: 'poster' }, h('img', { src: '/api/public/poster/' + id, alt: '', onclick: () => lightbox('/api/public/poster/' + id) }),
-    h('button', { class: 'pdel', title: 'Remove', onclick: act(async () => { await api('DELETE', '/me/posters/' + id); posters = posters.filter((x) => x !== id); paintPosters(); paintMeter(); }) }, '✕'))),
-    posters.length < 6 ? h('label', { class: 'poster add' }, addIn, h('span', {}, '＋'), h('small', {}, 'Add poster')) : null);
   const meter = h('div', { class: 'meter' }), tips = h('div', { class: 'mute small nt' });
   function paintMeter() {
-    const items = [[u.has_avatar || !!photo, { en: 'a profile photo', fr: 'une photo de profil', ht: 'yon foto pwofil' }], [(u.has_cover && cover !== null) || !!cover, { en: 'a cover photo', fr: 'une photo de couverture', ht: 'yon foto kouvèti' }], [!!pub.value.trim(), { en: 'a public name', fr: 'un nom public', ht: 'yon non piblik' }],
+    const items = [[u.has_avatar || !!photo, { en: 'a profile photo', fr: 'une photo de profil', ht: 'yon foto pwofil' }], [(u.has_cover && cover !== null) || !!cover, { en: 'a cover photo', fr: 'une photo de couverture', ht: 'yon foto kouvèti' }], [nameMode === 'mine' || !!pub.value.trim(), { en: 'a public name', fr: 'un nom public', ht: 'yon non piblik' }],
       [bio.value.trim().length >= 20, { en: 'a few words about you', fr: 'quelques mots sur vous', ht: 'kèk mo sou ou' }], [!!dep.value, { en: 'your area', fr: 'votre zone', ht: 'zòn ou' }],
-      [!!rmin, { en: 'your response time', fr: 'votre délai de réponse', ht: 'tan ou pran pou reponn' }], [posters.length > 0, { en: 'a business poster', fr: 'une affiche', ht: 'yon afich biznis' }]];
+      [!!rmin, { en: 'your response time', fr: 'votre délai de réponse', ht: 'tan ou pran pou reponn' }]];
     const done = items.filter((x) => x[0]).length, pct = Math.round(100 * done / items.length);
     meter.replaceChildren(h('div', { class: 'meter-bar' }, h('i', { style: `width:${pct}%` })), h('b', {}, pct + '%'));
     const miss = items.filter((x) => !x[0]).map((x) => L3(x[1]));
@@ -1720,25 +1717,24 @@ async function businessCard(u) {
       : L3({ en: 'Your profile is complete. Buyers love that.', fr: 'Votre profil est complet. Les acheteurs adorent.', ht: 'Pwofil ou konplè. Achtè yo renmen sa.' });
   }
   [pub, bio, dep, area].forEach((x) => x.addEventListener('input', paintMeter));
-  paintPosters(); paintMeter();
+  paintName(); paintMeter();
   return h('div', { class: 'card bizcard' },
     h('div', { class: 'bc-top' }, h('div', {}, h('h3', { class: 'ct' }, 'My business profile'), h('p', { class: 'mute' }, 'This is your shop window. Buyers check it before they trade.')),
       h('button', { class: 'btn alt sm', onclick: () => go('u/' + u.id) }, '👁 ' + t('See my public page'))),
     meter, tips,
-    h('label', {}, t('Cover photo (background)')), coverBox,
+    h('label', {}, t('Cover photo (background)')), h('p', { class: 'mute small' }, t('One picture only. It is the background of your page.')), coverBox,
     h('div', { class: 'gactions' }, h('label', { class: 'btn alt sm filebtn' }, coverIn, t('Choose a cover photo')),
       h('button', { class: 'btn alt sm', type: 'button', onclick: () => { cover = null; coverBox.className = 'coverbox'; coverBox.replaceChildren(h('span', {}, t('No cover photo'))); paintMeter(); } }, t('Remove'))),
     h('div', { class: 'facebox' }, face, h('div', {},
       h('b', {}, '📸 ' + t('Profile photo')),
       h('p', { class: 'mute small' }, t('Your face or your business logo. People trust a real face: profiles with a photo get more orders.')),
       h('div', { class: 'gactions' }, h('label', { class: 'btn sm filebtn' }, pick(true), 'Take a selfie'), h('label', { class: 'btn alt sm filebtn' }, pick(false), 'Choose a photo')))),
-    h('label', {}, 'Public name or company'), pub,
+    h('label', {}, t('Name people see')), nameChips, pub, namePrev,
     h('label', {}, 'About you'), bio,
     h('div', { class: 'row' }, h('div', {}, h('label', {}, 'Department'), dep), h('div', {}, h('label', {}, 'City or area'), area)),
     h('label', {}, 'How fast do you usually answer an order?'), chips,
-    h('label', {}, 'Business posters (up to 6)'), h('p', { class: 'mute small' }, 'Your flyer, your shop, your prices, your hours. No phone numbers or links: keep the deal in the app.'), grid,
     h('button', { class: 'btn big-btn', onclick: act(async () => {
-      await api('PUT', '/me/profile', { display_name: pub.value, bio: bio.value, avatar: photo, ...(cover !== undefined ? { cover } : {}), department: dep.value || null, area: area.value, response_min: rmin });
+      await api('PUT', '/me/profile', { display_name: shownName(), bio: bio.value, avatar: photo, ...(cover !== undefined ? { cover } : {}), department: dep.value || null, area: area.value, response_min: rmin });
       me = await api('GET', '/me'); toast('Profile saved.'); route();
     }) }, 'Save my profile'),
     u.business_status === 'APPROVED' ? h('div', { class: 'feebox' },

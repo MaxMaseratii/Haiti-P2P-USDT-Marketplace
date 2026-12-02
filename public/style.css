@@ -1460,3 +1460,8 @@ main:has(.hfoot) ~ .sitefoot { display:none; }
 .avedit { position:relative; cursor:pointer; display:inline-block; }
 .avcam { position:absolute; right:0; bottom:0; width:32px; height:32px; border-radius:50%; background:var(--brand); color:var(--brand-ink); display:grid; place-items:center; border:2px solid var(--card); }
 .avcam .ic svg { width:16px; height:16px; }
+
+/* deposit step: code to scan */
+.sqr{display:flex;flex-direction:column;align-items:center;gap:6px;margin:10px auto;padding:10px;background:#fff;border-radius:14px;width:max-content;max-width:100%;box-shadow:0 1px 0 rgba(0,0,0,.06),0 6px 18px rgba(0,0,0,.08)}
+.sqr img{width:190px;height:190px;image-rendering:pixelated;display:block}
+.sqr small{color:#333;font-size:12px}

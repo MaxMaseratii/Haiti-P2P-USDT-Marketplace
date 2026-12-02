@@ -74,6 +74,19 @@ async function route() {
   // Each draw gets its own box. If a newer draw starts, the old one writes into a box nobody sees.
   const app = h('div', { class: 'view' }); $('#app').replaceChildren(app);
   if (!cfg.escrow_mode) cfg = await fetch('/api/config').then((r) => r.json()).catch(() => ({}));
+  // Opened from the "Open in Binance" button: ?h= is a one-time code that logs this browser in, ?s= carries the exchange in progress.
+  if (!window.__handoff) {
+    window.__handoff = true;
+    try {
+      const qs = new URLSearchParams(location.search), hc = qs.get('h'), sv = qs.get('s');
+      if (sv) { try { localStorage.setItem('sendFlow', atob(sv)); } catch {} }
+      if (hc) {
+        const r = await fetch('/api/auth/handoff/redeem', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: hc }) }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
+        if (r && r.token) { token = r.token; localStorage.setItem('token', token); me = null; }
+      }
+      if (hc || sv) history.replaceState(null, '', location.pathname + location.hash);
+    } catch {}
+  }
   window.__chain = cfg.chain || null; // the network name is swapped into the texts (i18n-app.js)
   const ban = $('#banner');
   const alerts = cfg.provider_alerts || [];
@@ -93,13 +106,14 @@ async function route() {
   }
   if (!token && location.hash === '#safety') { renderNav(); return safetyView(app); }
   if (location.hash === '#login') { if (token) return go('home'); renderNav(); return loginView(app); }
+  if (!token && location.hash === '#bw') { try { sessionStorage.setItem('afterLogin', 'bw'); } catch {} }
   if (!token) { renderNav(); return authView(app); }
   try { const m = await api('GET', '/me'); me = m; } catch { return; }
   renderNav();
   if (me.user.terms_ok === false && !document.querySelector('.terms-gate')) termsGate();
   else if (me.user.survey_ok === false) surveyGate(); // 3 quick questions, once, right after signup
   const [view, arg] = (location.hash.slice(1) || 'home').split('/');
-  const views = { market: marketView, ads: adsView, orders: ordersView, order: orderView, wallet: depositView, deposit: depositView, receive: receiveView, withdraw: withdrawView, profile: profileView, staff: staffView, admin: adminView, dispute: disputeView, safety: safetyView, linked: linkedView, home: accountHome, notes: notesView, invite: inviteView, send: sendView };
+  const views = { market: marketView, ads: adsView, orders: ordersView, order: orderView, wallet: depositView, deposit: depositView, receive: receiveView, withdraw: withdrawView, profile: profileView, staff: staffView, admin: adminView, dispute: disputeView, safety: safetyView, linked: linkedView, home: accountHome, notes: notesView, invite: inviteView, send: sendView, bw: binanceConnectView };
   try { await (views[view] || marketView)(app, arg); } catch (e) { toast(e.message, true); }
 }
 

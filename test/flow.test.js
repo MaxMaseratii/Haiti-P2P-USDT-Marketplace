@@ -1115,7 +1115,8 @@ test('Entrepreneur: free and instant, price bands, 2.5 USDT a month after the fi
   assert.equal(m.biz.is, true); assert.equal(m.biz.active, true); assert.equal(m.biz.fee, '2.5');
   await ok('POST', '/wallet/dev-deposit', { asset: 'USDT', amount: '100' }, tk('ent3'));
   const pm = await ok('POST', '/payment-methods', { type: 'MONCASH', account_name: 'Entre Three', account_ref: '37960001' }, tk('ent3'));
-  assert.equal((await call('POST', '/ads', { side: 'SELL', pay_type: 'MONCASH', price_htg: '135', amount: '10', payment_method_id: pm.id }, tk('ent3'))).body.code, 'PRICE_BAND');
+  assert.equal((await call('POST', '/ads', { side: 'SELL', pay_type: 'MONCASH', price_htg: '146', amount: '10', payment_method_id: pm.id }, tk('ent3'))).body.code, 'PRICE_BAND', 'never above 145');
+  await ok('POST', '/ads', { side: 'SELL', pay_type: 'MONCASH', price_htg: '133', amount: '10', payment_method_id: pm.id }, tk('ent3')); // any price up to 145
   assert.equal((await call('POST', '/ads', { side: 'BUY', pay_type: 'MONCASH', price_htg: '134', amount: '10' }, tk('ent3'))).body.code, 'PRICE_BAND');
   await ok('POST', '/ads', { side: 'BUY', pay_type: 'MONCASH', price_htg: '136', amount: '10' }, tk('ent3'));
   // a month later, with a deal done: the fee is asked before new ads
@@ -1139,7 +1140,6 @@ test('affiliate link clicks are counted for the inviter, and Entrepreneurs sell 
   assert.equal((await ok('GET', '/referral', null, tk('clk'))).clicks, 2);
   await ok('POST', '/wallet/dev-deposit', { asset: 'USDT', amount: '50' }, tk('clk'));
   const pm = await ok('POST', '/payment-methods', { type: 'MONCASH', account_name: 'Click Owner', account_ref: '37980001' }, tk('clk'));
-  assert.equal((await call('POST', '/ads', { side: 'SELL', pay_type: 'MONCASH', price_htg: '139', amount: '10', payment_method_id: pm.id }, tk('clk'))).body.code, 'PRICE_BAND');
   await ok('POST', '/ads', { side: 'SELL', pay_type: 'MONCASH', price_htg: '140', amount: '10', payment_method_id: pm.id }, tk('clk'));
 });
 
@@ -1168,4 +1168,17 @@ test('Entrepreneur month is taken by itself from the next purchase, after the fr
   const after = (await ok('GET', '/me', null, tk('eB'))).biz;
   assert.equal(after.owes, false); assert.ok(new Date(after.paid_until) > new Date(Date.now() + 29 * 864e5));
   assert.equal(Number((await buy('20')).bf), 0, 'paid: not taken again');
+});
+
+test('wallet-app handoff: a one-time code logs the wallet browser in; not for staff', async () => {
+  await signup('hand', '+50937000995', 'Hand Off');
+  const { code } = await ok('POST', '/auth/handoff', null, tk('hand'));
+  assert.match(code, /^[a-f0-9]{48}$/);
+  const r = await ok('POST', '/auth/handoff/redeem', { code });
+  assert.equal((await ok('GET', '/me', null, r.token)).user.id, U.hand.id);
+  assert.equal((await call('POST', '/auth/handoff/redeem', { code })).status, 400, 'one use only');
+  const c2 = (await ok('POST', '/auth/handoff', null, tk('hand'))).code;
+  await pool.query(`UPDATE login_handoffs SET expires_at = now() - interval '1 minute' WHERE code=$1`, [c2]);
+  assert.equal((await call('POST', '/auth/handoff/redeem', { code: c2 })).status, 400, 'expired');
+  assert.equal((await call('POST', '/auth/handoff', null, tk('admin'))).status, 403, 'staff log in the normal way');
 });

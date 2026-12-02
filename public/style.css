@@ -1439,3 +1439,5 @@ a.btn:hover { filter:brightness(1.08); }
 .pst-grid.pstrip .pst { border:0; border-right:1px solid var(--line); border-radius:0; padding:12px 6px; background:transparent; box-shadow:none; }
 .pst-grid.pstrip .pst:last-child { border-right:0; } .pst-grid.pstrip .pst b { font-size:18px; } .pst-grid.pstrip .pst span { font-size:11.5px; }
 @media (max-width:760px) { .pst-grid.pstrip { grid-template-columns:repeat(3,minmax(0,1fr)); } .pst-grid.pstrip .pst { border-bottom:1px solid var(--line); } .pst-grid.pstrip .pst:last-child { grid-column:auto; } }
+
+.bwcard { align-items:center; text-align:center; margin:24px auto; } .bwlogo { width:56px; height:56px; border-radius:14px; }

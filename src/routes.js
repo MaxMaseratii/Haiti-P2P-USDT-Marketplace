@@ -16,6 +16,7 @@ import * as evm from './escrow-evm.js';
 import { auth, needRole, makeToken, checkPhone } from './auth.js';
 import * as otp from './services/otp.js';
 import { bad, forbidden, notFound, HttpError } from './errors.js';
+import crypto from 'node:crypto';
 import * as users from './services/users.js';
 import * as wallet from './services/wallet.js';
 import * as ads from './services/ads.js';
@@ -222,6 +223,15 @@ api.post('/ref/click', wrap(async (req) => {
   return { ok: true };
 }));
 
+// Wallet-app handoff: the page opened inside Binance Wallet trades a one-time code for a login (10 minutes, one use).
+api.post('/auth/handoff/redeem', wrap(async (req) => {
+  const code = String(req.body?.code || '');
+  if (!/^[a-f0-9]{48}$/.test(code)) throw bad('This link is not valid any more. Log in.', 'HANDOFF');
+  const r = await q(`UPDATE login_handoffs SET used_at=now() WHERE code=$1 AND used_at IS NULL AND expires_at > now() RETURNING user_id`, [code]);
+  if (!r.rowCount) throw bad('This link is not valid any more. Log in.', 'HANDOFF');
+  return { token: makeToken(r.rows[0].user_id) };
+}));
+
 // The send calculator on the public page (no login): no balance is counted.
 api.get('/quote', wrap(async (req) => sendq.quote(req.query.usd, null)));
 
@@ -296,6 +306,14 @@ api.post('/me/business', wrap(async (req) => biz.apply(req.user, req.body || {})
 api.post('/me/business/fee', wrap(async (req) => biz.payMonth(req.user)));
 api.post('/me/book', wrap(async (req) => users.setBook(req.user, req.body?.book)));
 api.delete('/me/business', wrap(async (req) => biz.leave(req.user)));
+// Make the one-time code. Staff accounts do not get one: they log in the normal way (password and email code).
+api.post('/auth/handoff', wrap(async (req) => {
+  if (['ADMIN', 'AGENT'].includes(req.user.role)) throw forbidden('Staff accounts log in inside the wallet app the normal way.', 'HANDOFF_STAFF');
+  const code = crypto.randomBytes(24).toString('hex');
+  await q(`DELETE FROM login_handoffs WHERE expires_at < now() - interval '1 day'`);
+  await q(`INSERT INTO login_handoffs (code, user_id, expires_at) VALUES ($1,$2, now() + interval '10 minutes')`, [code, req.user.id]);
+  return { code };
+}));
 api.put('/me/survey', wrap(async (req) => users.setSurvey(req.user, req.body || {})));
 api.get('/send/quote', wrap(async (req) => sendq.quote(req.query.usd, req.user)));
 api.post('/wallet/gas', wrap(async (req) => sendq.gas(req.user)));

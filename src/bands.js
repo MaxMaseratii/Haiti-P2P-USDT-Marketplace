@@ -71,8 +71,10 @@ export const seesWholesale = (user) => !!(user && user.business_status === 'APPR
 
 // Entrepreneurs post on the public prices. A SELL ad: 137 to 145. A BUY ad: from the Resevwa Goud price to 145.
 export function checkEntrepreneurPrice(side, price) {
-  const n = Number(price), min = side === 'BUY' ? senderPrice() : publicMin;
-  if (n < min || n > publicMax) throw bad(`An Entrepreneur ${side === 'BUY' ? 'buy' : 'sell'} ad must be between ${min} and ${publicMax} gourdes for 1 USDT.`, 'PRICE_BAND');
+  // Sell ads: any price, never above 145. Buy ads: from the Resevwa Goud price up to 145.
+  const n = Number(price);
+  if (n > publicMax) throw bad(`The price cannot be above ${publicMax} gourdes for 1 USDT.`, 'PRICE_BAND');
+  if (side === 'BUY' && n < senderPrice()) throw bad(`A buy ad must be between ${senderPrice()} and ${publicMax} gourdes for 1 USDT.`, 'PRICE_BAND');
 }
 
 export function checkPrice(user, price) {

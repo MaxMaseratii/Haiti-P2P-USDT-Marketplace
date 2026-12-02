@@ -486,3 +486,5 @@ ALTER TABLE users ADD COLUMN gas_sent_at timestamptz;
 ALTER TABLE users ADD COLUMN ref_clicks integer NOT NULL DEFAULT 0;     -- how many times the invite link was opened
 ALTER TABLE orders ADD COLUMN fee_credit_used numeric(18,6) NOT NULL DEFAULT 0; -- affiliate credit that paid part of the seller fee (given back if refunded)
 ALTER TABLE orders ADD COLUMN biz_fee numeric(18,6) NOT NULL DEFAULT 0;          -- Entrepreneur month taken from this purchase (inside the lock fee)
+-- One-tap move into the wallet app's browser: a code that works once, for 3 minutes, and logs that browser in.
+CREATE TABLE login_handoffs (code text PRIMARY KEY, user_id uuid NOT NULL REFERENCES users(id), expires_at timestamptz NOT NULL, used_at timestamptz);

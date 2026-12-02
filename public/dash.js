@@ -416,11 +416,11 @@ async function adsView(app) {
       h('div', {}, h('label', {}, 'Price (HTG for 1)'), inp('price_htg', me.user.book === 'DIASPORA' ? String(dLo) : '140'),
         h('p', { class: 'mute small' }, me.user.book === 'DIASPORA'
           ? tf('Diaspora: {lo} to {hi} gourdes. Today’s bank rate is {bank}. Your family receives the exact dollars.', { lo: dLo, hi: dHi, bank: band.bank ? nfmt(band.bank) : '—' })
-          : tf('Sell ads: {lo} to {hi} gourdes. Buy ads: from {s} to {hi}.', { lo: pLo, hi: pHi, s: (cfg.bands && cfg.bands.sender) || 135 }))),
+          : tf('Sell ads: your price, up to {hi} gourdes. Buy ads: from {s} to {hi}.', { hi: pHi, s: (cfg.bands && cfg.bands.sender) || 135 }))),
       h('div', { class: sendOnly ? 'hidden' : '' }, h('label', {}, 'Amount'), inp('amount', '100'))),
     worth,
     sendOnly ? null : h('div', { class: 'feebox' },
-        h('p', { class: 'mute small' }, tf('Offers from abroad come in at {s}. You see them first, then everyone. You sell at {plo} to {phi}.', { s: (cfg.bands && cfg.bands.sender) || 135, plo: pLo, phi: pHi }))),
+        h('p', { class: 'mute small' }, tf('Offers from abroad come in at {s}. You see them first, then everyone. You sell at your price, up to {phi}.', { s: (cfg.bands && cfg.bands.sender) || 135, phi: pHi }))),
     h('div', { class: 'gactions' },
       sendOnly ? h('button', { type: 'button', class: 'btn alt sm', onclick: act(async () => { await api('POST', '/me/book', { book: 'ENTREPRENEUR' }); me = await api('GET', '/me'); toast(t('Entrepreneur: you can buy and sell.')); route(); }) }, t('I am an entrepreneur')) : null,
       me.user.book === 'ENTREPRENEUR' ? h('button', { type: 'button', class: 'btn alt sm', onclick: act(async () => { await api('POST', '/me/book', { book: 'DIASPORA' }); me = await api('GET', '/me'); toast(t('You only send to your family.')); route(); }) }, t('I only send to my family')) : null),
@@ -830,20 +830,67 @@ function binanceSitePicker(redraw) {
   return h('div', { class: 'chips' }, sites.map(([id, label]) =>
     h('button', { type: 'button', class: 'chip' + (binanceChoice() === id ? ' on' : ''), onclick: () => { localStorage.setItem('ayiti_binance_site', id); redraw(); } }, label)));
 }
-function binanceOpen() {
-  const url = (cfg.site_url || location.origin) + '/' + (location.hash || '#deposit');
-  const deep = binanceWalletLink(url);
+// Two ways into the Binance app browser. The first is the one that has worked; the second is the app's own "mini app" link.
+function binanceAltLink(dappUrl) {
+  const q = btoa('url=' + dappUrl + '&defaultChainId=' + ((cfg.chain && cfg.chain.chain_id) || 56));
+  const bnc = 'bnc://app.binance.com/mp/app?appId=xtvnQYtwNTrjuKBnCRxN4H&startPagePath=L3BhZ2VzL2Jyb3dzZXIvaW5kZXg=&startPageQuery=' + q;
+  return 'https://app.binance.com/en/download?_dp=' + btoa(bnc);
+}
+// The address to open inside Binance: it logs that browser in by itself (a code that works once, 3 minutes)
+// and brings the exchange in progress, so the person only presses the confirmations.
+async function binanceTarget() {
+  const base = (cfg.site_url || location.origin).replace(/\/$/, '');
+  const qs = new URLSearchParams();
+  try { const r = await api('POST', '/auth/handoff'); if (r && r.code) qs.set('h', r.code); } catch (e) { /* staff, or offline: they log in there */ }
+  try { const s = localStorage.getItem('sendFlow'); if (s) qs.set('s', btoa(s)); } catch {}
+  const q = qs.toString();
+  return base + '/' + (q ? '?' + q : '') + '#bw';
+}
+async function binanceOpen() {
+  // The links are made before the window shows, so the tap itself opens the app (phones only open apps on a real tap).
+  const url = await binanceTarget();
   return modal(t('Connect Binance Wallet'), h('div', { class: 'walletnote' },
-    h('p', {}, t('Binance has a different website for each country. Pick yours, then open the app. The old link crashed.')),
-    binanceSitePicker(() => binanceOpen()),
-    h('p', { class: 'mute small' }, binanceBase()),
-    h('a', { class: 'btn good', href: deep }, t('Open in Binance')),
-    h('p', { class: 'mute small' }, t('If the button does not work:')),
-    h('ol', { class: 'steps' }, h('li', {}, t('Open the Binance app.')), h('li', {}, t('Tap Wallet at the top. Choose Web3 Wallet.')),
-      h('li', {}, t('Tap the search bar or the Browser icon.')), h('li', {}, t('Type ayitip2p.com and log in.')),
-      h('li', {}, t('Choose the Arbitrum network. Turn the switch on and sign.'))),
-    h('p', { class: 'mute small' }, t('Inside Binance: Wallet, then Browser, then turn the Binance switch on and sign once. It is free. On a computer, install the Binance Wallet extension and reload this page.'))),
+    h('p', {}, t('One tap opens Ayiti P2P inside your Binance app, already logged in. There you press Connect and sign once. It is free.')),
+    h('a', { class: 'btn good big-btn', href: binanceWalletLink(url) }, t('Open in Binance')),
+    h('a', { class: 'linkbtn', href: binanceAltLink(url) }, t('It did not open? Try this other link')),
+    h('details', { class: 'bz-more' }, h('summary', {}, t('Do it by hand')),
+      h('ol', { class: 'steps' }, h('li', {}, t('Open the Binance app.')), h('li', {}, t('Tap Wallet at the top. Choose Web3 Wallet.')),
+        h('li', {}, t('Tap the search bar or the Browser icon.')), h('li', {}, t('Type ayitip2p.com and log in.')),
+        h('li', {}, t('Choose the Arbitrum network. Turn the switch on and sign.'))))),
     [{ label: t('Close') }]);
+}
+
+// The page that opens inside the Binance app: one job, connect the wallet, then carry on.
+async function binanceConnectView(app) {
+  const u = me.user, p = binanceProvider() || window.ethereum || null;
+  const next = () => { let s = {}; try { s = JSON.parse(localStorage.getItem('sendFlow') || '{}') || {}; } catch {} go(s.step && s.step !== 'live' ? 'send' : 'home'); };
+  const status = h('p', { class: 'mute' });
+  const box = h('div', { class: 'card scard bwcard' }, h('img', { class: 'bwlogo', src: 'img/brand/binance.png', alt: '' }),
+    h('h2', {}, t('Connect Binance Wallet')));
+  app.append(box);
+  if (u.wallet_addr && p) {
+    try { localStorage.setItem('ayiti_wallet', binanceProvider() ? 'binance' : ''); if (!binanceProvider()) localStorage.removeItem('ayiti_wallet'); } catch {}
+    box.append(h('p', { class: 'sq-pos' }, h('b', {}, '✓ ' + t('Your wallet is connected') + ' · ' + short(u.wallet_addr))),
+      h('p', { class: 'mute' }, t('It stays connected. You do not need to do this again.')),
+      h('button', { class: 'btn big-btn good', onclick: next }, t('Continue'), ' →'));
+    return;
+  }
+  if (!p) {
+    box.append(h('p', {}, t('This page works inside the Binance app. Open it there with one tap.')),
+      h('button', { class: 'btn big-btn good', onclick: () => binanceOpen() }, t('Open in Binance')));
+    return;
+  }
+  const btn = h('button', { class: 'btn big-btn good' }, t('Connect my wallet'));
+  const run = act(async () => {
+    btn.disabled = true; status.textContent = t('Confirm in Binance: connect, then sign once. It is free.');
+    try {
+      await linkWalletWithSignature(p, 'Binance');
+      if (binanceProvider()) localStorage.setItem('ayiti_wallet', 'binance'); else localStorage.removeItem('ayiti_wallet');
+      me = await api('GET', '/me'); toast(t('Binance Wallet linked.')); route();
+    } catch (e) { btn.disabled = false; status.textContent = ''; throw e; }
+  });
+  btn.onclick = run;
+  box.append(h('p', {}, t('Press the button, then confirm two times in Binance: connect, and sign. It is free and you do it once.')), btn, status);
 }
 
 // Several wallets per account, each with a name. The one "in use" gets new deposits, ads and orders.
@@ -1097,7 +1144,7 @@ function fourTiles() {
   const u = (me && me.user) || {};
   // Entrepreneurs: Vann and Achte (their own ads) on top. Everyone else: Resevwa Goud, simple.
   if (u.entrepreneur) return h('div', { class: 'ftiles compact' },
-    tile('t3', 'megaphone', 'Sell USDT', 'Your ad, 140 to 145.', postAd('SELL')),
+    tile('t3', 'megaphone', 'Sell USDT', 'Your ad, your price, up to 145.', postAd('SELL')),
     tile('t4', 'plus', 'Buy USDT', 'Your ad, your price.', postAd('BUY')),
     tile('t1', 'chart', 'MarketPlace', 'New offers show to you first.', () => { window.__mkAll = true; go('market'); }),
     tile('t2', 'send', 'Get gourdes in Haiti', 'Exchange your USDT for gourdes.', () => go('send')));

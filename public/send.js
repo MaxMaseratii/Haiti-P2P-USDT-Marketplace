@@ -209,6 +209,8 @@ async function sendView(app) {
           h('button', { type: 'button', class: 'btn big-btn', onclick: () => connectWallet(async () => { me = await api('GET', '/me'); route(); }) }, icon('wallet'), ' ', T3('Connect my wallet', 'Konekte wallet mwen', 'Connecter mon wallet'))));
         return;
       }
+      // The deposit is confirmed inside the wallet. This browser has no wallet in it: open the same step inside Binance.
+      const inWallet = !!(binanceProvider() || window.ethereum);
       const status = h('div', { class: 'swait' }, h('span', { class: 'livedot' }), ' ', T3('Waiting for the USDT…', 'N ap tann USDT a…', 'En attente des USDT…'));
       const go2 = h('button', { type: 'button', class: 'btn big-btn good', disabled: true }, T3('Put it in my Ayiti P2P account', 'Mete l nan kont Ayiti P2P mwen', 'Le mettre sur mon compte Ayiti P2P'));
       let have = 0, stop = false;
@@ -244,7 +246,7 @@ async function sendView(app) {
           h('li', {}, T3('Network: ', 'Rezo: ', 'Réseau : '), h('b', { class: 'nt' }, net), '. ', h('span', { class: 'warn-txt' }, T3('Only this one.', 'Sèlman sa a.', 'Seulement celui-ci.'))),
           h('li', {}, T3('Address: your wallet ', 'Adrès: wallet ou ', 'Adresse : votre wallet '), h('span', { class: 'addr sm' }, h('code', {}, addr), copyBtn(addr))),
           h('li', {}, T3('Amount: ', 'Kantite: ', 'Montant : '), h('b', {}, q.buy_usdt + ' USDT'), '. ' + T3('Confirm.', 'Konfime.', 'Confirmez.'))),
-        status, go2,
+        status, inWallet ? go2 : h('button', { type: 'button', class: 'btn big-btn good', onclick: () => binanceOpen() }, T3('Open in Binance to finish', 'Louvri nan Binance pou fini', 'Ouvrir dans Binance pour finir')),
         h('p', { class: 'mute small' }, T3('Your wallet asks you to confirm two times: allow, then confirm. The first time, your wallet gets a tiny bit of gas from us.',
           'Wallet ou ap mande w konfime de fwa: otorize, epi konfime. Premye fwa a, wallet ou jwenn yon ti gaz nan men nou.',
           'Votre wallet demande deux confirmations : autoriser, puis confirmer. La première fois, votre wallet reçoit un peu de gaz de notre part.'))));

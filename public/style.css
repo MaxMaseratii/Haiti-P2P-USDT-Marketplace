@@ -1126,7 +1126,8 @@ body.dash .hb-btn { display:none; }
 .readyok { display:flex; align-items:center; gap:8px; color:var(--good); background:var(--good-soft); border-radius:12px; padding:10px 14px; margin:4px 0 16px; }
 .readyok .linkbtn { margin-left:auto; }
 .walletnote { display:flex; flex-direction:column; gap:12px; }
-.walletapps { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+.walletapps { display:grid; grid-template-columns:1fr; gap:8px; }
+.shareapp .wmark { width:22px; height:22px; object-fit:contain; flex:none; display:block; }
 .bntog { display:flex; align-items:center; gap:12px; width:100%; text-align:left; font:inherit; color:var(--ink); background:var(--card); border:2px solid #F0B90B; border-radius:16px; padding:12px 14px; cursor:pointer; }
 .bntog img { width:36px; height:36px; border-radius:10px; flex:none; }
 .bntog .bnt { flex:1; display:flex; flex-direction:column; gap:2px; min-width:0; }
@@ -1136,7 +1137,6 @@ body.dash .hb-btn { display:none; }
 .bntog.on .switch, .bntog .switch.on { background:#F0B90B; }
 .bntog.on .switch i, .bntog .switch.on i { left:23px; }
 .rampcard.best { border-color:#F0B90B; box-shadow:0 0 0 3px rgba(240,185,11,.18); }
-.shareapp .sdot.mm { background:#f6851b; } .shareapp .sdot.tw { background:#3375bb; }
 .wsteps { margin:0; padding-left:20px; display:flex; flex-direction:column; gap:6px; line-height:1.45; }
 .pmrows { display:flex; flex-direction:column; gap:8px; margin:4px 0 8px; }
 .pmrow { border:1px solid var(--line); border-radius:12px; padding:10px 12px; }

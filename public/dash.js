@@ -140,7 +140,7 @@ async function depositView(app) {
       chain ? h('button', { class: 'btn alt sm', onclick: () => changeWallet(route) }, 'Change wallet') : null)
     : h('div', {},
       binanceSwitch(route),
-      h('p', { class: 'mute' }, t('Or use another wallet, such as MetaMask or Trust Wallet, on Arbitrum. You sign once. It costs nothing.')),
+      h('p', { class: 'mute' }, t('Or use another wallet, such as MetaMask, Trust Wallet or Brave, on Arbitrum. You sign once. It costs nothing.')),
       h('button', { class: 'btn alt', onclick: () => connectWallet(route) }, icon('wallet'), ' ', h('span', {}, 'Connect another wallet')));
   app.append(
     pageHead(sendOnly ? 'Swap for your family' : 'Deposit to sell', sendOnly ? 'Buy the USDT in Binance with your card. Withdraw on Arbitrum only, then deposit it here.' : 'Put USDT or USDC in your Ayiti P2P account. Then post an ad to sell it.', backHome()),
@@ -739,7 +739,7 @@ function sellSteps(side = 'SELL') {
     steps.push({ k: 'pay', done: pms.length > 0, title: 'Add a payment method to receive the amount in gourdes',
       sub: pms.length ? pms.map((p) => (p.bank_name || PAY_NAME[p.type]) + ' ' + p.account_ref).join(', ') : 'MonCash, NatCash or bank. Buyers send your gourdes there.', btn: 'Add' });
     if (cfg.chain) steps.push({ k: 'wallet', done: !!u.wallet_addr, title: 'Connect your USDT wallet',
-      sub: u.wallet_addr ? short(u.wallet_addr) : (u.book === 'DIASPORA' ? 'Buy USDT in Binance with your card, then deposit it here.' : 'MetaMask or Trust Wallet, on Arbitrum. You sign once to prove it is yours. Free.'), btn: 'Connect my wallet' });
+      sub: u.wallet_addr ? short(u.wallet_addr) : (u.book === 'DIASPORA' ? 'Buy USDT in Binance with your card, then deposit it here.' : 'MetaMask, Trust Wallet or Brave, on Arbitrum. You sign once to prove it is yours. Free.'), btn: 'Connect my wallet' });
     steps.push({ k: 'usdt', done: usdt > 0, optional: true, title: 'Put USDT in your Ayiti P2P account',
       sub: usdt > 0 ? usd2(usdt) + ' ' + t('ready to sell') : (u.book === 'DIASPORA' ? 'Buy USDT in Binance with your card. Withdraw on Arbitrum only. Then deposit it here.' : 'Needed for "Lock now" ads. Not needed if you choose "Lock when a buyer orders".'), btn: 'Deposit USDT' });
   }
@@ -982,18 +982,33 @@ function walletCard(refresh) {
   return card;
 }
 
+// Open this page inside Brave. On a phone the official link opens the Brave app. On a computer it opens the Brave download page.
+function braveHref(pageUrl) {
+  const ua = navigator.userAgent || '';
+  if (/iPhone|iPad|iPod/i.test(ua)) return 'brave://open-url?url=' + encodeURIComponent(pageUrl);
+  if (/Android/i.test(ua)) {
+    const rest = pageUrl.replace(/^https?:\/\//, '').replace(/#/g, '%23');
+    return 'intent://' + rest + '#Intent;scheme=https;package=com.brave.browser;S.browser_fallback_url=' + encodeURIComponent('https://play.google.com/store/apps/details?id=com.brave.browser') + ';end';
+  }
+  return 'https://brave.com/download/';
+}
+
 // Connect the USDT wallet. On a phone without a wallet app in the browser, explain how to open the site inside the wallet app.
 function connectWallet(refresh, name) {
   if (!cfg.chain) return toast(t('Test mode: no real wallet here.'), true);
   if (!window.ethereum) {
     const here = (cfg.site_url || location.origin).replace(/^https?:\/\//, '') + '/#ads';
+    const page = 'https://' + here;
+    const brave = braveHref(page);
+    const mark = (src) => h('img', { class: 'wmark', src, alt: '' });
     return modal(t('Connect your USDT wallet'), h('div', { class: 'walletnote' },
       binanceSwitch(refresh),
-      h('p', {}, t('Or open Ayiti P2P inside MetaMask or Trust Wallet, then press Connect my wallet.')),
+      h('p', {}, t('Or open Ayiti P2P inside MetaMask, Trust Wallet or Brave, then press Connect my wallet.')),
       h('div', { class: 'walletapps' },
-        h('a', { class: 'shareapp', href: 'https://metamask.app.link/dapp/' + here, target: '_blank', rel: 'noopener' }, h('span', { class: 'sdot mm' }), h('span', {}, t('Open in MetaMask'))),
-        h('a', { class: 'shareapp', href: 'https://link.trustwallet.com/open_url?coin_id=60&url=' + encodeURIComponent('https://' + here), target: '_blank', rel: 'noopener' }, h('span', { class: 'sdot tw' }), h('span', {}, t('Open in Trust Wallet')))),
-      h('p', { class: 'mute small' }, t('On a computer: install the MetaMask extension, then come back to this page. Use the Arbitrum One network.'))),
+        h('a', { class: 'shareapp', href: 'https://metamask.app.link/dapp/' + here, target: '_blank', rel: 'noopener' }, mark('img/brand/metamask.svg'), h('span', {}, t('Open in MetaMask'))),
+        h('a', { class: 'shareapp', href: 'https://link.trustwallet.com/open_url?coin_id=60&url=' + encodeURIComponent(page), target: '_blank', rel: 'noopener' }, mark('img/brand/trustwallet.svg'), h('span', {}, t('Open in Trust Wallet'))),
+        h('a', Object.assign({ class: 'shareapp', href: brave }, brave.startsWith('http') ? { target: '_blank', rel: 'noopener' } : {}), mark('img/brand/brave.svg'), h('span', {}, t('Open in Brave')))),
+      h('p', { class: 'mute small' }, t('On a computer: install the MetaMask extension, or open this page in Brave. Use the Arbitrum One network.'))),
       [{ label: t('Close') }]);
   }
   return (async () => {

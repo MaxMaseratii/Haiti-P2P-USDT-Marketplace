@@ -24,7 +24,7 @@ const LEGAL = {
       ['19. Dosye', 'Chat, aksyon ak prèv nan chak kòmand anrejistre. Nou sèvi ak yo pou diskisyon, sekirite, ak otorite yo si lalwa mande l.'],
       ['20. Chanjman', 'Nou ka chanje tèm sa yo. Pou gwo chanjman, n ap mande w aksepte yo ankò anvan ou kontinye.'],
       ['21. Lalwa', 'Tèm sa yo swiv lalwa Angletè ak Gal (England and Wales). Sa pa retire dwa lalwa peyi w ba ou e ki pa ka retire. Si yon pati nan tèm sa yo pa valab, rès la rete valab. Gen vèsyon Kreyòl, Anglè ak Franse: si yo pa dakò, vèsyon Anglè a genyen.'],
-      ['22. Mak ak logo', 'MonCash (Digicel), NatCash (Natcom), Binance ak non ak logo bank yo se pou mèt yo. Nou montre yo sèlman pou di ki fason moun peye. Ayiti P2P pa fè pati konpayi sa yo, e yo pa apwouve l.'],
+      ['22. Mak ak logo', 'MonCash (Digicel), NatCash (Natcom), Binance, MetaMask, Trust Wallet, Brave ak non ak logo bank yo se pou mèt yo. Nou montre yo sèlman pou di ki fason moun peye ak ki wallet yo itilize. Ayiti P2P pa fè pati konpayi sa yo, e yo pa apwouve l.'],
       ['23. Kontakte nou', 'Ekri nou nan chat kòmand lan pou yon echanj, oswa reponn yon imel nou voye w.'],
     ]],
     en: ['Terms and Conditions', [
@@ -49,7 +49,7 @@ const LEGAL = {
       ['19. Records', 'Chat, actions and proof in every order are recorded. We use them for disputes, safety, and the authorities when the law requires it.'],
       ['20. Changes', 'We may change these terms. For important changes we will ask you to accept them again before you continue.'],
       ['21. Law', 'These terms are governed by the law of England and Wales. This does not remove rights that the law of your country gives you and that cannot be removed. If part of these terms is not valid, the rest stays valid. There are Kreyòl, English and French versions: if they disagree, the English version wins.'],
-      ['22. Names and logos', 'MonCash (Digicel), NatCash (Natcom), Binance and the bank names and logos belong to their owners. We show them only to say which payment methods people use. Ayiti P2P is not part of, or approved by, these companies.'],
+      ['22. Names and logos', 'MonCash (Digicel), NatCash (Natcom), Binance, MetaMask, Trust Wallet, Brave and the bank names and logos belong to their owners. We show them only to say which payment methods and wallets people use. Ayiti P2P is not part of, or approved by, these companies.'],
       ['23. Contact', 'Write to us in the order chat for a trade, or reply to an email we sent you.'],
     ]],
     fr: ['Conditions générales', [
@@ -74,7 +74,7 @@ const LEGAL = {
       ['19. Dossiers', 'Le chat, les actions et les preuves de chaque commande sont enregistrés. Nous les utilisons pour les litiges, la sécurité et les autorités quand la loi l\'exige.'],
       ['20. Changements', 'Nous pouvons modifier ces conditions. Pour les changements importants, nous vous demanderons de les accepter à nouveau avant de continuer.'],
       ['21. Loi applicable', 'Ces conditions sont régies par la loi d\'Angleterre et du Pays de Galles. Cela ne retire pas les droits que la loi de votre pays vous donne et qui ne peuvent pas être retirés. Si une partie de ces conditions n\'est pas valable, le reste reste valable. Il existe des versions en kreyòl, anglais et français : en cas de désaccord, la version anglaise l\'emporte.'],
-      ['22. Noms et logos', 'MonCash (Digicel), NatCash (Natcom), Binance ainsi que les noms et logos des banques appartiennent à leurs propriétaires. Nous les montrons seulement pour indiquer les moyens de paiement. Ayiti P2P ne fait pas partie de ces sociétés et n\'est pas approuvé par elles.'],
+      ['22. Noms et logos', 'MonCash (Digicel), NatCash (Natcom), Binance, MetaMask, Trust Wallet, Brave ainsi que les noms et logos des banques appartiennent à leurs propriétaires. Nous les montrons seulement pour indiquer les moyens de paiement et les portefeuilles. Ayiti P2P ne fait pas partie de ces sociétés et n\'est pas approuvé par elles.'],
       ['23. Contact', 'Écrivez-nous dans le chat de la commande pour un échange, ou répondez à un e-mail que nous vous avons envoyé.'],
     ]],
   },

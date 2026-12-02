@@ -189,11 +189,11 @@ async function sendView(app) {
         choice,
         h('ol', { class: 'wsteps' },
           li('New on Binance: sign up and check your ID there (Binance asks for it).', 'Nouvo sou Binance: enskri epi verifye ID ou la (Binance mande l).', 'Nouveau sur Binance : inscrivez-vous et vérifiez votre identité (Binance le demande).'),
-          h('li', {}, T3('In Binance, press ', 'Nan Binance, peze ', 'Dans Binance, appuyez sur '), h('b', {}, 'Buy Crypto → Credit/Debit Card'), '.'),
-          h('li', {}, T3('Choose ', 'Chwazi ', 'Choisissez '), h('b', {}, 'USDT'), T3(', type ', ', antre ', ', entrez '), h('b', {}, '$' + money(q.total_usd, 2)), T3(` (you get about ${q.buy_usdt} USDT).`, ` (ou jwenn apeprè ${q.buy_usdt} USDT).`, ` (vous recevez environ ${q.buy_usdt} USDT).`)),
-          li('Pay with your card. The USDT shows in Binance in a few minutes.', 'Peye ak kat ou. USDT a parèt nan Binance nan kèk minit.', 'Payez avec votre carte. Les USDT arrivent sur Binance en quelques minutes.'),
+          h('li', {}, T3('Open ', 'Louvri ', 'Ouvrez '), h('b', {}, 'Binance Wallet'), T3(' (inside the Binance app) and buy ', ' (anndan aplikasyon Binance lan) epi achte ', ' (dans l\'app Binance) et achetez '), h('b', {}, 'USDT'), T3(' there, on ', ' la, sou ', ' là, sur '), h('b', { class: 'nt' }, (cfg.chain && cfg.chain.binance) || 'BNB Smart Chain (BEP20)'), '.'),
+          h('li', {}, T3('Type ', 'Antre ', 'Entrez '), h('b', {}, '$' + money(q.total_usd, 2)), T3(` (you get about ${q.buy_usdt} USDT). Pay with your card.`, ` (ou jwenn apeprè ${q.buy_usdt} USDT). Peye ak kat ou.`, ` (vous recevez environ ${q.buy_usdt} USDT). Payez avec votre carte.`)),
+          li('The USDT lands in your wallet. Nothing to move, no address to type.', 'USDT a tonbe dirèk nan wallet ou. Pa gen anyen pou deplase, pa gen adrès pou ekri.', 'Les USDT arrivent dans votre wallet. Rien à déplacer, aucune adresse à écrire.'),
           li('Come back here. This page remembers where you stopped.', 'Tounen isit. Paj sa a sonje kote w te rive.', 'Revenez ici. Cette page se souvient de votre étape.')),
-        h('button', { type: 'button', class: 'btn big-btn good', onclick: () => show('deposit') }, T3('I have the USDT in Binance', 'Mwen gen USDT a nan Binance', 'J\'ai les USDT sur Binance'), ' →')));
+        h('button', { type: 'button', class: 'btn big-btn good', onclick: () => show('deposit') }, T3('I have the USDT', 'Mwen gen USDT a', 'J\'ai les USDT'), ' →')));
     },
     // ---- 5. Bring the USDT here ----
     deposit: async () => {
@@ -247,17 +247,19 @@ async function sendView(app) {
           h('small', {}, T3('Your wallet · ', 'Wallet ou · ', 'Votre wallet · '), h('b', { class: 'nt' }, net)));
       } catch (e) { /* no code: the address below still works */ }
       body.append(card(h('h2', {}, T3('Bring the USDT here', 'Mete USDT a isit', 'Mettez les USDT ici')),
+        h('p', {}, T3('Bought in Binance Wallet? The USDT is already in your wallet. Just press the green button.', 'Ou achte nan Binance Wallet? USDT a deja nan wallet ou. Jis peze bouton vèt la.', 'Acheté dans Binance Wallet ? Les USDT sont déjà dans votre wallet. Appuyez sur le bouton vert.')),
+        status, inWallet ? go2 : h('button', { type: 'button', class: 'btn big-btn good', onclick: () => binanceOpen() }, T3('Open in Binance to finish', 'Louvri nan Binance pou fini', 'Ouvrir dans Binance pour finir')),
+        h('p', { class: 'mute small' }, T3('Your wallet asks you to confirm two times: allow, then confirm. The first time, your wallet gets a tiny bit of gas from us.',
+          'Wallet ou ap mande w konfime de fwa: otorize, epi konfime. Premye fwa a, wallet ou jwenn yon ti gaz nan men nou.',
+          'Votre wallet demande deux confirmations : autoriser, puis confirmer. La première fois, votre wallet reçoit un peu de gaz de notre part.')),
+        h('details', { class: 'sexch' }, h('summary', {}, T3('My USDT is in Binance Exchange (not in the wallet)', 'USDT mwen nan Binance Exchange (pa nan wallet la)', 'Mes USDT sont sur Binance Exchange (pas dans le wallet)')),
         h('ol', { class: 'wsteps' },
           h('li', {}, T3('In Binance, press ', 'Nan Binance, peze ', 'Dans Binance, appuyez sur '), h('b', {}, 'Assets → USDT → Withdraw'), '.'),
           h('li', {}, T3('Press the scan icon and scan this code. The address fills by itself.', 'Peze ikòn eskane a epi eskane kòd sa a. Adrès la antre poukont li.', 'Appuyez sur l\'icône scanner et scannez ce code. L\'adresse se remplit toute seule.'),
             qrBox,
             h('span', { class: 'mute small' }, T3('On one phone only? Copy it: ', 'Yon sèl telefòn? Kopye l: ', 'Un seul téléphone ? Copiez-la : ')), h('span', { class: 'addr sm' }, h('code', {}, addr), copyBtn(addr))),
           h('li', {}, T3('Network: ', 'Rezo: ', 'Réseau : '), h('b', { class: 'nt' }, net), '. ', h('span', { class: 'warn-txt' }, T3('Only this one.', 'Sèlman sa a.', 'Seulement celui-ci.'))),
-          h('li', {}, T3('Amount: ', 'Kantite: ', 'Montant : '), h('b', {}, q.buy_usdt + ' USDT'), '. ' + T3('Confirm.', 'Konfime.', 'Confirmez.'))),
-        status, inWallet ? go2 : h('button', { type: 'button', class: 'btn big-btn good', onclick: () => binanceOpen() }, T3('Open in Binance to finish', 'Louvri nan Binance pou fini', 'Ouvrir dans Binance pour finir')),
-        h('p', { class: 'mute small' }, T3('Your wallet asks you to confirm two times: allow, then confirm. The first time, your wallet gets a tiny bit of gas from us.',
-          'Wallet ou ap mande w konfime de fwa: otorize, epi konfime. Premye fwa a, wallet ou jwenn yon ti gaz nan men nou.',
-          'Votre wallet demande deux confirmations : autoriser, puis confirmer. La première fois, votre wallet reçoit un peu de gaz de notre part.'))));
+          h('li', {}, T3('Amount: ', 'Kantite: ', 'Montant : '), h('b', {}, q.buy_usdt + ' USDT'), '. ' + T3('Confirm.', 'Konfime.', 'Confirmez.'))))));
       check();
     },
     // ---- 6. Send ----

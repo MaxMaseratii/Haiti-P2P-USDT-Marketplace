@@ -184,13 +184,18 @@ async function sendView(app) {
         h('a', { class: 'btn big-btn', href: BINANCE_REF, target: '_blank', rel: 'noopener', onclick: () => sSet({ binance: 'new' }) }, T3('Create my Binance account', 'Kreye kont Binance mwen', 'Créer mon compte Binance')),
         h('a', { class: 'btn alt big-btn', href: 'https://www.binance.com/en/buy-sell-crypto', target: '_blank', rel: 'noopener', onclick: () => sSet({ binance: 'have' }) }, T3('I have Binance: open it', 'Mwen gen Binance: louvri l', 'J\'ai Binance : l\'ouvrir')));
       const li = (en, ht, fr) => h('li', {}, T3(en, ht, fr));
+      const B = (x) => h('b', { class: 'nt' }, x);
       body.append(card(h('h2', {}, T3(`Exchange $${money(q.total_usd, 2)} into USDT on Binance`, `Echanje $${money(q.total_usd, 2)} an USDT sou Binance`, `Échangez ${money(q.total_usd, 2)} $ en USDT sur Binance`)),
         h('p', { class: 'mute' }, T3('Binance is the cheapest way to change your dollars into USDT with a card.', 'Binance se fason ki pi bon mache pou chanje dola w an USDT ak yon kat.', 'Binance est le moyen le moins cher de changer vos dollars en USDT avec une carte.')),
         choice,
         h('ol', { class: 'wsteps' },
           li('New on Binance: sign up and check your ID there (Binance asks for it).', 'Nouvo sou Binance: enskri epi verifye ID ou la (Binance mande l).', 'Nouveau sur Binance : inscrivez-vous et vérifiez votre identité (Binance le demande).'),
-          h('li', {}, T3('Open ', 'Louvri ', 'Ouvrez '), h('b', {}, 'Binance Wallet'), T3(' (inside the Binance app) and buy ', ' (anndan aplikasyon Binance lan) epi achte ', ' (dans l\'app Binance) et achetez '), h('b', {}, 'USDT'), T3(' there, on ', ' la, sou ', ' là, sur '), h('b', { class: 'nt' }, (cfg.chain && cfg.chain.binance) || 'BNB Smart Chain (BEP20)'), '.'),
-          h('li', {}, T3('Type ', 'Antre ', 'Entrez '), h('b', {}, '$' + money(q.total_usd, 2)), T3(` (you get about ${q.buy_usdt} USDT). Pay with your card.`, ` (ou jwenn apeprè ${q.buy_usdt} USDT). Peye ak kat ou.`, ` (vous recevez environ ${q.buy_usdt} USDT). Payez avec votre carte.`)),
+          h('li', {}, T3('In Binance, press ', 'Nan Binance, peze ', 'Dans Binance, appuyez sur '), B('Wallet'), T3(' on top, then ', ' anlè a, epi ', ' en haut, puis '), B('Receive'), '.'),
+          h('li', {}, T3('Press ', 'Peze ', 'Appuyez sur '), B('Buy with Card'), '.'),
+          h('li', {}, T3('Choose ', 'Chwazi ', 'Choisissez '), B('BNB Smart Chain'), T3(', then press your address.', ', epi peze adrès ou a.', ', puis appuyez sur votre adresse.')),
+          h('li', {}, B('Spend'), ': USD ', B('$' + money(q.total_usd, 2)), '. ', B('Receive'), ': USDT. ', T3(`It must show ${q.buy_usdt} USDT or more.`, `Li dwe montre ${q.buy_usdt} USDT oswa plis.`, `Il doit afficher ${q.buy_usdt} USDT ou plus.`)),
+          h('li', {}, T3('Press ', 'Peze ', 'Appuyez sur '), B('Connect Route'), T3('. Network must say ', '. Network dwe di ', '. Network doit indiquer '), B('BNB Smart Chain (BEP20)'), T3('. Press ', '. Peze ', '. Appuyez sur '), B('OK'), '.'),
+          h('li', {}, T3('Press ', 'Peze ', 'Appuyez sur '), B('Pay with'), T3(', choose ', ', chwazi ', ', choisissez '), B('Apple Pay'), T3(' or ', ' oswa ', ' ou '), B('Card (VISA/Mastercard)'), T3(', then ', ', epi ', ', puis '), B('Confirm'), T3(', then ', ', epi ', ', puis '), B('Continue'), '.'),
           li('The USDT lands in your wallet. Nothing to move, no address to type.', 'USDT a tonbe dirèk nan wallet ou. Pa gen anyen pou deplase, pa gen adrès pou ekri.', 'Les USDT arrivent dans votre wallet. Rien à déplacer, aucune adresse à écrire.'),
           li('Come back here. This page remembers where you stopped.', 'Tounen isit. Paj sa a sonje kote w te rive.', 'Revenez ici. Cette page se souvient de votre étape.')),
         h('button', { type: 'button', class: 'btn big-btn good', onclick: () => show('deposit') }, T3('I have the USDT', 'Mwen gen USDT a', 'J\'ai les USDT'), ' →')));

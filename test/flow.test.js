@@ -1134,7 +1134,7 @@ test('Entrepreneur: free and instant, price bands, 2 USDT a month (3 for agents)
 });
 
 test('MonCash / NatCash agent: an agent number, and the agent month price', async () => {
-  await signup('agt1', '+50937000961', 'Agent One'); await kyc('agt1');
+  await signup('agt1', '+50937044410', 'Agent One'); await kyc('agt1');
   assert.equal((await call('PUT', '/me/agent', { is_agent: true, agent_net: 'MONCASH' }, tk('agt1'))).status, 400, 'an agent number is needed');
   await ok('PUT', '/me/agent', { is_agent: true, agent_net: 'MONCASH', agent_code: '104522' }, tk('agt1'));
   let m = await ok('GET', '/me', null, tk('agt1'));

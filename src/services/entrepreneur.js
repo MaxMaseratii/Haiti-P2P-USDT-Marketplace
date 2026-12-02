@@ -1,10 +1,13 @@
 // Entrepreneur (Biznis) accounts: people in Haiti (or anywhere) who buy and sell USDT for a living.
 // Opening one is free. The first month is free. After the first month, once they have made a deal,
-// they pay BUSINESS_MONTH_USDT (2.5) for each 30 days. Until it is paid they keep using Resevwa Goud and the
+// they pay BUSINESS_MONTH_USDT (2; agents 3) for each 30 days. Until it is paid they keep using Resevwa Goud and the
 // general market, but they do not see new Resevwa Goud offers first and cannot post Vann / Achte ads.
 import { q } from '../db.js';
 import { config } from '../config.js';
 import { bad } from '../errors.js';
+
+// The month price: MonCash / NatCash agents pay AGENT_MONTH_USDT (3), other Entrepreneurs BUSINESS_MONTH_USDT (2).
+export const monthFee = (u) => (u && u.is_agent ? config.agentMonth : config.businessMonth);
 
 export const isEntrepreneur = (u) => !!(u && (u.book === 'ENTREPRENEUR' || u.business_status === 'APPROVED'));
 
@@ -20,13 +23,13 @@ export async function state(user, c = null) {
   // It is taken by itself from the next purchase. 7 days of grace so that purchase can happen.
   const due = new Date(Math.max(freeUntil.getTime(), paidUntil ? paidUntil.getTime() : 0));
   const grace = owes && Date.now() < due.getTime() + 7 * 864e5;
-  return { is: true, active: !owes || grace, owes, grace, due, free_until: freeUntil, paid_until: paidUntil, deals, fee: config.businessMonth, auto: true };
+  return { is: true, active: !owes || grace, owes, grace, due, free_until: freeUntil, paid_until: paidUntil, deals, fee: monthFee(user), auto: true };
 }
 
 export async function requireActive(user, c = null) {
   const s = await state(user, c);
   if (!s.is) throw bad('Buy and sell ads are for Entrepreneur accounts. To get gourdes in Haiti, use Resevwa Goud.', 'ENTREPRENEUR_ONLY');
-  if (s.owes && !s.grace) throw bad(`Your free month is over. Pay ${config.businessMonth} USDT for the next 30 days to keep posting ads (Profile, Entrepreneur).`, 'BIZ_FEE');
+  if (s.owes && !s.grace) throw bad(`Your free month is over. Pay ${monthFee(user)} USDT for the next 30 days to keep posting ads (Profile, Entrepreneur).`, 'BIZ_FEE');
   return s;
 }
 

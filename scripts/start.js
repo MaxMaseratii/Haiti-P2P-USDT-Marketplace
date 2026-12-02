@@ -43,6 +43,7 @@ for (const sql of [
   'ALTER TABLE ads ADD COLUMN IF NOT EXISTS public_at timestamptz NOT NULL DEFAULT now()', 'ALTER TABLE ads ADD COLUMN IF NOT EXISTS sender boolean NOT NULL DEFAULT false',
   'ALTER TABLE users ADD COLUMN IF NOT EXISTS entrepreneur_at timestamptz', 'ALTER TABLE users ADD COLUMN IF NOT EXISTS last_seen_at timestamptz',
   'ALTER TABLE users ADD COLUMN IF NOT EXISTS sent_before boolean', 'ALTER TABLE users ADD COLUMN IF NOT EXISTS sent_with text',
+  'ALTER TABLE users ADD COLUMN IF NOT EXISTS is_agent boolean NOT NULL DEFAULT false', 'ALTER TABLE users ADD COLUMN IF NOT EXISTS agent_net text', 'ALTER TABLE users ADD COLUMN IF NOT EXISTS agent_code text',
   'ALTER TABLE users ADD COLUMN IF NOT EXISTS sent_fee_100 numeric(10,2)', 'ALTER TABLE users ADD COLUMN IF NOT EXISTS survey_at timestamptz',
   'ALTER TABLE users ADD COLUMN IF NOT EXISTS gas_sent_at timestamptz',
   'CREATE TABLE IF NOT EXISTS login_handoffs (code text PRIMARY KEY, user_id uuid NOT NULL REFERENCES users(id), expires_at timestamptz NOT NULL, used_at timestamptz)',

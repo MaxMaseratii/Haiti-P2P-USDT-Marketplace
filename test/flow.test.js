@@ -1109,10 +1109,10 @@ test('Resevwa Goud: the app sets the price, one flat fee, Entrepreneurs see it f
   if (ead) assert.equal((await call('POST', '/orders', { ad_id: ead.id, amount: '20' }, tk('snd2'))).body.code, 'SELL_ONLY');
 });
 
-test('Entrepreneur: free and instant, price bands, 2.5 USDT a month after the first month and a deal', async () => {
+test('Entrepreneur: free and instant, price bands, 2 USDT a month (3 for agents) after the first month and a deal', async () => {
   await signup('ent3', '+50937000971', 'Entre Three'); await kyc('ent3');
   const m = await ok('GET', '/me', null, tk('ent3'));
-  assert.equal(m.biz.is, true); assert.equal(m.biz.active, true); assert.equal(m.biz.fee, '2.5');
+  assert.equal(m.biz.is, true); assert.equal(m.biz.active, true); assert.equal(m.biz.fee, '2');
   await ok('POST', '/wallet/dev-deposit', { asset: 'USDT', amount: '100' }, tk('ent3'));
   const pm = await ok('POST', '/payment-methods', { type: 'MONCASH', account_name: 'Entre Three', account_ref: '37960001' }, tk('ent3'));
   assert.equal((await call('POST', '/ads', { side: 'SELL', pay_type: 'MONCASH', price_htg: '146', amount: '10', payment_method_id: pm.id }, tk('ent3'))).body.code, 'PRICE_BAND', 'never above 145');
@@ -1131,6 +1131,17 @@ test('Entrepreneur: free and instant, price bands, 2.5 USDT a month after the fi
     await ok('POST', '/me/business/fee', null, tk('ent3'));
     assert.equal((await ok('GET', '/me', null, tk('ent3'))).biz.active, true);
   }
+});
+
+test('MonCash / NatCash agent: an agent number, and the agent month price', async () => {
+  await signup('agt1', '+50937000961', 'Agent One'); await kyc('agt1');
+  assert.equal((await call('PUT', '/me/agent', { is_agent: true, agent_net: 'MONCASH' }, tk('agt1'))).status, 400, 'an agent number is needed');
+  await ok('PUT', '/me/agent', { is_agent: true, agent_net: 'MONCASH', agent_code: '104522' }, tk('agt1'));
+  let m = await ok('GET', '/me', null, tk('agt1'));
+  assert.equal(m.user.is_agent, true); assert.equal(m.user.agent_code, '104522'); assert.equal(m.biz.fee, '3');
+  await ok('PUT', '/me/agent', { is_agent: false }, tk('agt1'));
+  m = await ok('GET', '/me', null, tk('agt1'));
+  assert.equal(m.user.is_agent, false); assert.equal(m.biz.fee, '2');
 });
 
 test('affiliate link clicks are counted for the inviter, and Entrepreneurs sell from 140', async () => {
@@ -1163,7 +1174,7 @@ test('Entrepreneur month is taken by itself from the next purchase, after the fr
   assert.equal(st.owes, true); assert.equal(st.active, true, 'grace: still active while the next purchase pays it');
   const b0 = Number((await bal('eB')).a);
   const second = await buy('20');
-  assert.equal(Number(second.bf), 2.5); assert.equal(Number(second.lf), Number(process.env.LOCK_FEE_USDT || 0) + 2.5);
+  assert.equal(Number(second.bf), 2); assert.equal(Number(second.lf), Number(process.env.LOCK_FEE_USDT || 0) + 2);
   assert.ok(Math.abs(Number((await bal('eB')).a) - b0 - (20 - Number(second.lf))) < 1e-6, 'the buyer gets the USDT minus the lock fee and the month');
   const after = (await ok('GET', '/me', null, tk('eB'))).biz;
   assert.equal(after.owes, false); assert.ok(new Date(after.paid_until) > new Date(Date.now() + 29 * 864e5));

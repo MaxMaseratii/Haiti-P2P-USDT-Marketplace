@@ -1454,3 +1454,9 @@ a.btn:hover { filter:brightness(1.08); }
 body.dash .sitefoot { padding-bottom:96px; }
 @media (min-width:1051px) { body.dash .sitefoot { margin-left:272px; margin-right:20px; max-width:none; padding-bottom:28px; } }
 main:has(.hfoot) ~ .sitefoot { display:none; }
+
+.badge.softok { background:transparent; border:1px solid var(--line); color:var(--mute); font-weight:600; gap:6px; }
+.badge.softok .livedot { width:7px; height:7px; }
+.avedit { position:relative; cursor:pointer; display:inline-block; }
+.avcam { position:absolute; right:0; bottom:0; width:32px; height:32px; border-radius:50%; background:var(--brand); color:var(--brand-ink); display:grid; place-items:center; border:2px solid var(--card); }
+.avcam .ic svg { width:16px; height:16px; }

@@ -217,6 +217,16 @@ export async function setProfile(user, { display_name, bio, avatar, cover, depar
   await q('UPDATE users SET display_name=$2, bio=$3, department=$4, area=$5, response_min=$6 WHERE id=$1', [user.id, dn || null, b || null, dep, ar || null, rm]);
   return { ok: true };
 }
+// Only the profile photo (anyone can add one; the rest of the profile stays as it is). null removes it.
+export async function setPhoto(user, avatar) {
+  if (avatar === null) { await q('UPDATE users SET avatar=NULL, avatar_mime=NULL WHERE id=$1', [user.id]); return { ok: true, has_avatar: false }; }
+  const m = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(String(avatar || ''));
+  if (!m) throw bad('Photo must be a JPG, PNG or WEBP image.');
+  const buf = Buffer.from(m[2], 'base64');
+  if (buf.length > 200 * 1024) throw bad('Photo is too big.');
+  await q('UPDATE users SET avatar=$2, avatar_mime=$3 WHERE id=$1', [user.id, buf, m[1]]);
+  return { ok: true, has_avatar: true };
+}
 export async function getCover(id) {
   return (await q('SELECT cover, cover_mime FROM users WHERE id=$1 AND cover IS NOT NULL', [id])).rows[0];
 }

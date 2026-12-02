@@ -607,10 +607,10 @@ function adsHub(all) {
     adSidePill(a), h('b', { class: 'arp' }, money(a.price_htg) + ' HTG'), h('span', { class: 'ara' }, usd2(a.remaining) + ' ' + a.asset),
     h('span', { class: 'mute arpay' }, adPays(a)), adStatusPill(a), h('span', { class: 'mute' }, '›'));
   const tableView = (list) => h('div', { class: 'tablewrap' }, h('table', { class: 'adtable' },
-    h('thead', {}, h('tr', {}, ['Type', 'Price', 'Left', 'Per order', 'Payment', 'Lock', 'Opens', 'Status', ''].map((x) => h('th', {}, x)))),
+    h('thead', {}, h('tr', {}, ['Type', 'Price', 'Left', t('For all of it'), 'Payment', 'Lock', 'Opens', 'Status', ''].map((x) => h('th', {}, x)))),
     h('tbody', {}, list.map(safeRow((a) => h('tr', { class: a.status === 'CLOSED' ? 'off' : '', onclick: () => adDetails(a) },
       h('td', {}, adSidePill(a)), h('td', {}, h('b', {}, money(a.price_htg)), ' HTG'), h('td', {}, usd2(a.remaining) + ' ' + a.asset),
-      h('td', {}, a.allow_split === false ? t('All at once') : money(a.min_order_htg, 0) + ' – ' + money(a.max_order_htg, 0)), h('td', {}, adPays(a)),
+      h('td', {}, adTotal(a)), h('td', {}, adPays(a)),
       h('td', {}, a.side === 'SELL' ? (a.lock_mode === 'MATCH' ? t('When a buyer orders') : t('Now')) : '—'), h('td', {}, String(a.link_views || 0)),
       h('td', {}, adStatusPill(a)), h('td', {}, h('span', { class: 'linkbtn' }, t('Open')))))))));
   function paint() {
@@ -639,7 +639,7 @@ function adDetails(a) {
     kv([
       ['Price', money(a.price_htg) + ' HTG ' + t('for 1') + ' ' + a.asset],
       ['Left', usd2(a.remaining) + ' ' + a.asset + '  (≈ ' + money(Number(a.remaining) * Number(a.price_htg), 0) + ' HTG)'],
-      ['Per order', a.allow_split === false ? t('All at once') : money(a.min_order_htg, 0) + ' – ' + money(a.max_order_htg, 0) + ' HTG'],
+      [t('For all of it'), adTotal(a)],
       sell ? ['Lock', a.lock_mode === 'MATCH' ? t('When a buyer orders') : usd2(a.reserved) + ' ' + a.asset + ' ' + t('locked now')] : null,
       ['People who opened your link', String(a.link_views || 0)],
     ]),

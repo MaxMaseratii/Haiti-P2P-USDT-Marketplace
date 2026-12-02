@@ -1183,6 +1183,7 @@
     'Buyers check it before they exchange.': ['Achtè yo gade l anvan yo fè echanj.', 'Les acheteurs le regardent avant d\'échanger.'],
     'Shrink the menu': ['Fè meni an piti', 'Réduire le menu'],
     'Open the menu': ['Louvri meni an', 'Ouvrir le menu'],
+    'For all of it': ['Pou tout kantite a', 'Pour le tout'],
     'Open Affiliate': ['Louvri Afilye', 'Ouvrir Affilié'],
     'Invite friends. You earn on their first order. Withdraw from 25 USDT.': ['Envite zanmi. Ou touche sou premye lòd yo. Retire depi 25 USDT.', 'Invitez des amis. Vous gagnez sur leur première commande. Retrait dès 25 USDT.'],
     'Open the phone camera': ['Ouvri kamera telefòn nan', 'Ouvrir la caméra du téléphone'],

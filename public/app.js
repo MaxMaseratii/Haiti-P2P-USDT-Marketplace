@@ -136,7 +136,18 @@ function goLive() {
 }
 const liveBtn = () => h('button', { type: 'button', class: 'livebtn', onclick: goLive }, h('span', { class: 'livedot' }), h('span', {}, 'Live MarketPlace'));
 
+// The same small print under every page: copyright, legal links, and whose names and logos these are.
+function paintFoot() {
+  const f = $('#foot'); if (!f) return;
+  const L = ({ ht: ['Tout dwa rezève.', 'Ayiti P2P se yon mache moun-ak-moun. Moun yo peye youn lòt dirèkteman; USDT a rete kadnase nan yon kontra piblik jiskaske goud yo rive. Ayiti P2P pa yon bank. Non ak logo Binance, MetaMask, Trust Wallet, Brave, MonCash, NatCash ak bank yo se pou mèt yo; nou montre yo sèlman pou di ki aplikasyon ak ki mwayen peman moun itilize. Ayiti P2P pa fè pati konpayi sa yo, ni yo pa apwouve l. Kripto gen risk.'],
+    fr: ['Tous droits réservés.', 'Ayiti P2P est une place de marché de pair à pair. Les personnes se paient directement ; les USDT restent verrouillés dans un contrat public jusqu\'à l\'arrivée des gourdes. Ayiti P2P n\'est pas une banque. Les noms et logos Binance, MetaMask, Trust Wallet, Brave, MonCash, NatCash et ceux des banques appartiennent à leurs propriétaires ; ils sont affichés seulement pour indiquer les applications et moyens de paiement utilisés. Ayiti P2P ne fait pas partie de ces sociétés et n\'est pas approuvé par elles. La crypto comporte des risques.'] })[lang]
+    || ['All rights reserved.', 'Ayiti P2P is a peer-to-peer marketplace. People pay each other directly; the USDT stays locked in a public smart contract until the gourdes arrive. Ayiti P2P is not a bank. The Binance, MetaMask, Trust Wallet, Brave, MonCash, NatCash and bank names and logos belong to their owners; they are shown only to say which apps and payment methods people use. Ayiti P2P is not part of, or approved by, these companies. Crypto carries risk.'];
+  f.replaceChildren(
+    h('div', { class: 'sf-top nt' }, h('span', {}, '© ' + new Date().getFullYear() + ' Ayiti P2P. ' + L[0]), typeof legalLinks === 'function' ? legalLinks() : null),
+    h('p', { class: 'sf-fine nt' }, L[1]));
+}
 function renderNav() {
+  paintFoot();
   const nav = $('#nav'); nav.replaceChildren();
   const dash = !!token && !isPublicHash();
   document.body.classList.toggle('in', !!token);

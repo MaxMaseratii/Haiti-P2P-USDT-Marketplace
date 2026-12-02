@@ -1441,3 +1441,16 @@ a.btn:hover { filter:brightness(1.08); }
 @media (max-width:760px) { .pst-grid.pstrip { grid-template-columns:repeat(3,minmax(0,1fr)); } .pst-grid.pstrip .pst { border-bottom:1px solid var(--line); } .pst-grid.pstrip .pst:last-child { grid-column:auto; } }
 
 .bwcard { align-items:center; text-align:center; margin:24px auto; } .bwlogo { width:56px; height:56px; border-radius:14px; }
+
+/* wallets + site footer */
+.wapps { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+.wapp { display:flex; align-items:center; gap:10px; font:inherit; color:var(--ink); background:var(--card); border:1px solid var(--line); border-radius:12px; padding:12px; cursor:pointer; text-align:left; }
+.wapp:hover { border-color:var(--brand); }
+.wlogo { width:32px; height:32px; border-radius:9px; flex:none; display:grid; place-items:center; color:#fff; font-weight:700; object-fit:contain; }
+.wlogo.sm { width:20px; height:20px; border-radius:5px; margin-right:6px; vertical-align:-4px; }
+.sitefoot { max-width:1120px; margin:28px auto 0; padding:16px 20px 28px; border-top:1px solid var(--line); color:var(--mute); }
+.sf-top { display:flex; flex-wrap:wrap; gap:8px 16px; justify-content:space-between; align-items:center; font-size:13px; }
+.sf-top a { color:var(--mute); } .sf-fine { font-size:11px; line-height:1.5; margin:8px 0 0; opacity:.85; }
+body.dash .sitefoot { padding-bottom:96px; }
+@media (min-width:1051px) { body.dash .sitefoot { margin-left:272px; margin-right:20px; max-width:none; padding-bottom:28px; } }
+main:has(.hfoot) ~ .sitefoot { display:none; }

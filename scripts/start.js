@@ -119,6 +119,7 @@ for (const sql of [
   'ALTER TABLE users ADD COLUMN IF NOT EXISTS notes_seen_at timestamptz',
   "ALTER TABLE users ADD COLUMN IF NOT EXISTS book text NOT NULL DEFAULT 'PUBLIC'",
   'ALTER TABLE users ADD COLUMN IF NOT EXISTS business_paid_until timestamptz',
+  'ALTER TABLE ads ADD COLUMN IF NOT EXISTS flat_fee numeric(18,6) NOT NULL DEFAULT 0',
   `CREATE TABLE IF NOT EXISTS notifications (id bigserial PRIMARY KEY, user_id uuid NOT NULL REFERENCES users(id), kind text NOT NULL,
      body text NOT NULL, link text, created_at timestamptz NOT NULL DEFAULT now())`,
   'CREATE INDEX IF NOT EXISTS notifications_user ON notifications (user_id, created_at DESC)',

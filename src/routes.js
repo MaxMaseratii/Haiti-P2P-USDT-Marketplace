@@ -47,6 +47,7 @@ api.get('/config', wrap(async () => {
   pay_window_min: config.payWindowMin,
   pay_grace_min: config.payGraceMin,
   fee_rate: config.feeRate,
+  diaspora_flat: config.diasporaFlat,
   mock_otp: isMockSms() ? '000000' : null,
   code_channel: config.smsProvider === 'email' ? 'email' : 'sms',
   network: config.escrowNetwork,
@@ -109,7 +110,7 @@ api.post('/auth/signup', wrap(async (req) => {
   let proof = null;
   if (!isMockSms() || code !== undefined || owner) proof = await otp.verifyCode(phone, code, owner);
   // Email codes: the email that got the code becomes the account's email.
-  const u = await users.signup({ phone, full_name, email: proof?.email || null, accept_terms: true, ref: req.body?.ref });
+  const u = await users.signup({ phone, full_name, email: proof?.email || null, accept_terms: true, ref: req.body?.ref, country: req.body?.country });
   if (password) await pw.set(u.id, password);
   return { token: makeToken(u.id), user: users.publicUser({ ...u, pw_hash: password ? 'x' : null }) };
 }));

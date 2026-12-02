@@ -55,6 +55,7 @@ export async function createOrder(user, { ad_id, amount, payment_method_id, pay_
       const receiver = ad.side === 'SELL' ? user : owner;
       if (!seesWholesale(receiver)) throw forbidden('This price is for a Commercial Seller who has paid the 5 USDT monthly fee.');
     }
+    if (user.book === 'DIASPORA' && ad.side === 'SELL') throw forbidden('People outside Haiti send USDT to their family. They do not buy it here. Choose Entrepreneur to buy and sell.', 'SELL_ONLY');
 
     // The owner is away (Offline): nobody can order, but people can reserve and are told when the owner is back.
     if (reservations.isOffline(owner)) throw conflict('The seller is offline until ' + new Date(owner.away_until).toISOString().slice(0, 16).replace('T', ' ') + ' (UTC). You can reserve now and we tell you when they are online.', 'OWNER_OFFLINE');
@@ -131,7 +132,7 @@ export async function createOrder(user, { ad_id, amount, payment_method_id, pay_
     if (ad.side === 'SELL' && !match && isLast) {
       fee = (await c.query('SELECT ($1::numeric - $2::numeric)::text AS f', [ad.reserved, amt])).rows[0].f;
     } else {
-      fee = (await c.query('SELECT trunc($1::numeric * $2::numeric, 6)::text AS f', [amt, ad.fee_rate])).rows[0].f;
+      fee = (await c.query('SELECT (trunc($1::numeric * $2::numeric, 6) + COALESCE($3::numeric, 0))::text AS f', [amt, ad.fee_rate, ad.flat_fee || 0])).rows[0].f;
     }
     if (Number(fee) < 0) throw conflict('Ad reserve is off. Contact support.', 'RESERVE');
 

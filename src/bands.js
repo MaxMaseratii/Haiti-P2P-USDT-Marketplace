@@ -54,6 +54,8 @@ export const bandFor = (user) => (user?.book === 'DIASPORA'
   ? { name: 'DIASPORA', min: liveMin, max: diasporaMax }
   : { name: 'PUBLIC', min: publicMin, max: publicMax });
 
+export const isHaiti = (country) => /^(haiti|ha[iï]ti|ayiti)$/i.test(String(country || '').trim());
+
 export const seesWholesale = (user) => !!(user && user.business_status === 'APPROVED'
   && user.business_paid_until && new Date(user.business_paid_until) > new Date());
 

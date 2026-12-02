@@ -26,13 +26,14 @@ export async function createAd(user, b) {
   // SELL ads: NOW = the USDT is locked when the ad is posted. MATCH = post now, lock when a buyer orders.
   const lockMode = side === 'SELL' && b.lock_mode === 'MATCH' ? 'MATCH' : 'NOW';
   // May the ad be split between several people? false = one person takes everything that is left.
-  const allowSplit = b.allow_split !== false && b.allow_split !== 'false';
+  const allowSplit = user.book === 'DIASPORA' ? false : (b.allow_split !== false && b.allow_split !== 'false');
   if (b.lock_mode && !['NOW', 'MATCH'].includes(b.lock_mode)) throw bad('Lock mode must be NOW or MATCH.');
   if (lockMode === 'MATCH') {
     const ban = await matchBan(user.id);
     if (ban) throw new HttpError(403, `You did not lock the USDT ${ban.count} times for buyers. Lock-on-match ads come back on ${ban.until.toISOString().slice(0, 10)}. You can still post ads that lock now.`, 'MATCH_BANNED');
   }
   if (!['USDT', 'USDC'].includes(asset)) throw bad('Asset must be USDT or USDC.');
+  if (user.book === 'DIASPORA' && side === 'BUY') throw forbidden('People outside Haiti send USDT to their family. They do not buy it here. Choose Entrepreneur to buy and sell.', 'SELL_ONLY');
   // An ad can accept several payment types. Old callers send one pay_type / payment_method_id.
   const TYPES = ['MONCASH', 'NATCASH', 'BANK'];
   let types = [...new Set([].concat(b.pay_types || b.pay_type || []))];
@@ -64,16 +65,17 @@ export async function createAd(user, b) {
     }
     if (!types.length || types.some((t) => !TYPES.includes(t))) throw bad('Pick how you get paid: MONCASH, NATCASH or BANK.');
     const feeRate = config.feeRate;
-    // SELL ads hold the seller's USDT now: amount + fee. Lock-on-match ads hold nothing until a buyer orders.
+    const flat = user.book === 'DIASPORA' && side === 'SELL' ? config.diasporaFlat : '0';
+    // SELL ads hold the seller's USDT now: amount + fee. A diaspora send also holds 1 USDT, once.
     const reserve = side === 'SELL' && lockMode === 'NOW'
-      ? (await c.query('SELECT ($1::numeric + trunc($1::numeric * $2::numeric, 6))::text AS r', [amount, feeRate])).rows[0].r
+      ? (await c.query('SELECT ($1::numeric + trunc($1::numeric * $2::numeric, 6) + $3::numeric)::text AS r', [amount, feeRate, flat])).rows[0].r
       : '0';
     if (side === 'SELL' && lockMode === 'NOW') await wallet.lock(c, user.id, asset, reserve);
     const r = await c.query(
       `INSERT INTO ads (user_id, side, asset, price_htg, total_amount, remaining, min_order_htg, max_order_htg,
-                        pay_type, payment_method_id, fee_rate, reserved, pay_types, pay_methods, lock_mode, wallet_addr, allow_split)
-       VALUES ($1,$2,$3,$4,$5,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING *`,
-      [user.id, side, asset, price, amount, minHtg, maxHtg, types[0], pmIds2 ? pmIds2[0] : null, feeRate, reserve, types, pmIds2, lockMode,
+                        pay_type, payment_method_id, fee_rate, flat_fee, reserved, pay_types, pay_methods, lock_mode, wallet_addr, allow_split)
+       VALUES ($1,$2,$3,$4,$5,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17) RETURNING *`,
+      [user.id, side, asset, price, amount, minHtg, maxHtg, types[0], pmIds2 ? pmIds2[0] : null, feeRate, flat, reserve, types, pmIds2, lockMode,
         side === 'SELL' && lockMode === 'NOW' ? user.wallet_addr || null : null, allowSplit]);
     const names = (await c.query(`SELECT ${PAY_NAMES('a')} FROM ads a WHERE a.id=$1`, [r.rows[0].id])).rows[0].pay_names;
     return { ...r.rows[0], pay_names: names };

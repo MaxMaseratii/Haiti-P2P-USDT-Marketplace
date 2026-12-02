@@ -137,6 +137,7 @@ async function ordersView(app) {
 // ---------- Depo: put crypto in to sell ----------
 async function depositView(app) {
   const u = me.user, chain = cfg.chain;
+  const sendOnly = u.book === 'DIASPORA';
   const asset = h('select', {}, h('option', {}, 'USDT'), h('option', {}, 'USDC'));
   const amt = h('input', { inputmode: 'decimal', placeholder: '100' });
   const step = (n, title, sub, ...body) => h('div', { class: 'card dcard dstep' }, h('div', { class: 'dch' }, h('div', { class: 'dsn' }, String(n)), h('div', {}, h('h2', {}, title), sub ? h('p', {}, sub) : null)), ...body);
@@ -150,7 +151,7 @@ async function depositView(app) {
       h('p', { class: 'mute' }, t('Or use another wallet, such as MetaMask or Trust Wallet, on Arbitrum. You sign once. It costs nothing.')),
       h('button', { class: 'btn alt', onclick: () => connectWallet(route) }, icon('wallet'), ' ', h('span', {}, 'Connect another wallet')));
   app.append(
-    pageHead('Deposit to sell', 'Put USDT or USDC in your Ayiti P2P account. Then post an ad to sell it.', backHome()),
+    pageHead(sendOnly ? 'Send to your family' : 'Deposit to sell', sendOnly ? 'Buy USDT in Binance with your card. Withdraw on Arbitrum only. Then deposit it here.' : 'Put USDT or USDC in your Ayiti P2P account. Then post an ad to sell it.', backHome()),
     h('div', { class: 'dgrid' },
       h('div', { class: 'dcol' },
         cfg.onramp ? buyCardBox() : changeMoneyBox(),
@@ -284,6 +285,7 @@ async function adsView(app) {
   const band = cfg.bands || { diaspora: [134, 136], public: [137, 145], bank: null };
   const dLo = band.diaspora[0], dHi = band.diaspora[1], pLo = band.public[0], pHi = band.public[1];
   const commercial = me.user.business_status === 'APPROVED';
+  const sendOnly = me.user.book === 'DIASPORA';
   const mine = await api('GET', '/my/ads').catch((e) => { loadErr = e; console.error('my ads', e); return []; });
   const f = {};
   const pms = (me.payment_methods || []).filter((p) => p.verified && p.active !== false);
@@ -316,7 +318,7 @@ async function adsView(app) {
   const lockSeg = h('div', { class: 'lockpick' });
   const feeTxt = h('span', {});
   const feeOnly = h('div', {}); // only the fee the person pays: sellers see the fee, buyers see the lock fee
-  const paintFee = () => feeOnly.replaceChildren(side === 'SELL'
+  const paintFee = () => feeOnly.replaceChildren(sendOnly ? null : side === 'SELL'
     ? h('p', {}, icon('receipt'), ' ', h('span', {}, 'Fee'), ` ${Number(cfg.fee_rate) * 100}%`)
     : Number(cfg.lock_fee) > 0 ? h('p', {}, icon('receipt'), ' ', h('span', {}, 'Lock fee'), `: ${cfg.lock_fee} USDT`) : '');
   const paintLock = () => {
@@ -326,13 +328,14 @@ async function adsView(app) {
       h('div', { class: 'lockopts' },
         opt('NOW', 'Lock now (more trust)', 'Your USDT is locked when you post. Buyers see "USDT locked" and can pay right away.'),
         opt('MATCH', 'Lock when a buyer orders (faster)', `Post without USDT. When a buyer orders you have ${cfg.match_lock_min || 30} minutes to deposit and lock. If you miss it, the buyer can review you, and 3 misses in 30 days pauses these ads for 7 days.`)));
-    feeTxt.textContent = side === 'BUY' ? t('Buy ads lock nothing. The seller locks for each order.') : lockMode === 'MATCH' ? t('Nothing is locked now. You lock for each order.') : t('Sell ads lock your USDT now.');
+    feeTxt.textContent = sendOnly ? t('Your family receives the exact dollars. You do not need to look at fees.') : side === 'BUY' ? t('Buy ads lock nothing. The seller locks for each order.') : lockMode === 'MATCH' ? t('Nothing is locked now. You lock for each order.') : t('Sell ads lock your USDT now.');
   };
   const paintSide = () => {
-    sellBox.classList.toggle('hidden', side !== 'SELL'); lockSeg.classList.toggle('hidden', side !== 'SELL'); paintLock();
+    if (sendOnly && side === 'BUY') side = 'SELL';
+    sellBox.classList.toggle('hidden', side !== 'SELL'); lockSeg.classList.toggle('hidden', side !== 'SELL' || sendOnly); paintLock();
     paintReady(); paintFee();
-    sideSeg.replaceChildren(h('button', { type: 'button', class: 'sell' + (side === 'SELL' ? ' on' : ''), onclick: () => { side = 'SELL'; paintSide(); } }, 'I sell USDT/USDC (I get HTG)'),
-      h('button', { type: 'button', class: 'buy' + (side === 'BUY' ? ' on' : ''), onclick: () => { side = 'BUY'; paintSide(); } }, 'I buy USDT/USDC (I pay HTG)'));
+    sideSeg.replaceChildren(h('button', { type: 'button', class: 'sell' + (side === 'SELL' ? ' on' : ''), onclick: () => { side = 'SELL'; paintSide(); } }, sendOnly ? t('I send USDT to my family') : 'I sell USDT/USDC (I get HTG)'),
+      sendOnly ? null : h('button', { type: 'button', class: 'buy' + (side === 'BUY' ? ' on' : ''), onclick: () => { side = 'BUY'; paintSide(); } }, 'I buy USDT/USDC (I pay HTG)'));
     sellBox.classList.toggle('hidden', side !== 'SELL'); buyBox.classList.toggle('hidden', side !== 'BUY');
   };
   paintSide();
@@ -349,7 +352,8 @@ async function adsView(app) {
       : t('One person must take everything.') + (n ? ' (' + usd2(n) + ')' : '');
   };
   splitBox.addEventListener('change', paintSplit);
-  const splitRow = h('label', { class: 'tick splitrow' }, splitBox, h('span', {}, h('b', {}, t('Allow split orders')), ' ', splitNote));
+  if (sendOnly) splitBox.checked = false;
+  const splitRow = h('label', { class: 'tick splitrow' + (sendOnly ? ' hidden' : '') }, splitBox, h('span', {}, h('b', {}, t('Allow split orders')), ' ', splitNote));
   paintSplit();
   const readForm = () => {
     const b = { side, asset: assetSel.value, price_htg: f.price_htg.value, amount: f.amount.value, min_order_htg: f.min_order_htg.value, max_order_htg: f.max_order_htg.value, allow_split: splitBox.checked };
@@ -390,37 +394,41 @@ async function adsView(app) {
   };
   // "Lock now" but the USDT is not in the wallet yet: deposit, or post now and lock when a buyer orders.
   const noUsdt = (b) => {
-    const need = Number(b.amount) * (1 + Number(cfg.fee_rate || 0));
+    const flat = sendOnly ? Number(cfg.diaspora_flat != null ? cfg.diaspora_flat : 1) : 0;
+    const need = Number(b.amount) * (1 + Number(cfg.fee_rate || 0)) + flat;
     const have = Number(((me.wallet || []).find((x) => x.asset === b.asset) || {}).available || 0);
     modal(t('Your USDT is not in your wallet yet'), h('div', {},
-      h('p', {}, t('A "Lock now" ad locks the USDT when you post.')),
+      h('p', {}, sendOnly ? t('Buy it in Binance with your card. Withdraw on Arbitrum only. Then deposit and post. Your family receives the exact dollars.') : t('A "Lock now" ad locks the USDT when you post.')),
       h('div', { class: 'kv' }, kv([[t('You need'), usd2(need) + ' ' + b.asset], [t('You have'), usd2(have) + ' ' + b.asset]])),
-      h('p', { class: 'mute' }, t('Deposit the USDT first, or post now and lock it when a buyer orders.'))),
+      sendOnly ? null : h('p', { class: 'mute' }, t('Deposit the USDT first, or post now and lock it when a buyer orders.'))),
       [{ label: t('Cancel') },
        { label: t('Deposit USDT'), cls: 'alt', run: () => go('deposit') },
        { label: t('Post now, lock when a buyer orders'), cls: 'good', run: async () => { lockMode = 'MATCH'; paintLock(); await postIt(); } }]);
   };
+  const goal = h('input', { inputmode: 'decimal', value: '100', 'aria-label': t('Family should receive') });
+  const guide = h('div', { class: 'mk-out' });
   const form = h('div', { class: 'card dcard' + (window.__adForm || !mine.length ? '' : ' hidden'), id: 'adform' },
-    h('div', { class: 'dch' }, h('div', {}, h('h2', {}, 'Post an ad'), h('p', {}, 'Your price, your amount. Buyers or sellers come to you.'))),
+    h('div', { class: 'dch' }, h('div', {}, h('h2', {}, sendOnly ? 'Send to your family' : 'Post an ad'), h('p', {}, sendOnly ? 'Type the dollars. We set the USDT. Your family receives that amount.' : 'Your price, your amount. Buyers or sellers come to you.'))),
     readyBox,
     sideSeg,
+    sendOnly ? h('div', { class: 'sendguide' }, h('label', {}, 'Family should receive'), h('div', { class: 'mk-box' }, goal, h('em', {}, 'USD')), guide) : null,
     h('div', { class: 'row' },
       h('div', {}, h('label', {}, 'Asset'), assetSel),
       h('div', {}, h('label', {}, 'Price (HTG for 1)'), inp('price_htg', me.user.book === 'DIASPORA' ? String(dLo) : '140'),
         h('p', { class: 'mute small' }, me.user.book === 'DIASPORA'
-          ? tf('Diaspora: {lo} to {hi} gourdes. Today’s bank rate is {bank}. This covers the fees and the exact dollars.', { lo: dLo, hi: dHi, bank: band.bank ? nfmt(band.bank) : '—' })
+          ? tf('Diaspora: {lo} to {hi} gourdes. Today’s bank rate is {bank}. Your family receives the exact dollars.', { lo: dLo, hi: dHi, bank: band.bank ? nfmt(band.bank) : '—' })
           : tf('Public: {lo} to {hi} gourdes. The cheap diaspora prices are for Commercial Sellers.', { lo: pLo, hi: pHi }))),
-      h('div', {}, h('label', {}, 'Amount'), inp('amount', '100'))),
+      h('div', { class: sendOnly ? 'hidden' : '' }, h('label', {}, 'Amount'), inp('amount', '100'))),
     worth,
-    h('div', { class: 'feebox' },
-      h('p', {}, t('Three prices, so the market cannot inflate.')),
-      h('p', { class: 'mute small' }, tf('Diaspora posts from {lo} to {hi}. The low number follows the bank rate each day, so the family receives the exact dollars. It cannot go above {hi}.', { lo: dLo, hi: dHi })),
-      h('p', { class: 'mute small' }, tf('A Commercial Seller pays {fee} USDT a month and sees those low prices first. Everyone else only sees {plo} to {phi}.', { fee: (cfg.bands && cfg.bands.business_month) || 5, plo: pLo, phi: pHi }))),
+    sendOnly ? null : h('div', { class: 'feebox' },
+        h('p', {}, t('Three prices, so the market cannot inflate.')),
+        h('p', { class: 'mute small' }, tf('Diaspora posts from {lo} to {hi}. The low number follows the bank rate each day, so the family receives the exact dollars. It cannot go above {hi}.', { lo: dLo, hi: dHi })),
+        h('p', { class: 'mute small' }, tf('A Commercial Seller pays {fee} USDT a month and sees those low prices first. Everyone else only sees {plo} to {phi}.', { fee: (cfg.bands && cfg.bands.business_month) || 5, plo: pLo, phi: pHi }))),
     h('div', { class: 'gactions' },
-      commercial ? h('p', { class: 'mute small' }, t('A Commercial Seller posts on the public prices. Use another account to send as diaspora.')) : h('button', { type: 'button', class: 'btn alt sm' + (me.user.book === 'DIASPORA' ? ' on' : ''), onclick: act(async () => { await api('POST', '/me/book', { book: 'DIASPORA' }); me = await api('GET', '/me'); toast(tf('Diaspora prices: {lo} to {hi}.', { lo: dLo, hi: dHi })); route(); }) }, t('I am diaspora')),
-      h('button', { type: 'button', class: 'btn alt sm' + (me.user.book !== 'DIASPORA' ? ' on' : ''), onclick: act(async () => { await api('POST', '/me/book', { book: 'PUBLIC' }); me = await api('GET', '/me'); toast(tf('Public prices: {lo} to {hi}.', { lo: pLo, hi: pHi })); route(); }) }, t('I sell to the public'))),
+      sendOnly ? h('button', { type: 'button', class: 'btn alt sm', onclick: act(async () => { await api('POST', '/me/book', { book: 'ENTREPRENEUR' }); me = await api('GET', '/me'); toast(t('Entrepreneur: you can buy and sell.')); route(); }) }, t('I am an entrepreneur')) : null,
+      me.user.book === 'ENTREPRENEUR' ? h('button', { type: 'button', class: 'btn alt sm', onclick: act(async () => { await api('POST', '/me/book', { book: 'DIASPORA' }); me = await api('GET', '/me'); toast(t('You only send to your family.')); route(); }) }, t('I only send to my family')) : null),
     sellBox, buyBox, lockSeg, splitRow,
-    h('details', { class: 'dmore' }, h('summary', {}, h('span', {}, 'Smallest and biggest order'), ' ', h('em', {}, 'Optional')),
+    h('details', { class: 'dmore' + (sendOnly ? ' hidden' : '') }, h('summary', {}, h('span', {}, 'Smallest and biggest order'), ' ', h('em', {}, 'Optional')),
       h('p', { class: 'mute small' }, 'Leave empty: people can take from 500 HTG up to the whole ad.'),
       h('div', { class: 'row' },
         h('div', {}, h('label', {}, 'Smallest order (HTG)'), inp('min_order_htg', '500')),
@@ -437,15 +445,43 @@ async function adsView(app) {
         if (side === 'SELL' && !b.payment_method_ids.length) return pickAccounts();
         if (!(b.payment_method_ids || b.pay_types).length) throw new Error(t('Tick at least one payment method.'));
         await postIt();
-      }) }, icon('megaphone'), ' ', h('span', {}, 'Post an ad')),
+      }) }, icon('megaphone'), ' ', h('span', {}, sendOnly ? 'Post this send' : 'Post an ad')),
       mine.length ? h('button', { class: 'btn alt', onclick: () => { form.classList.add('hidden'); window.__adForm = false; } }, 'Cancel') : null));
   const updWorth = () => { const v = Number(f.price_htg.value) * Number(f.amount.value); worth.textContent = v > 0 ? '= ' + money(v, 0) + ' HTG' : ''; };
   f.price_htg.addEventListener('input', updWorth); f.amount.addEventListener('input', updWorth);
+  if (sendOnly) {
+    f.price_htg.value = String(dLo);
+    const syncSend = () => {
+      const bankRate = Number(band.bank) || 131;
+      const flat = Number(cfg.diaspora_flat != null ? cfg.diaspora_flat : 1);
+      const fee = Number(cfg.fee_rate || 0.005);
+      const target = Number(goal.value || 0);
+      const price = Number(f.price_htg.value || 0);
+      if (!(target > 0) || !(price > 0)) {
+        guide.replaceChildren(h('p', { class: 'mute small' }, t('Type the dollars your family should receive.')));
+        return;
+      }
+      const sellable = Math.floor((target * bankRate / price) * 1e6) / 1e6;
+      const buy = Math.ceil((sellable * (1 + fee) + flat + 0.3) * 100) / 100;
+      const family = Math.round(sellable * price);
+      f.amount.value = String(sellable);
+      guide.replaceChildren(
+        h('div', { class: 'mk-line mk-lg mk-pos' }, h('span', {}, t('Family receives')), h('b', {}, '$' + nfmt(target, 2))),
+        h('div', { class: 'mk-line mk-lg' }, h('span', {}, t('That is')), h('b', {}, nfmt(family, 0) + ' HTG')),
+        h('div', { class: 'mk-line mk-lg mk-pos' }, h('span', {}, t('Buy this much USDT')), h('b', {}, nfmt(buy, 2) + ' USDT')),
+        h('div', { class: 'mk-line' }, h('span', {}, t('Post this amount')), h('b', {}, nfmt(sellable, 2) + ' USDT')),
+        h('p', { class: 'mute small' }, t('Buy it in Binance with your card. Withdraw on Arbitrum only. Then deposit and post. Your family receives the exact dollars.')));
+      updWorth();
+    };
+    goal.addEventListener('input', syncSend);
+    f.price_htg.addEventListener('input', syncSend);
+    syncSend();
+  }
   window.__adForm = false;
 
   const openForm = () => { form.classList.remove('hidden'); form.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
   app.append(...[
-    pageHead('Ads', 'Post an ad and see your ads.', h('button', { class: 'btn sm', onclick: openForm }, icon('plus'), ' ', h('span', {}, 'Post an ad'))),
+    pageHead(sendOnly ? 'Send to your family' : 'Ads', sendOnly ? 'Check your ID, buy the USDT, then post.' : 'Post an ad and see your ads.', h('button', { class: 'btn sm', onclick: openForm }, icon('plus'), ' ', h('span', {}, sendOnly ? 'Post this send' : 'Post an ad'))),
     loadErr ? h('div', { class: 'card dcard' }, h('b', {}, t('We could not load your ads.')), h('p', { class: 'mute' }, loadErr.message || ''),
       h('button', { class: 'btn', type: 'button', onclick: () => route() }, t('Try again'))) : null,
     await awayCard(),
@@ -697,9 +733,9 @@ function sellSteps(side = 'SELL') {
     steps.push({ k: 'pay', done: pms.length > 0, title: 'Add a payment method to receive the amount in gourdes',
       sub: pms.length ? pms.map((p) => (p.bank_name || PAY_NAME[p.type]) + ' ' + p.account_ref).join(', ') : 'MonCash, NatCash or bank. Buyers send your gourdes there.', btn: 'Add' });
     if (cfg.chain) steps.push({ k: 'wallet', done: !!u.wallet_addr, title: 'Connect your USDT wallet',
-      sub: u.wallet_addr ? short(u.wallet_addr) : 'MetaMask or Trust Wallet, on Arbitrum. You sign once to prove it is yours. Free.', btn: 'Connect my wallet' });
+      sub: u.wallet_addr ? short(u.wallet_addr) : (u.book === 'DIASPORA' ? 'Buy USDT in Binance with your card, then deposit it here.' : 'MetaMask or Trust Wallet, on Arbitrum. You sign once to prove it is yours. Free.'), btn: 'Connect my wallet' });
     steps.push({ k: 'usdt', done: usdt > 0, optional: true, title: 'Put USDT in your Ayiti P2P account',
-      sub: usdt > 0 ? usd2(usdt) + ' ' + t('ready to sell') : 'Needed for "Lock now" ads. Not needed if you choose "Lock when a buyer orders".', btn: 'Deposit USDT' });
+      sub: usdt > 0 ? usd2(usdt) + ' ' + t('ready to sell') : (u.book === 'DIASPORA' ? 'Buy USDT in Binance with your card. Withdraw on Arbitrum only. Then deposit it here.' : 'Needed for "Lock now" ads. Not needed if you choose "Lock when a buyer orders".'), btn: 'Deposit USDT' });
   }
   return steps;
 }
@@ -1052,6 +1088,11 @@ function fourTiles() {
   const tile = (cls, ic, title, sub, fn) => h('button', { type: 'button', class: 'ftile ' + cls, onclick: fn },
     h('span', { class: 'fti' }, icon(ic)), h('span', { class: 'ftt' }, h('b', {}, t(title)), h('small', {}, t(sub))), h('span', { class: 'ftgo' }, '›'));
   const postAd = (side) => () => { window.__adForm = true; window.__adSide = side; go('ads'); };
+  if (me && me.user && me.user.book === 'DIASPORA') return h('div', { class: 'ftiles' },
+    tile('t1', 'send', 'Send to your family', 'Type the dollars. We set the USDT. Your family receives that amount.', postAd('SELL')),
+    tile('t2', 'card', 'Buy USDT in Binance', 'Use your card, then withdraw on Arbitrum only.', () => go('deposit')),
+    tile('t3', 'bank', 'Add the family account', 'NatCash, MonCash or bank. The gourdes go there.', () => go('receive')),
+    tile('t4', 'id', me.user.tier >= 1 ? 'ID checked' : 'Check my ID', me.user.tier >= 1 ? 'You can send.' : 'Once. Then you can send.', () => go('profile')));
   return h('div', { class: 'ftiles' },
     tile('t1', 'arrow-d', 'Get USDT', 'Pay with NatCash, MonCash, bank or any other money.', () => { marketSide = 'SELL'; go('market'); }),
     tile('t2', 'arrow-u', 'Get gourdes', 'Pay with USDT or any other money. The gourdes arrive in NatCash, MonCash or bank.', () => { marketSide = 'BUY'; go('market'); }),

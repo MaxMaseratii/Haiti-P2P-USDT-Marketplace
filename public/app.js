@@ -287,6 +287,10 @@ function phoneField() {
   sel.onchange = hint; hint();
   return {
     el: h('div', { class: 'phonebox' }, sel, num),
+    country() {
+      const row = COUNTRIES.find((x) => x[0] === sel.value);
+      return row ? row[1] : '';
+    },
     value() {
       let v = num.value.replace(/[\s()\-.]/g, '').replace(/^00/, '+');
       if (v.startsWith('+') || sel.value === 'OTHER') return v.startsWith('+') ? v : '+' + v;
@@ -336,7 +340,7 @@ function authCard(startMode = 'signup') {
         if (!agree.checked) throw new Error('Tick the box to accept the Terms and Conditions first.');
         if (!nm2.ready()) throw new Error(t('Write your family name and your given names, like on your ID.'));
         if (pwNew.value().length < 8) throw new Error(t('Choose a password: at least 8 characters, with letters and numbers.'));
-        done(await api('POST', '/auth/signup', { phone: phoneF.value(), full_name: nm2.value(), email: byEmail ? email.value.trim() : undefined, code: code.value.trim() || undefined, accept_terms: true, password: pwNew.value(), ref: (() => { try { return localStorage.getItem('ref') || undefined; } catch { return undefined; } })() }));
+        done(await api('POST', '/auth/signup', { phone: phoneF.value(), full_name: nm2.value(), email: byEmail ? email.value.trim() : undefined, code: code.value.trim() || undefined, accept_terms: true, password: pwNew.value(), country: phoneF.country(), ref: (() => { try { return localStorage.getItem('ref') || undefined; } catch { return undefined; } })() }));
       } else if (how === 'pw' || how === 'pw2') done(await api('POST', '/auth/login', { login: loginIn.value.trim(), password: pwIn.value(), code: how === 'pw2' ? code.value.trim() : undefined }));
       else if (how === 'code') done(await api('POST', '/auth/login', { login: loginIn.value.trim(), code: code.value.trim() }));
       else done(await api('POST', '/auth/reset-password', { login: loginIn.value.trim(), code: code.value.trim(), password: pwReset.value() }));
@@ -532,7 +536,7 @@ function marketCalc(getBest) {
   let mode = 'SEND', bank = null, band = [143, 145], netId = 'ARBITRUM';
   const amt = h('input', { inputmode: 'decimal', value: '196', 'aria-label': 'USDT' });
   const price = h('input', { inputmode: 'decimal', placeholder: '135', 'aria-label': t('Price (HTG for 1)') });
-  const goal = h('input', { inputmode: 'decimal', value: '200', 'aria-label': t('Family should receive') });
+  const goal = h('input', { inputmode: 'decimal', value: '100', 'aria-label': t('Family should receive') });
   const seg = h('div', { class: 'mk-seg' });
   const fields = h('div', { class: 'mk-in' });
   const quick = h('div', { class: 'mk-quick' });
@@ -541,43 +545,31 @@ function marketCalc(getBest) {
   const paintSeg = () => seg.replaceChildren(...[['SEND', 'I send'], ['BUY', 'I buy USDT'], ['SELL', 'I sell USDT']].map(([k, l]) =>
     h('button', { type: 'button', class: mode === k ? 'on' : '', onclick: () => { mode = k; paint(); } }, t(l))));
   function paintSend() {
-    const wallet = Number(amt.value || 0), target = Number(goal.value || 0);
+    const target = Number(goal.value || 0);
     const net = NETS.find((n) => n.id === netId);
     const bankRate = Number(bank) || 131;
-    quick.replaceChildren(...NETS.map((n) => h('button', { type: 'button', class: 'chip' + (n.id === netId ? ' on' : ''), onclick: () => { netId = n.id; paint(); } }, n.label)));
+    quick.replaceChildren(...NETS.map((n) => h('button', { type: 'button', class: 'chip' + (n.id === netId ? ' on' : ''), onclick: () => { netId = n.id; paint(); } }, n.id)));
     fields.replaceChildren(
-      h('label', {}, h('span', {}, t('USDT leaving Binance')), h('div', { class: 'mk-box' }, amt, h('em', {}, 'USDT'))),
       h('label', {}, h('span', {}, t('Family should receive')), h('div', { class: 'mk-box' }, goal, h('em', {}, 'USD'))));
-    if (!(wallet > 0 && target > 0)) { out.replaceChildren(h('p', { class: 'mute small' }, t('Type the USDT leaving Binance and what the family should receive.'))); return; }
-    const arrived = Math.round((wallet - net.fee) * 1e6) / 1e6;
-    if (!(arrived > 0)) { out.replaceChildren(h('p', { class: 'mute small' }, t('The network fee is larger than the USDT.'))); return; }
-    const sellable = Math.floor((arrived / (1 + fee)) * 1e6) / 1e6;
-    const ayiti = Math.round((arrived - sellable) * 1e6) / 1e6;
-    const targetHtg = target * bankRate;
-    const need = targetHtg / sellable;
+    if (!(target > 0)) { out.replaceChildren(h('p', { class: 'mute small' }, t('Type what the family should receive.'))); return; }
+    const flat = Number(cfg.diaspora_flat != null ? cfg.diaspora_flat : 1);
     const dBand = (cfg.bands && cfg.bands.diaspora) || [134, 136];
     const pBand = (cfg.bands && cfg.bands.public) || [137, 145];
     const lo = dBand[0], hi = dBand[1], plo = pBand[0], phi = pBand[1];
-    const post = Math.min(hi, Math.max(lo, need));
+    const targetHtg = target * bankRate;
+    const post = lo;
+    const sellable = Math.floor((targetHtg / post) * 1e6) / 1e6;
+    const buy = Math.ceil((sellable * (1 + fee) + flat + net.fee) * 100) / 100;
     const family = Math.round(sellable * post);
-    const lines = [
-      row('1. ' + t('Leave Binance'), nfmt(wallet, 2) + ' USDT · ' + net.id),
-      row('2. ' + t('Network fee'), nfmt(net.fee, 2) + ' USDT'),
-      row('3. ' + t('Arrives in the app'), nfmt(arrived, 2) + ' USDT'),
-      row('4. ' + t('Ayiti fee') + ' (' + (fee * 100).toFixed(1) + '%)', nfmt(ayiti, 2) + ' USDT'),
-      row('5. ' + t('Post this amount'), nfmt(sellable, 2) + ' USDT', 'mk-lg'),
-      row('6. ' + t('Post this price'), nfmt(post, 2) + ' HTG', 'mk-lg mk-pos'),
-      row('7. ' + t('Family receives'), nfmt(family, 0) + ' HTG', 'mk-lg mk-pos'),
-      row(t('At the bank rate that is'), '$' + nfmt(family / bankRate, 2)),
-    ];
-    if (need > hi) {
-      const needWallet = Math.ceil(((targetHtg / hi) * (1 + fee) + net.fee) * 100) / 100;
-      lines.push(h('p', { class: 'mute small' }, tf('A diaspora ad stops at {hi}.', { hi }) + ' ' + t('Send at least') + ' ' + nfmt(needWallet, 2) + ' USDT.'));
-    } else if (need < lo) {
-      lines.push(h('p', { class: 'mute small' }, tf('The lowest diaspora price today is {lo}, so the family receives a little more.', { lo })));
-    }
-    lines.push(h('p', { class: 'mute small' }, tf('Diaspora prices stay between {lo} and {hi}. The public sees {plo} to {phi}.', { lo, hi, plo, phi }) + ' ' + t('The lock fee does not reduce the gourdes.') + (netId !== 'ARBITRUM' ? ' ' + t('The app settles on Arbitrum today.') : '')));
-    out.replaceChildren(...lines);
+    const liveNet = String(cfg.network || 'ARBITRUM').toUpperCase();
+    out.replaceChildren(
+      row(t('Family receives'), '$' + nfmt(target, 2), 'mk-lg mk-pos'),
+      row(t('That is'), nfmt(family, 0) + ' HTG', 'mk-lg'),
+      row(t('Buy this much USDT'), nfmt(buy, 2) + ' USDT · ' + net.id, 'mk-lg mk-pos'),
+      row(t('Post this amount'), nfmt(sellable, 2) + ' USDT'),
+      row(t('Post this price'), nfmt(post, 2) + ' HTG'),
+      net.id !== liveNet ? h('p', { class: 'warn-note' }, t('Only Arbitrum is open today. Do not send on another network: the USDT can be lost.')) : null,
+      h('p', { class: 'mute small' }, t('Your family receives the exact dollars. You do not need to look at fees.') + ' ' + tf('Diaspora prices stay between {lo} and {hi}. The public sees {plo} to {phi}.', { lo, hi, plo, phi })));
   }
   function paintTrade() {
     const best = h('button', { type: 'button', class: 'chip', onclick: () => { const b = getBest(mode); if (b) { price.value = String(b); paint(); } } }, t('Best price'));
@@ -667,7 +659,7 @@ async function marketView(app) {
       h('div', { class: 'mute small' }, a.allow_split === false ? t('All at once') : `${money(a.min_order_htg, 0)} – ${money(a.max_order_htg, 0)} HTG`)),
     h('div', { class: 'mk-pay' }, payChips(a), lockBadge(a), offlineBadge(a)),
     h('div', { class: 'mk-act' },
-      a.owner_id === me.user.id ? h('span', { class: 'mute' }, t('your ad')) : a.owner_offline ? h('button', { class: 'btn sm alt', onclick: () => takeAd(a) }, t('Reserve')) : h('button', { class: 'btn sm ' + (marketSide === 'SELL' ? 'good' : 'danger'), onclick: () => takeAd(a) }, (marketSide === 'SELL' ? t('Buy USDT') : t('Sell USDT'))),
+      a.owner_id === me.user.id ? h('span', { class: 'mute' }, t('your ad')) : (me.user.book === 'DIASPORA' && marketSide === 'SELL') ? h('span', { class: 'mute small' }, t('You send USDT. You do not buy it.')) : a.owner_offline ? h('button', { class: 'btn sm alt', onclick: () => takeAd(a) }, t('Reserve')) : h('button', { class: 'btn sm ' + (marketSide === 'SELL' ? 'good' : 'danger'), onclick: () => takeAd(a) }, (marketSide === 'SELL' ? t('Buy USDT') : t('Sell USDT'))),
       h('button', { type: 'button', class: 'ibtn sm', title: t('Share this ad'), 'aria-label': t('Share this ad'), onclick: () => shareAd(a) }, icon('share'))));
   const paintStats = (ads, other) => {
     const mineSide = marketSide === 'SELL' ? ads : other, mineBuy = marketSide === 'SELL' ? other : ads;

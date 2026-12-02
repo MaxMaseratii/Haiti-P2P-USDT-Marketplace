@@ -9,12 +9,15 @@ import { isBlocked, screenUser, addBlock } from './screening.js';
 import { namesMatch } from './names.js';
 import { isMock, config } from '../config.js';
 import * as evm from '../escrow-evm.js';
-import { publicMin, publicMax } from '../bands.js';
+import { publicMin, publicMax, isHaiti } from '../bands.js';
 
-export async function signup({ phone, full_name, email = null, accept_terms = false, ref = null }) {
+export async function signup({ phone, full_name, email = null, accept_terms = false, ref = null, country = null }) {
   checkPhone(phone);
   if (accept_terms !== true) throw bad('You must read and accept the Terms and Conditions to create an account.', 'TERMS');
   if (!full_name || full_name.trim().length < 3) throw bad('Enter your full name as on your ID.', 'NAME');
+  const co = String(country || '').trim().slice(0, 60);
+  // The phone country is the registration. Haiti can buy and sell. Anywhere else only sends, until they choose Entrepreneur.
+  const book = co ? (isHaiti(co) ? 'PUBLIC' : 'DIASPORA') : (String(phone).startsWith('+509') ? 'PUBLIC' : 'DIASPORA');
   return tx(async (c) => {
     if (await isBlocked(c, 'PHONE', phone)) throw forbidden('This phone is blocked.');
     if (await isBlocked(c, 'NAME', full_name.trim().toLowerCase())) throw forbidden('This name is blocked.');
@@ -23,8 +26,8 @@ export async function signup({ phone, full_name, email = null, accept_terms = fa
     // Owner phones (ADMIN_PHONES) become ADMIN with full limits. They still must prove the phone with the SMS code.
     const isAdmin = config.adminPhones.includes(phone);
     if (email && (await c.query('SELECT 1 FROM users WHERE lower(email)=lower($1)', [email])).rowCount) throw conflict('This email is already used by another account.', 'EMAIL_USED');
-    const r = await c.query('INSERT INTO users (phone, full_name, role, tier, email, terms_version, terms_at) VALUES ($1,$2,$3,$4,$5,$6,now()) RETURNING *',
-      [phone, full_name.trim(), isAdmin ? 'ADMIN' : 'USER', isAdmin ? 3 : 0, email, config.termsVersion]);
+    const r = await c.query('INSERT INTO users (phone, full_name, role, tier, email, terms_version, terms_at, addr_country, book) VALUES ($1,$2,$3,$4,$5,$6,now(),$7,$8) RETURNING *',
+      [phone, full_name.trim(), isAdmin ? 'ADMIN' : 'USER', isAdmin ? 3 : 0, email, config.termsVersion, co || null, book]);
     if (isAdmin) // owner accounts skip the ID queue: their ID check is approved right away
       await c.query(`INSERT INTO kyc (user_id, status, id_doc_ref, name_on_id, reviewed_at) VALUES ($1,'APPROVED','owner',$2,now())`, [r.rows[0].id, full_name.trim()]);
     await screenUser(c, r.rows[0].id, full_name);
@@ -44,7 +47,7 @@ export const publicUser = (u) => ({
   binance_uid: u.binance_uid || null, payout_network: u.payout_network || null, payout_addr: u.payout_addr || null,
   display_name: u.display_name || null, bio: u.bio || null, has_avatar: !!u.avatar_mime, has_cover: !!u.cover_mime, email: u.email || null, has_password: !!u.pw_hash,
   business_status: u.business_status || null, business_name: u.business_name || null, business_type: u.business_type || null, business_reg: u.business_reg || null,
-  book: u.book === 'DIASPORA' ? 'DIASPORA' : 'PUBLIC',
+  book: u.book === 'DIASPORA' || u.book === 'ENTREPRENEUR' ? u.book : 'PUBLIC',
   business_paid_until: u.business_paid_until || null,
   wholesale: !!(u.business_status === 'APPROVED' && u.business_paid_until && new Date(u.business_paid_until) > new Date()),
   department: u.department || null, area: u.area || null, response_min: u.response_min || null,
@@ -56,7 +59,7 @@ export const publicUser = (u) => ({
 });
 
 export async function setBook(user, book) {
-  if (!['DIASPORA', 'PUBLIC'].includes(book)) throw bad('Pick Diaspora or Public.');
+  if (!['DIASPORA', 'PUBLIC', 'ENTREPRENEUR'].includes(book)) throw bad('Pick Diaspora, Entrepreneur or Public.');
   if (book === 'DIASPORA' && user.business_status === 'APPROVED') throw bad(`A Commercial Seller sells on the public prices, ${publicMin} to ${publicMax}. Use another account to send as diaspora.`);
   await q('UPDATE users SET book=$2 WHERE id=$1', [user.id, book]);
   return { book };
@@ -149,8 +152,9 @@ export async function setAbout(user, { country, city, birth_date }) {
   if (now.getUTCMonth() < d.getUTCMonth() || (now.getUTCMonth() === d.getUTCMonth() && now.getUTCDate() < d.getUTCDate())) age--;
   if (age < 18) throw bad('You must be 18 or older.', 'ABOUT');
   if (age > 110) throw bad('Check your date of birth.', 'ABOUT');
-  await q('UPDATE users SET addr_country=$2, addr_city=$3, birth_date=$4 WHERE id=$1', [user.id, co, ci, bd]);
-  return { ok: true, addr_country: co, addr_city: ci, birth_date: bd };
+  const book = user.book === 'ENTREPRENEUR' ? 'ENTREPRENEUR' : (isHaiti(co) ? 'PUBLIC' : 'DIASPORA');
+  await q('UPDATE users SET addr_country=$2, addr_city=$3, birth_date=$4, book=$5 WHERE id=$1', [user.id, co, ci, bd, book]);
+  return { ok: true, addr_country: co, addr_city: ci, birth_date: bd, book };
 }
 
 export async function setProfile(user, { display_name, bio, avatar, cover, department, area, response_min }) {

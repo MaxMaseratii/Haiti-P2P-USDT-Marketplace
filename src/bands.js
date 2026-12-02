@@ -7,9 +7,9 @@ import * as rates from './services/rates.js';
 // That floor follows the bank rate each day, so the family receives the exact dollars.
 // The ceiling stays at 136. It does not follow the street.
 // Commercial Sellers pay 5 USDT for 30 days and see that low book first. They resell higher.
-// Everyone else posts and sees only 137 to 145.
+// Entrepreneurs sell to the public from 140 to 145.
 export const diasporaMax = 136;
-export const publicMin = 137;
+export const publicMin = Number(process.env.PUBLIC_MIN_HTG || 140); // Entrepreneurs sell to the public from 140 to 145
 export const publicMax = 145;
 // A diaspora swap does not choose a price. It is 135, inside the book above.
 export const diasporaSwap = 135;

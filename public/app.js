@@ -1,7 +1,8 @@
 'use strict';
 // ---------- tiny helpers ----------
 const $ = (s) => document.querySelector(s);
-try { const r = new URLSearchParams(location.search).get('ref'); if (r) localStorage.setItem('ref', r.replace(/[^A-Za-z0-9]/g, '').slice(0, 12)); } catch {} // invited by a friend
+try { const r = new URLSearchParams(location.search).get('ref'); if (r) { const c = r.replace(/[^A-Za-z0-9]/g, '').slice(0, 12); localStorage.setItem('ref', c);
+  if (!localStorage.getItem('refClick:' + c)) { localStorage.setItem('refClick:' + c, '1'); fetch('/api/ref/click', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: c }) }).catch(() => {}); } } } catch {} // invited by a friend: count the click once
 let lang = (() => { try { return localStorage.getItem('lang'); } catch { return null; } })() || 'ht'; // Kreyòl first: this is for Haiti
 const t = (s) => (window.I18N[lang] && window.I18N[lang][s]) || s;
 const tf = (s, map) => Object.entries(map || {}).reduce((a, [k, v]) => a.split('{' + k + '}').join(String(v)), t(s));
@@ -2080,7 +2081,7 @@ async function inviteView(app) {
       h('div', { class: 'invstats' }, stat(r.credit + ' USDT', 'Your credit now', 'good'), stat(r.credit_used + ' USDT', 'Used for your fees'), stat(r.earned_total + ' USDT', 'You earned in all')),
       h('p', { class: 'mute small' }, t('It goes into your account by itself. You see it grow. It pays your 0.5% fee when you sell. You cannot withdraw it.'))),
     h('div', { class: 'card' }, h('h3', { class: 'ct' }, t('Your friends')),
-      h('div', { class: 'invstats' }, stat(String(r.joined), 'Friends joined'), stat(String(r.first_orders), 'First orders done')),
+      h('div', { class: 'invstats' }, stat(String(r.clicks || 0), 'Opened your link'), stat(String(r.joined), 'Friends joined'), stat(String(r.first_orders), 'First orders done')),
       r.friends.length ? h('div', { class: 'scroll' }, h('table', {}, h('thead', {}, h('tr', {}, [t('Friend'), t('Joined'), t('Status'), t('You earn')].map((x) => h('th', {}, x)))),
         h('tbody', {}, r.friends.map((x) => h('tr', {}, h('td', {}, x.who), h('td', {}, new Date(x.joined_at).toLocaleDateString()), h('td', {}, stateOf(x)), h('td', {}, x.amount ? x.amount + ' USDT' : '—'))))))
         : h('p', { class: 'mute' }, t('No friend yet. Share your link!')),

@@ -483,3 +483,4 @@ ALTER TABLE users ADD COLUMN sent_with text;
 ALTER TABLE users ADD COLUMN sent_fee_100 numeric(10,2);
 ALTER TABLE users ADD COLUMN survey_at timestamptz;
 ALTER TABLE users ADD COLUMN gas_sent_at timestamptz;
+ALTER TABLE users ADD COLUMN ref_clicks integer NOT NULL DEFAULT 0;     -- how many times the invite link was opened

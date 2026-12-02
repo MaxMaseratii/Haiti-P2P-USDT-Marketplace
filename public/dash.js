@@ -292,7 +292,7 @@ async function adsView(app) {
       mine.length ? adsHub(mine) : h('div', { class: 'card dcard' }, empty('send', 'No send yet.', h('button', { class: 'btn', onclick: () => go('send') }, icon('send'), ' ', h('span', {}, 'Get gourdes in Haiti')))));
   }
   let loadErr = null;
-  const band = cfg.bands || { diaspora: [134, 136], public: [137, 145], bank: null };
+  const band = cfg.bands || { diaspora: [134, 136], public: [140, 145], bank: null };
   const dLo = band.diaspora[0], dHi = band.diaspora[1], pLo = band.public[0], pHi = band.public[1];
   const commercial = me.user.business_status === 'APPROVED';
   const sendOnly = me.user.book === 'DIASPORA';
@@ -1108,7 +1108,7 @@ function fourTiles() {
   const u = (me && me.user) || {};
   // Entrepreneurs: Vann and Achte (their own ads) on top. Everyone else: Resevwa Goud, simple.
   if (u.entrepreneur) return h('div', { class: 'ftiles' },
-    tile('t3', 'megaphone', 'Sell USDT', 'Post your ad at your price, 137 to 145.', postAd('SELL')),
+    tile('t3', 'megaphone', 'Sell USDT', 'Post your ad at your price, 140 to 145.', postAd('SELL')),
     tile('t4', 'plus', 'Buy USDT', 'Post your ad to buy at your price.', postAd('BUY')),
     tile('t1', 'arrow-d', 'Buy on the MarketPlace', 'New sends from abroad show to you first.', () => { marketSide = 'SELL'; go('market'); }),
     tile('t2', 'send', 'Get gourdes in Haiti', 'Send your USDT as gourdes to NatCash, MonCash or bank.', () => go('send')));

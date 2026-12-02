@@ -51,7 +51,7 @@ function aboutModal(after) {
   const maxD = new Date(); maxD.setFullYear(maxD.getFullYear() - 18);
   const bd = h('input', { type: 'date', value: u.birth_date || '', max: maxD.toISOString().slice(0, 10) });
   modal(t('About you'), h('div', {},
-    h('p', { class: 'mute' }, t('Before you buy, we need to know you a little. Write it once.')),
+    h('p', { class: 'mute' }, t('Before you buy or sell, we need to know you a little. Write it once.')),
     h('label', {}, t('Country')), co, h('label', {}, t('City')), ci, h('label', {}, t('Date of birth')), bd),
     [{ label: t('Cancel') }, { label: t('Save'), cls: 'good', run: async () => {
       await api('PUT', '/me/about', { country: co.value, city: ci.value, birth_date: bd.value });
@@ -530,179 +530,72 @@ const nfmt = (n, d = 2) => Number(n).toLocaleString(undefined, { minimumFraction
 // What Binance takes to send USDT out on the network the app runs on (BNB Chain 0.01, Arbitrum about 0.30).
 const binanceFee = () => Number((cfg.chain && cfg.chain.binance_fee != null) ? cfg.chain.binance_fee : 0.3);
 
-// Send guide: USDT leaving Binance, the network fee, then the amount and the price to post
-// so the family receives the dollars you chose, at the bank rate.
-function marketCalc(getBest) {
-  const fee = Number(cfg.fee_rate || 0.005), lockFee = Number(cfg.lock_fee || 0.25);
-  let mode = 'SEND', bank = null, band = [143, 145];
-  const amt = h('input', { inputmode: 'decimal', value: '196', 'aria-label': 'USDT' });
-  const price = h('input', { inputmode: 'decimal', placeholder: '135', 'aria-label': t('Price (HTG for 1)') });
-  const goal = h('input', { inputmode: 'decimal', value: '100', 'aria-label': t('Family should receive') });
-  const seg = h('div', { class: 'mk-seg' });
-  const fields = h('div', { class: 'mk-in' });
-  const quick = h('div', { class: 'mk-quick' });
-  const out = h('div', { class: 'mk-out' });
-  const row = (label, val, cls) => h('div', { class: 'mk-line ' + (cls || '') }, h('span', {}, label), h('b', {}, val));
-  const paintSeg = () => seg.replaceChildren(...[['SEND', 'I swap'], ['BUY', 'I buy USDT'], ['SELL', 'I sell USDT']].map(([k, l]) =>
-    h('button', { type: 'button', class: mode === k ? 'on' : '', onclick: () => { mode = k; paint(); } }, t(l))));
-  function paintSend() {
-    const target = Number(goal.value || 0);
-    const bankRate = Number(bank) || 131;
-    quick.replaceChildren();
-    fields.replaceChildren(
-      h('label', {}, h('span', {}, t('How many dollars should your family receive?')), h('div', { class: 'mk-box' }, goal, h('em', {}, 'USD'))));
-    if (!(target > 0)) { out.replaceChildren(h('p', { class: 'mute small' }, t('Type the dollars your family should receive.'))); return; }
-    const flat = Number(cfg.diaspora_flat != null ? cfg.diaspora_flat : 0.5);
-    const dBand = (cfg.bands && cfg.bands.diaspora) || [134, 136];
-    const want = Number((cfg.bands && cfg.bands.swap) || 135);
-    const post = Math.min(dBand[1], Math.max(want, dBand[0]));
-    const family = Math.round(target * bankRate);
-    const sellable = Math.ceil((family / post) * 100) / 100;
-    const buy = Math.ceil((sellable * (1 + fee) + flat + 0.01) * 100) / 100;
-    const dollars = Math.ceil((buy * 200 / 196.25) * 100) / 100;
-    const htg = Math.round(sellable * post);
-    out.replaceChildren(
-      row(t('Exchange in Binance'), '$' + nfmt(dollars, 2), 'mk-lg mk-pos'),
-      row(t('You receive'), nfmt(buy, 2) + ' USDT', 'mk-lg'),
-      row(t('We swap'), nfmt(sellable, 2) + ' USDT', 'mk-lg'),
-      row(t('The price is set at'), nfmt(post, 0) + ' ' + t('gourdes'), 'mk-lg'),
-      row(t('Your family receives'), nfmt(htg, 0) + ' ' + t('gourdes'), 'mk-lg mk-pos'),
-      row(t('On'), 'NatCash ' + t('or') + ' MonCash'),
-      row(t('That is'), '$' + nfmt(target, 2), 'mk-lg mk-pos'),
-      h('p', { class: 'mute small' }, tf('Exchange {d} dollars in Binance. You receive {n} USDT. Withdraw on BNB Smart Chain (BEP20) only, then deposit it here.', { d: nfmt(dollars, 2), n: nfmt(buy, 2) })),
-      h('p', { class: 'mute small' }, tf('We swap {n} USDT at {price} gourdes. Your family receives {htg} gourdes on NatCash or MonCash. That is {usd} dollars at the bank rate.', { n: nfmt(sellable, 2), price: nfmt(post, 0), htg: nfmt(htg, 0), usd: nfmt(target, 2) })));
-  }
-  function paintTrade() {
-    const best = h('button', { type: 'button', class: 'chip', onclick: () => { const b = getBest(mode); if (b) { price.value = String(b); paint(); } } }, t('Best price'));
-    quick.replaceChildren(best, ...[137, 140, 145].map((n) => h('button', { type: 'button', class: 'chip', onclick: () => { price.value = String(n); paint(); } }, String(n))));
-    fields.replaceChildren(
-      h('label', {}, h('span', {}, t('Amount')), h('div', { class: 'mk-box' }, amt, h('em', {}, 'USDT'))),
-      h('label', {}, h('span', {}, t('Price (HTG for 1)')), h('div', { class: 'mk-box' }, price, h('em', {}, 'HTG'))));
-    const n = Number(amt.value || 0), p = Number(price.value || getBest(mode) || (band[0] + band[1]) / 2);
-    if (!price.value) price.placeholder = nfmt(p, p % 1 ? 2 : 0);
-    if (!(n > 0 && p > 0)) { out.replaceChildren(h('p', { class: 'mute small' }, t('Type how many USDT.'))); return; }
-    const gross = n * p, pf = Math.floor(n * fee * 1e6) / 1e6, lines = [];
-    const net = mode === 'BUY' ? Math.max(0, n - lockFee) : n; // the USDT that is really exchanged into gourdes
-    if (mode === 'BUY') {
-      lines.push(row(t('You pay'), nfmt(gross, 0) + ' HTG', 'mk-lg'));
-      if (lockFee > 0) lines.push(row(t('Lock fee'), nfmt(lockFee) + ' USDT'));
-      lines.push(row(t('You will receive'), nfmt(net) + ' USDT', 'mk-lg mk-pos'));
-    } else {
-      lines.push(row(t('You will receive'), nfmt(gross, 0) + ' HTG', 'mk-lg mk-pos'));
-      lines.push(row(h('span', {}, h('span', {}, 'Fee'), ' (' + (fee * 100).toFixed(1) + '%)'), nfmt(pf, 4) + ' USDT'));
-      lines.push(row(t('You put on hold'), nfmt(n + pf, 4) + ' USDT', 'mk-lg'));
-    }
-    if (bank) {
-      const viaBank = net * bank, viaUsdt = net * p, more = viaUsdt - viaBank;
-      lines.push(h('div', { class: 'mk-cmp2' },
-        h('p', { class: 'mk-cmpt' }, h('span', {}, 'If you change'), ' ', h('b', {}, nfmt(net) + ' USDT'), ' ', h('span', {}, 'into gourdes')),
-        h('div', { class: 'mk-cmp' },
-          h('div', {}, h('small', {}, t('Bank dollar rate')), h('b', {}, nfmt(viaBank, 0) + ' HTG')),
-          h('div', {}, h('small', {}, t('USDT at this price')), h('b', {}, nfmt(viaUsdt, 0) + ' HTG')),
-          h('div', { class: more >= 0 ? 'up' : 'dn' }, h('small', {}, more >= 0 ? t('You gain') : t('Difference')), h('b', {}, (more >= 0 ? '+' : '') + nfmt(more, 0) + ' HTG')))));
-    }
-    out.replaceChildren(...lines);
-  }
-  function paint() {
-    paintSeg();
-    if (mode === 'SEND') paintSend();
-    else paintTrade();
-  }
-  amt.addEventListener('input', paint); price.addEventListener('input', paint); goal.addEventListener('input', paint);
-  const el = h('div', { class: 'card mk-calc' },
-    h('div', { class: 'mk-ch' }, icon('calc'), h('h3', {}, t('Swap calculator'))), seg, fields, quick, out);
-  paint();
-  return { el, repaint: paint, setRates: (b) => { bank = b.usd; band = b.usdt_band || band; if (b.diaspora) cfg.bands = { ...(cfg.bands || {}), diaspora: b.diaspora, public: b.public || (cfg.bands && cfg.bands.public), bank: b.usd, swap: b.swap || (cfg.bands && cfg.bands.swap) || 135 }; paint(); } };
-}
-
-// Rates: the bank dollar, the USDT street price (a plus for people sending money), and other countries against the dollar.
-function marketRates(getBest) {
-  const host = h('div', { class: 'card mk-rs' });
-  const render = (b, usdtP) => {
-    const lo = b.usdt_band[0], hi = b.usdt_band[1], p = usdtP || (lo + hi) / 2;
-    const plus = (p / b.usd - 1) * 100, per100 = (p - b.usd) * 100;
-    host.replaceChildren(
-      h('div', { class: 'mk-rs-head' }, icon('chart'), h('b', {}, t('Rates today')), h('span', { class: 'mk-rs-src' }, t('Bank of the Republic of Haiti'))),
-      h('div', { class: 'mk-rs-main' },
-        h('div', { class: 'mk-rs-box' }, h('small', {}, t('Bank rate (BRH)')), h('b', {}, '1 USD = ' + nfmt(b.usd) + ' HTG')),
-        h('div', { class: 'mk-rs-box good' }, h('small', {}, t('USDT on Ayiti P2P')),
-          h('b', {}, '1 USDT ≈ ' + (usdtP ? nfmt(usdtP, usdtP % 1 ? 2 : 0) : lo + ' – ' + hi) + ' HTG'),
-          h('span', { class: 'mk-plus' }, '+' + plus.toFixed(0) + '%')),
-        per100 > 0 ? h('div', { class: 'mk-rs-gain' }, h('b', {}, '+' + nfmt(per100, 0) + ' HTG'), h('small', {}, t('more on every 100 USDT sent'))) : null),
-      h('p', { class: 'mk-rs-note' }, t('Sending money with USDT: your family gets more gourdes in NatCash or MonCash than with the bank rate.')),
-      h('details', { class: 'mk-more' }, h('summary', {}, t('Other countries: 1 dollar in their money')),
-        h('div', { class: 'mk-rs-grid' }, b.rows.filter((r) => r.code !== 'USD').map((r) => h('div', { class: 'mk-rs-c' },
-          h('b', {}, r.country, h('small', {}, ' ' + r.code)),
-          h('span', {}, '1 USD = ' + nfmt(r.per_usd, r.per_usd > 100 ? 0 : 2) + ' ' + r.code),
-          h('small', { class: 'mute' }, '1 ' + r.code + ' = ' + nfmt(r.htg) + ' HTG')))),
-        h('small', { class: 'mute' }, t('Dollar: Bank of the Republic of Haiti reference. Other money is shown against the dollar.'))));
-  };
-  host.append(h('div', { class: 'mk-rs-head' }, icon('chart'), h('b', {}, t('Rates today'))), h('p', { class: 'mute small' }, t('Loading the bank rate…')));
-  return { el: host, render };
+// ---------- MarketPlace: the bank rate in a corner, filters, and the ads. Nothing else. ----------
+// Where each rate can be checked: the central bank of that country.
+const CENTRAL_BANKS = { USD: 'https://www.brh.ht/taux-du-jour/', EUR: 'https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html',
+  CAD: 'https://www.bankofcanada.ca/rates/exchange/daily-exchange-rates/', BRL: 'https://www.bcb.gov.br/en/financialstability/fxrates', DOP: 'https://www.bancentral.gov.do/a/d/2538-mercado-cambiario',
+  MXN: 'https://www.banxico.org.mx/tipcamb/main.do?page=tip&idioma=en', CLP: 'https://si3.bcentral.cl/indicadoressiete/secure/indicadoresdiarios.aspx', GBP: 'https://www.bankofengland.co.uk/boeapps/database/Rates.asp' };
+function bankRateChip() {
+  const el = h('details', { class: 'brate' }, h('summary', {}, icon('bank'), h('span', {}, t('Bank rate (BRH)')), h('b', { class: 'nt' }, '…')));
+  api('GET', '/rates').then((b) => {
+    const ext = (code, kids) => h('a', { href: CENTRAL_BANKS[code], target: '_blank', rel: 'noopener', title: t('Check it at the central bank') }, ...kids, ' ↗');
+    el.replaceChildren(
+      h('summary', {}, icon('bank'), h('span', {}, t('Bank rate (BRH)')), h('b', { class: 'nt' }, '1 USD = ' + nfmt(b.usd) + ' HTG')),
+      h('div', { class: 'brate-pop' },
+        ext('USD', [h('b', {}, t('Bank of the Republic of Haiti')), h('span', { class: 'nt' }, ' · 1 USD = ' + nfmt(b.usd, 4) + ' HTG')]),
+        ...b.rows.filter((r) => r.code !== 'USD' && CENTRAL_BANKS[r.code]).map((r) => ext(r.code, [h('b', {}, r.country), h('span', { class: 'nt' }, ' · 1 USD = ' + nfmt(r.per_usd, r.per_usd > 100 ? 0 : 2) + ' ' + r.code)])),
+        h('small', { class: 'mute' }, t('Tap a line to check it at that central bank.'))));
+  }).catch(() => {});
+  return el;
 }
 
 async function marketView(app) {
-  const asset = h('select', {}, h('option', { value: '' }, 'USDT + USDC'), h('option', {}, 'USDT'), h('option', {}, 'USDC'));
-  const pay = h('select', {}, h('option', { value: '' }, t('All payment types')), h('option', {}, 'MONCASH'), h('option', {}, 'NATCASH'), h('option', {}, 'BANK'));
-  const who = h('select', { 'aria-label': t('Sellers') }, h('option', { value: '' }, t('All traders')), h('option', { value: '1' }, t('Commercial Sellers only')));
+  const u = me.user;
+  const asset = h('select', { 'aria-label': 'USDT / USDC' }, h('option', { value: '' }, 'USDT + USDC'), h('option', {}, 'USDT'), h('option', {}, 'USDC'));
+  const pay = h('select', { 'aria-label': t('Payment') }, h('option', { value: '' }, t('All payment types')), h('option', { value: 'MONCASH' }, 'MonCash'), h('option', { value: 'NATCASH' }, 'NatCash'), h('option', { value: 'BANK' }, t('Bank')));
   const box = h('div', { class: 'mk-list' });
-  const stats = h('div', { class: 'mk-stats' });
   const stamp = h('span', { class: 'mk-stamp' }, '');
-  let bestSell = null, bestBuy = null, board = null; // bestSell = lowest price of SELL ads (what you pay), bestBuy = highest price of BUY ads (what you get)
-  const calc = marketCalc((m) => (m === 'BUY' ? bestSell : bestBuy));
-  const rates = marketRates();
-  const adRow = (a) => h('div', { class: 'mk-row' },
-    h('div', { class: 'mk-who link', title: t('See profile'), onclick: () => go('u/' + a.owner_id) }, avatarEl(a.owner_id, a.owner_name, a.has_avatar),
-      h('div', {}, h('strong', {}, a.owner_name, a.id_verified ? h('span', { class: 'vtick', title: 'ID verified' }, '✓') : null), h('div', { class: 'mute small' }, whoLine(a)), repBadges(a))),
-    h('div', { class: 'mk-price' }, h('small', {}, t('Price')), h('b', {}, money(a.price_htg), h('i', {}, ' HTG'))),
-    h('div', { class: 'mk-avail' }, h('small', {}, t('Available')),
-      h('b', {}, usd(a.remaining) + ' ' + a.asset), h('span', { class: 'mute small' }, ` ≈ ${money(Number(a.remaining) * Number(a.price_htg), 0)} HTG`),
-      h('div', { class: 'mute small' }, a.allow_split === false ? t('All at once') : `${money(a.min_order_htg, 0)} – ${money(a.max_order_htg, 0)} HTG`)),
-    h('div', { class: 'mk-pay' }, payChips(a), lockBadge(a), offlineBadge(a)),
-    h('div', { class: 'mk-act' },
-      a.owner_id === me.user.id ? h('span', { class: 'mute' }, t('your ad')) : (me.user.book === 'DIASPORA' && marketSide === 'SELL') ? h('span', { class: 'mute small' }, t('You swap USDT for your family. You do not buy it here.')) : a.owner_offline ? h('button', { class: 'btn sm alt', onclick: () => takeAd(a) }, t('Reserve')) : h('button', { class: 'btn sm ' + (marketSide === 'SELL' ? 'good' : 'danger'), onclick: () => takeAd(a) }, (marketSide === 'SELL' ? t('Buy USDT') : t('Sell USDT'))),
-      h('button', { type: 'button', class: 'ibtn sm', title: t('Share this ad'), 'aria-label': t('Share this ad'), onclick: () => shareAd(a) }, icon('share'))));
-  const paintStats = (ads, other) => {
-    const mineSide = marketSide === 'SELL' ? ads : other, mineBuy = marketSide === 'SELL' ? other : ads;
-    bestSell = mineSide.length ? Math.min(...mineSide.map((x) => Number(x.price_htg))) : null;
-    bestBuy = mineBuy.length ? Math.max(...mineBuy.map((x) => Number(x.price_htg))) : null;
-    const all = [...ads, ...other], total = all.reduce((n, x) => n + Number(x.remaining), 0), verified = new Set(all.filter((x) => x.id_verified).map((x) => x.owner_id)).size;
-    const st = (lab, val, sub, cls) => h('div', { class: 'mk-st ' + (cls || '') }, h('small', {}, lab), h('b', {}, val), sub ? h('span', {}, sub) : null);
-    stats.replaceChildren(
-      st(t('Best price to buy'), bestSell ? nfmt(bestSell, bestSell % 1 ? 2 : 0) + ' HTG' : '—', t('lowest seller'), 'good'),
-      st(t('Best price to sell'), bestBuy ? nfmt(bestBuy, bestBuy % 1 ? 2 : 0) + ' HTG' : '—', t('highest buyer'), 'bad'),
-      st(t('Ads online'), String(all.length), usd(total) + ' USDT/USDC'),
-      st(t('ID verified traders'), String(verified), t('real people')));
-    calc.repaint(); if (board) rates.render(board, bestSell);
+  // One list. Each ad says what it is. The filter keeps one kind: '' = all, SELL = ads that sell USDT, BUY = ads that buy USDT.
+  // People abroad without an Entrepreneur account do not buy USDT here: they start on the buyers.
+  const noBuy = u.book === 'DIASPORA' && !u.entrepreneur;
+  let kind = marketSide === 'BUY' || noBuy ? 'BUY' : (window.__mkAll ? '' : 'SELL'); window.__mkAll = false;
+  const seg = h('div', { class: 'mk-kinds' });
+  const paintSeg = () => seg.replaceChildren(...[['', 'All ads'], ['SELL', 'Sellers'], ['BUY', 'Buyers']].map(([k, label]) =>
+    h('button', { type: 'button', class: 'schip' + (k === kind ? ' on' : ''), onclick: () => { kind = k; if (k) marketSide = k; paintSeg(); load(); } }, t(label))));
+  const adRow = (a) => {
+    const sell = a.side === 'SELL';
+    const act1 = a.owner_id === u.id ? h('span', { class: 'mute' }, t('your ad'))
+      : (sell && u.book === 'DIASPORA' && !u.entrepreneur) ? null
+      : a.owner_offline ? h('button', { class: 'btn sm alt', onclick: () => takeAd(a) }, t('Reserve'))
+      : h('button', { class: 'btn sm ' + (sell ? 'good' : 'danger'), onclick: () => takeAd(a) }, sell ? t('Buy USDT') : t('Sell USDT'));
+    return h('div', { class: 'mk-row' },
+      h('div', { class: 'mk-who link', title: t('See profile'), onclick: () => go('u/' + a.owner_id) }, avatarEl(a.owner_id, a.owner_name, a.has_avatar),
+        h('div', {}, h('strong', {}, a.owner_name, a.id_verified ? h('span', { class: 'vtick', title: 'ID verified' }, '✓') : null), h('div', { class: 'mute small' }, whoLine(a)), repBadges(a))),
+      h('div', { class: 'mk-price' }, h('span', { class: 'mk-tag ' + (sell ? 'sell' : 'buy') }, sell ? t('Sells USDT') : t('Buys USDT')), h('b', {}, money(a.price_htg), h('i', {}, ' HTG'))),
+      h('div', { class: 'mk-avail' }, h('small', {}, t('Available')),
+        h('b', {}, usd(a.remaining) + ' ' + a.asset), h('span', { class: 'mute small' }, ` ≈ ${money(Number(a.remaining) * Number(a.price_htg), 0)} HTG`),
+        h('div', { class: 'mute small' }, a.allow_split === false ? t('All at once') : `${money(a.min_order_htg, 0)} – ${money(a.max_order_htg, 0)} HTG`)),
+      h('div', { class: 'mk-pay' }, payChips(a), lockBadge(a), offlineBadge(a)),
+      h('div', { class: 'mk-act' }, act1,
+        h('button', { type: 'button', class: 'ibtn sm', title: t('Share this ad'), 'aria-label': t('Share this ad'), onclick: () => shareAd(a) }, icon('share'))));
   };
   const loadRaw = async () => {
-    const qs = new URLSearchParams({ side: marketSide });
-    if (asset.value) qs.set('asset', asset.value);
-    if (pay.value) qs.set('pay_type', pay.value);
-    if (who.value) qs.set('business', '1');
-    const [ads, other] = await Promise.all([api('GET', '/ads?' + qs), api('GET', '/ads?side=' + (marketSide === 'SELL' ? 'BUY' : 'SELL')).catch(() => [])]);
-    ads.sort((x, y) => marketSide === 'SELL' ? x.price_htg - y.price_htg : y.price_htg - x.price_htg);
+    const get = (side) => { const qs = new URLSearchParams({ side }); if (asset.value) qs.set('asset', asset.value); if (pay.value) qs.set('pay_type', pay.value); return api('GET', '/ads?' + qs).then((r) => r.map((x) => ({ ...x, side }))); };
+    const [sells, buys] = await Promise.all([kind === 'BUY' ? [] : get('SELL'), kind === 'SELL' ? [] : get('BUY')]);
+    sells.sort((x, y) => x.price_htg - y.price_htg); buys.sort((x, y) => y.price_htg - x.price_htg);
+    const ads = [...sells, ...buys];
     box.replaceChildren(ads.length ? h('div', {}, h('div', { class: 'mk-th' }, [t('Trader'), t('Price'), t('Available · Limits'), t('Payment'), ''].map((x) => h('span', {}, x))), ads.map(adRow))
-      : h('div', { class: 'mk-empty' }, icon('megaphone'), h('b', {}, t('No ads yet.')), h('span', {}, t('Be the first: post your ad at your price.'))));
-    paintStats(ads, other);
-    stamp.textContent = t('Updated') + ' ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      : h('div', { class: 'mk-empty' }, icon('megaphone'), h('b', {}, t('No ads right now.')), h('span', {}, t('New ads show here by themselves.'))));
+    stamp.textContent = t('Updated') + ' ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   };
   const load = act(loadRaw);
-  [asset, pay, who].forEach((s) => s.addEventListener('change', load));
-  api('GET', '/rates').then((b) => { board = b; calc.setRates(b); rates.render(b, bestSell); }).catch(() => {});
-  const tiles = typeof fourTiles === 'function' ? fourTiles() : null;
+  [asset, pay].forEach((s) => s.addEventListener('change', load));
+  paintSeg();
   app.append(h('div', { class: 'mk' },
-    h('div', { class: 'mk-top' }, h('div', {}, h('h2', { class: 'nt' }, 'Ayiti P2P'), h('span', { class: 'mk-live' }, h('i', { class: 'livedot' }), 'LIVE'), stamp)),
-    rates.el,
-    tiles,
-    stats,
-    h('div', { class: 'mk-grid' },
-      h('div', { class: 'mk-main card' },
-        h('div', { class: 'seg' },
-          h('button', { class: 'buy' + (marketSide === 'SELL' ? ' on' : ''), onclick: () => { marketSide = 'SELL'; route(); } }, t('Buy USDT')),
-          h('button', { class: 'sell' + (marketSide === 'BUY' ? ' on' : ''), onclick: () => { marketSide = 'BUY'; route(); } }, t('Sell USDT'))),
-        h('div', { class: 'row r3' }, asset, pay, who), scamRule(true), box),
-      h('aside', { class: 'mk-side' }, calc.el))));
+    h('div', { class: 'mk-top' }, h('div', { class: 'mk-title' }, h('h2', {}, t('MarketPlace')), h('span', { class: 'mk-live' }, h('i', { class: 'livedot' }), 'LIVE'), stamp), bankRateChip()),
+    h('div', { class: 'mk-main card' },
+      h('div', { class: 'mk-filters' }, seg, h('div', { class: 'mk-sel' }, asset, pay)),
+      scamRule(true), box)));
   load();
   // Keep the market alive: refresh every 20 seconds while this page is open.
   const timer = setInterval(() => { if (!document.body.contains(box)) clearInterval(timer); else if (!document.hidden) loadRaw().catch(() => {}); }, 20000);
@@ -720,7 +613,7 @@ function repBadges(a, noLoc) {
   if ((a.response_min && a.response_min <= 10) || (a.avg_release_min != null && a.avg_release_min <= 10)) out.push(b('fast', 'bolt', t('Fast')));
   if (trades > 0 && pct != null) out.push(b('', null, pct + '% completed'));
   if (a.avg_release_min != null) out.push(b('', 'clock', 'releases in ~' + (a.avg_release_min < 1 ? '1' : a.avg_release_min) + ' min'));
-  else if (a.response_min) out.push(b('', 'clock', 'replies in ~' + a.response_min + ' min'));
+  else if (a.response_min) out.push(b('', 'clock', (({ ht: 'reponn nan ~', fr: 'répond en ~' })[lang] || 'replies in ~') + a.response_min + ' min'));
   if (a.department && !noLoc) out.push(b('loc', 'pin', (a.area ? a.area + ', ' : '') + a.department));
   if (!trades) out.push(h('span', { class: 'badge new' }, 'New trader'));
   if (a.no_locks > 0) out.push(b('warnb', 'warn', a.no_locks + ' ' + t(a.no_locks === 1 ? 'missed lock' : 'missed locks')));
@@ -765,8 +658,9 @@ async function publicProfileView(app, id) {
   };
   app.append(h('div', { class: 'pprof' },
     h('div', { class: 'back', onclick: () => history.length > 1 ? history.back() : go('market') }, '← ' + t('Back')),
-    p.has_cover ? h('div', { class: 'pp-cover' }, h('img', { src: '/api/cover/' + p.id, alt: '' })) : null,
-    h('div', { class: 'card pp-head' + (p.has_cover ? ' oncover' : '') },
+    // Like a poster: a cover on top (their own picture, or the house colours), the name big, the proof right under.
+    p.has_cover ? h('div', { class: 'pp-cover' }, h('img', { src: '/api/cover/' + p.id, alt: '' })) : h('div', { class: 'pp-cover brand' }, h('span', {}, p.is_business || p.entrepreneur ? t('Entrepreneur') : 'Ayiti P2P')),
+    h('div', { class: 'card pp-head oncover' },
       h('div', { class: 'pp-av' }, avatarEl(p.id, p.name, p.has_avatar, 'xl'), p.id_verified ? h('span', { class: 'pp-tick', title: 'ID verified' }, '✓') : null),
       h('div', { class: 'pp-id' },
         h('h1', {}, p.name),
@@ -777,7 +671,7 @@ async function publicProfileView(app, id) {
           h('span', {}, '📅 ' + t('Member since') + ' ' + since)),
         p.bio ? h('p', { class: 'pp-bio' }, p.bio) : null,
         mine ? h('button', { class: 'btn alt sm', onclick: () => go('profile') }, '✏️ ' + t('Edit my profile')) : null)),
-    h('div', { class: 'pst-grid' },
+    h('div', { class: 'pst-grid pstrip' },
       stat(p.trades, t('Trades done')),
       stat(p.completion_pct != null ? p.completion_pct + '%' : '—', t('Completion')),
       stat(p.avg_release_min != null ? '~' + Math.max(1, p.avg_release_min) + ' min' : '—', t('Average release')),

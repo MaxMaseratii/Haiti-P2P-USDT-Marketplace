@@ -20,7 +20,7 @@ const num = (v, name, dec = 2, max = 1e9) => {
 
 export async function createAd(user, b) {
   if (user.tier < 1) throw forbidden('Finish the ID check first.');
-  if (b.side === 'BUY') requireAbout(user);
+  requireAbout(user);
   const side = b.side;
   if (!['SELL', 'BUY'].includes(side)) throw bad('Side must be SELL or BUY.');
   // Two kinds of posts. Without an Entrepreneur account: Resevwa Goud only (sell USDT, gourdes go to your

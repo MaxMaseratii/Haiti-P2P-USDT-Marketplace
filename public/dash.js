@@ -81,13 +81,6 @@ async function accountHome(app) {
     orders.length > 6 || orders.length ? h('button', { type: 'button', class: 'linkbtn', onclick: () => go('orders') }, 'See all') : null, seg, olist);
   if (open.filter(isTurn).length) ordersCard.querySelector('.dch > div').append(h('p', { class: 'dturn' }, icon('bolt'), ' ', h('span', {}, 'An order is waiting for you.')));
 
-  // Live prices.
-  const prices = dcard('Live prices', 'HTG for 1 USDT, right now on the MarketPlace.', h('span', { class: 'livetag' }, h('span', { class: 'livedot' }), 'Live'),
-    h('div', { class: 'dprices' },
-      h('div', {}, h('small', {}, 'Best price to buy'), h('b', {}, bestSell ? money(bestSell) : '—'), h('small', {}, sells.length + ' ', h('span', {}, 'sellers'))),
-      h('div', {}, h('small', {}, 'Best price to sell'), h('b', {}, bestBuy ? money(bestBuy) : '—'), h('small', {}, buys.length + ' ', h('span', {}, 'buyers')))),
-    h('button', { class: 'btn full', onclick: () => go('market') }, icon('chart'), ' ', h('span', {}, 'Open the MarketPlace')));
-
   // My ads.
   const live = myAds.filter((a) => a.status !== 'CLOSED');
   const adsCard = dcard('My ads', live.length ? null : 'Sell or buy at your own price.', h('button', { type: 'button', class: 'linkbtn', onclick: () => go('ads') }, 'See all'),
@@ -96,13 +89,6 @@ async function accountHome(app) {
       h('span', { class: 'om' }, h('b', {}, usd2(a.remaining) + ' ' + a.asset), h('small', {}, money(a.price_htg) + ' HTG')),
       h('span', { class: 'pill ' + (a.status === 'ACTIVE' ? 'good' : 'warn') }, a.status === 'ACTIVE' ? 'Active' : 'Paused')))) : null,
     live.length ? null : h('p', { class: 'mute small' }, t('Use "Sell USDT/USDC" or "Buy USDT/USDC" above to post one.')));
-
-  // Affiliate: its own button on the account dashboard.
-  const affCard = dcard('Affiliate', 'Invite friends. You earn on their first order. It pays your fee.', null,
-    h('button', { type: 'button', class: 'btn good full', onclick: () => go('invite') }, icon('users'), ' ', h('span', {}, t('Open Affiliate'))));
-
-  const aboutCardEl = u.about_ok ? null : dcard('About you', 'Country, city and date of birth. We need them before you buy.', null,
-    h('button', { type: 'button', class: 'btn good full', onclick: () => aboutModal() }, icon('id'), ' ', h('span', {}, t('Add my details'))));
 
   // Account safety at a glance.
   const pms = me.payment_methods.filter((p) => !p.linked && p.verified);
@@ -118,15 +104,18 @@ async function accountHome(app) {
     sitem('link', 'Extra accounts', extra ? String(extra) : 'Receive gourdes into more accounts.', true, () => go('linked')));
 
   const allSafe = u.tier >= 1 && !!u.has_password && pms.length > 0;
+  // Tablo: the calculator first, then what is waiting, then the account. Nothing twice.
+  const affLine = h('button', { type: 'button', class: 'card dline', onclick: () => go('invite') }, h('span', { class: 'dl-ic' }, icon('users')),
+    h('span', { class: 'om' }, h('b', {}, t('Affiliate')), h('small', {}, t('Invite friends. You earn on their first order. It pays your fee.'))), h('span', { class: 'ftgo' }, '›'));
   app.append(
-    Object.assign(pageHead(h('span', {}, h('span', {}, 'Hello'), ', ' + first), 'What do you want to do today?'), { className: 'phead home' }),
-    ...(u.entrepreneur ? [bizCard()] : []),
-    fourTiles(),
+    Object.assign(pageHead(h('span', {}, h('span', {}, 'Hello'), ', ' + first)), { className: 'phead home' }),
+    u.entrepreneur ? bizCard() : sendCalcCard(),
     ...(sendResumeCard() ? [sendResumeCard()] : []),
     ...(check ? [check] : []),
+    fourTiles(),
     h('div', { class: 'dgrid' },
-      h('div', { class: 'dcol' }, bal, quick, ordersCard),
-      h('div', { class: 'dcol' }, prices, ...(aboutCardEl ? [aboutCardEl] : []), adsCard, affCard, ...(allSafe ? [] : [sec]))));
+      h('div', { class: 'dcol' }, ordersCard, ...(u.entrepreneur ? [adsCard] : [])),
+      h('div', { class: 'dcol' }, bal, quick, affLine, ...(allSafe ? [] : [sec]))));
 }
 
 // ---------- all my orders ----------
@@ -1107,15 +1096,14 @@ function fourTiles() {
   const postAd = (side) => () => { window.__adForm = true; window.__adSide = side; go('ads'); };
   const u = (me && me.user) || {};
   // Entrepreneurs: Vann and Achte (their own ads) on top. Everyone else: Resevwa Goud, simple.
-  if (u.entrepreneur) return h('div', { class: 'ftiles' },
-    tile('t3', 'megaphone', 'Sell USDT', 'Post your ad at your price, 140 to 145.', postAd('SELL')),
-    tile('t4', 'plus', 'Buy USDT', 'Post your ad to buy at your price.', postAd('BUY')),
-    tile('t1', 'arrow-d', 'Buy on the MarketPlace', 'New offers from abroad show to you first.', () => { marketSide = 'SELL'; go('market'); }),
-    tile('t2', 'send', 'Get gourdes in Haiti', 'Exchange your USDT for gourdes on NatCash, MonCash or bank.', () => go('send')));
-  return h('div', { class: 'ftiles' },
-    tile('t1 big', 'send', 'Get gourdes in Haiti', 'Enter the amount you need in Haiti. One total, all fees included. It arrives on NatCash, MonCash or the bank.', () => go('send')),
+  if (u.entrepreneur) return h('div', { class: 'ftiles compact' },
+    tile('t3', 'megaphone', 'Sell USDT', 'Your ad, 140 to 145.', postAd('SELL')),
+    tile('t4', 'plus', 'Buy USDT', 'Your ad, your price.', postAd('BUY')),
+    tile('t1', 'chart', 'MarketPlace', 'New offers show to you first.', () => { window.__mkAll = true; go('market'); }),
+    tile('t2', 'send', 'Get gourdes in Haiti', 'Exchange your USDT for gourdes.', () => go('send')));
+  return h('div', { class: 'ftiles compact' },
+    u.tier >= 1 ? null : tile('t3', 'id', 'Check my ID', 'Once, 2 minutes.', () => go('profile')),
     u.book === 'DIASPORA' ? null : tile('t2', 'arrow-d', 'Buy USDT', 'Pay with NatCash, MonCash or bank.', () => { marketSide = 'SELL'; go('market'); }),
-    tile('t3', 'id', u.tier >= 1 ? 'ID checked' : 'Check my ID', u.tier >= 1 ? 'You can exchange.' : 'Once, 2 minutes. Then you can exchange.', () => go('profile')),
     tile('t4', 'building', 'Entrepreneur account', 'Buy and sell USDT for a living. Free to open.', () => go('profile/business')));
 }
 

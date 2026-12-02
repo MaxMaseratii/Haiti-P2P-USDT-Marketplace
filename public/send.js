@@ -25,6 +25,45 @@ async function walletUsdt(addr) {
   return Number(BigInt(res || '0x0') * 1000000n / (10n ** BigInt(cfg.chain.decimals))) / 1e6;
 }
 
+// The answer of the calculator: one total (all fees inside), what arrives, and the bank rate. Used on the Tablo and in the steps.
+function quoteNodes(q, v, acc) {
+  const line = (a, b, cls) => h('div', { class: 'sq-line ' + (cls || '') }, h('span', {}, a), h('b', {}, b));
+  return [
+    Number(q.buy_usdt) > 0
+      ? h('div', { class: 'sq-hero' }, h('small', {}, T3('You will need', 'Wap bezwen', 'Il vous faut')), h('b', {}, '$' + money(q.total_usd, 2)),
+        h('small', {}, T3(`to buy ${q.buy_usdt} USDT on Binance and get $${money(v, 0)} in gourdes in Haiti`, `pou w achte ${q.buy_usdt} USDT sou Binance pou w jwenn $${money(v, 0)} an goud Ayiti`, `pour acheter ${q.buy_usdt} USDT sur Binance et recevoir ${money(v, 0)} $ en gourdes en Haïti`)))
+      : h('div', { class: 'sq-hero ok' }, h('small', {}, T3('You already have the USDT here', 'Ou gen USDT a deja isit', 'Vous avez déjà les USDT ici')), h('b', {}, q.have_usdt + ' USDT')),
+    line(T3('Amount arriving on ', 'Montan k ap rive sou ', 'Montant qui arrive sur ') + acc, '$' + money(v, 2) + ' (' + money(q.family_htg, 0) + ' ' + T3('gourdes', 'goud', 'gourdes') + ')', 'sq-pos'),
+    line(T3('Central bank rate', 'To Bank Santral', 'Taux de la Banque centrale'), T3('1 dollar = ', '1 dola = ', '1 dollar = ') + q.bank + ' ' + T3('gourdes', 'goud', 'gourdes')),
+    q.over_limit ? h('p', { class: 'warn-note' }, T3(`Your first 5 exchanges: up to $${q.max_usd} each time. After that you can do more.`, `5 premye echanj ou yo: jiska $${q.max_usd} chak fwa. Apre sa ou ka fè plis.`, `Vos 5 premiers échanges : jusqu'à ${q.max_usd} $ à chaque fois. Ensuite vous pouvez faire plus.`)) : null,
+  ].filter(Boolean);
+}
+
+// Tablo, first thing: the calculator. Type the amount, see the total, start.
+function sendCalcCard() {
+  const st = sGet();
+  const inp = h('input', { inputmode: 'decimal', value: st.usd || '100', class: 'sbig', 'aria-label': 'USD' });
+  const out = h('div', { class: 'squote' });
+  let timer, last = null;
+  const paint = async () => {
+    const v = Number(inp.value);
+    if (!(v >= 5)) { last = null; out.replaceChildren(h('p', { class: 'mute' }, T3('From 5 dollars.', 'Apati 5 dola.', 'À partir de 5 dollars.'))); return; }
+    try { const q = await api('GET', '/send/quote?usd=' + v); last = q; out.replaceChildren(...quoteNodes(q, v, 'NatCash / MonCash')); }
+    catch (e) { last = null; out.replaceChildren(h('p', { class: 'warn-note' }, e.message)); }
+  };
+  inp.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(paint, 350); });
+  paint();
+  return h('div', { class: 'card calc-card' },
+    h('div', { class: 'cc-l' }, h('h2', {}, T3('Get gourdes in Haiti', 'Resevwa Goud Ayiti', 'Recevoir des gourdes en Haïti')),
+      h('label', {}, T3('Enter the amount you need to receive in Haiti', 'Antre kantite ou bezwen resevwa Ayiti', 'Entrez le montant à recevoir en Haïti')),
+      h('div', { class: 'susd' }, h('span', {}, '$'), inp),
+      h('div', { class: 'schips' }, ...[50, 100, 200, 500].map((n) => h('button', { type: 'button', class: 'schip', onclick: () => { inp.value = n; paint(); } }, '$' + n)))),
+    h('div', { class: 'cc-r' }, out,
+      h('button', { type: 'button', class: 'btn big-btn good', onclick: () => { if (last && !last.over_limit) { const cur = sGet(); sSet({ usd: Number(inp.value), step: cur.pm ? (Number(last.buy_usdt) > 0 ? 'binance' : 'post') : 'where' }); } go('send'); } },
+        T3('Start', 'Kòmanse', 'Commencer'), ' →'),
+      h('small', { class: 'mute' }, T3(`Fee: $${Number(cfg.diaspora_flat || 0.5).toFixed(2)} per exchange, already inside the total.`, `Frè: $${Number(cfg.diaspora_flat || 0.5).toFixed(2)} pa echanj, li deja nan total la.`, `Frais : ${Number(cfg.diaspora_flat || 0.5).toFixed(2)} $ par échange, déjà dans le total.`))));
+}
+
 // Is a send waiting to be finished? The dashboard shows a "Continue" card.
 function sendResumeCard() {
   const s = sGet();
@@ -124,16 +163,7 @@ async function sendView(app) {
         if (!(v >= 5)) { out.replaceChildren(h('p', { class: 'mute' }, T3('From 5 dollars.', 'Apati 5 dola.', 'À partir de 5 dollars.'))); return; }
         try {
           const q = await api('GET', '/send/quote?usd=' + v); quote = q;
-          const line = (a, b, cls) => h('div', { class: 'sq-line ' + (cls || '') }, h('span', {}, a), h('b', {}, b));
-          const acc = PAY_NAME[st.pmType] || 'NatCash';
-          out.replaceChildren(...[
-            Number(q.buy_usdt) > 0
-              ? h('div', { class: 'sq-hero' }, h('small', {}, T3('You will need', 'Wap bezwen', 'Il vous faut')), h('b', {}, '$' + money(q.total_usd, 2)),
-                h('small', {}, T3(`to buy ${q.buy_usdt} USDT on Binance and get $${money(v, 0)} in gourdes in Haiti`, `pou w achte ${q.buy_usdt} USDT sou Binance pou w jwenn $${money(v, 0)} an goud Ayiti`, `pour acheter ${q.buy_usdt} USDT sur Binance et recevoir ${money(v, 0)} $ en gourdes en Haïti`)))
-              : h('div', { class: 'sq-hero ok' }, h('small', {}, T3('You already have the USDT here', 'Ou gen USDT a deja isit', 'Vous avez déjà les USDT ici')), h('b', {}, q.have_usdt + ' USDT')),
-            line(T3('Amount arriving on ', 'Montan k ap rive sou ', 'Montant qui arrive sur ') + acc, '$' + money(v, 2) + ' (' + money(q.family_htg, 0) + ' ' + T3('gourdes', 'goud', 'gourdes') + ')', 'sq-pos'),
-            line(T3('Central bank rate', 'To Bank Santral', 'Taux de la Banque centrale'), T3('1 dollar = ', '1 dola = ', '1 dollar = ') + q.bank + ' ' + T3('gourdes', 'goud', 'gourdes')),
-            q.over_limit ? h('p', { class: 'warn-note' }, T3(`Your first 5 exchanges: up to $${q.max_usd} each time. After that you can do more.`, `5 premye echanj ou yo: jiska $${q.max_usd} chak fwa. Apre sa ou ka fè plis.`, `Vos 5 premiers échanges : jusqu'à ${q.max_usd} $ à chaque fois. Ensuite vous pouvez faire plus.`)) : null].filter(Boolean));
+          out.replaceChildren(...quoteNodes(q, v, PAY_NAME[st.pmType] || 'NatCash'));
         } catch (e) { out.replaceChildren(h('p', { class: 'warn-note' }, e.message)); }
       };
       inp.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(paint, 350); });
@@ -313,8 +343,7 @@ function bizCard() {
     `Après le mois gratuit et votre première affaire, ${b.fee} USDT par mois sont pris automatiquement sur votre solde, dans votre prochain achat. Rien à faire.`));
   return h('div', { class: 'card bizcard on' },
     h('div', { class: 'bz-h' }, h('span', { class: 'bz-ic' }, icon('building')), h('div', {}, h('h2', {}, T3('Entrepreneur', 'Antreprenè', 'Entrepreneur')), state)),
-    howPay,
-    profitCalc());
+    h('details', { class: 'bz-more' }, h('summary', {}, T3('Profit calculator and monthly fee', 'Kalkilatè benefis ak frè pa mwa', 'Calculateur de bénéfice et frais mensuels')), profitCalc(), howPay));
 }
 
 // What an Entrepreneur keeps: buy USDT from a send (about 135), sell it on the market (140 to 145).

@@ -1339,3 +1339,14 @@ body.lv-open{overflow:hidden}
 @media (max-width:640px){.mk-rs-main{grid-template-columns:1fr 1fr}.mk-rs-gain{grid-column:1/-1;flex-direction:row;align-items:center;gap:8px;padding:0}.mk-rs-box{padding:9px 11px}.mk-rs-box b{font-size:15px}}
 
 .affsteps{margin:8px 0 14px;padding-left:20px;line-height:1.7}.affbar{height:10px;border-radius:99px;background:var(--soft,#e8eeec);overflow:hidden;margin:6px 0}.affbar i{display:block;height:100%;background:#0a7d4b;border-radius:99px}.invstat.good b{color:#0a7d4b}
+
+/* Online / Offline */
+.awaycard{display:flex;flex-wrap:wrap;align-items:center;gap:12px;justify-content:space-between}
+.awaystate{display:flex;align-items:center;gap:10px}
+.awaystate .ic{width:22px;height:22px}
+.awaystate.on .ic{color:#16a34a}.awaystate.off .ic{color:#6b7280}
+.awaycard.isoff{background:#f5f5f7}
+.resvlist{flex-basis:100%;border-top:1px solid #e5e7eb;padding-top:10px;display:grid;gap:6px}
+.resvrow{display:flex;flex-wrap:wrap;gap:4px;align-items:baseline}
+.offbadge{display:inline-flex;align-items:center;gap:4px;font-size:12px;background:#f3f4f6;color:#4b5563;border-radius:999px;padding:3px 9px;margin-top:4px}
+.offbadge .ic{width:13px;height:13px}

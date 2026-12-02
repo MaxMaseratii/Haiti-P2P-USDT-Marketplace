@@ -66,6 +66,8 @@ export const config = {
   disputeWaitMin: num('DISPUTE_WAIT_MIN', 20),        // after "I paid", wait this long before a dispute can open (payments can be slow)
   delayHoldMin: num('DELAY_HOLD_MIN', 120),           // "payment network delay": each press adds this much time
   delayMaxHours: num('DELAY_MAX_HOURS', 24),          // ...up to this long after "I paid"
+  reserveWaitHours: Number(str('RESERVE_WAIT_HOURS', '72')),   // a reservation waits this long for the seller to come back
+  reserveHoldHours: Number(str('RESERVE_HOLD_HOURS', '12')),   // after the seller is back, the reserved amount is kept this long
   referralReward: str('REFERRAL_REWARD_USDT', '0.10'),   // paid to the person who invited someone, when that person finishes their first order
   referralMinWithdraw: str('REFERRAL_MIN_WITHDRAW_USDT', '25'), // the inviter can ask to be paid from this much
   referralMinOrder: str('REFERRAL_MIN_ORDER_USDT', '2'),  // the first order must be at least this big (stops tiny fake orders)

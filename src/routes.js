@@ -32,6 +32,7 @@ import * as pw from './services/password.js';
 import * as biz from './services/business.js';
 import * as rates from './services/rates.js';
 import * as referrals from './services/referrals.js';
+import * as reservations from './services/reservations.js';
 import { readToken } from './auth.js';
 
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res)).then((v) => { if (v !== undefined) res.json(v); }).catch(next);
@@ -147,7 +148,7 @@ api.get('/public/ads', wrap(async (req) => (await ads.listAds({ side: req.query.
   const [first, ...rest] = String(a.owner_name).trim().split(/\s+/);
   return { side: a.side, asset: a.asset, price_htg: a.price_htg, remaining: a.remaining, min_order_htg: a.min_order_htg,
     max_order_htg: a.max_order_htg, pay_type: a.pay_type, pay_types: a.pay_types || [a.pay_type], trades: a.trades, rating: a.rating,
-    lock_mode: a.lock_mode, no_locks: a.no_locks,
+    lock_mode: a.lock_mode, no_locks: a.no_locks, owner_offline: !!a.owner_offline, owner_back_at: a.owner_back_at || null,
     id_verified: a.id_verified, has_avatar: a.has_avatar, is_business: a.is_business, business_type: a.business_type, id: a.owner_id, completion_pct: a.completion_pct, avg_release_min: a.avg_release_min,
     owner: a.public_name ? a.owner_name : rest.length ? `${first} ${rest[rest.length - 1][0]}.` : first };
 })));
@@ -210,6 +211,11 @@ api.get('/notes/count', wrap(async (req) => ({ unread: await notes.unread(req.us
 api.post('/notes/seen', wrap(async (req) => notes.seen(req.user)));
 api.put('/me/alerts', wrap(async (req) => notes.setAlerts(req.user, req.body?.on === true)));
 
+api.post('/me/away', wrap(async (req) => reservations.setAway(req.user, req.body || {})));
+api.get('/reservations', wrap(async (req) => reservations.mine(req.user)));
+api.get('/reservations/on-my-ads', wrap(async (req) => reservations.onMyAds(req.user)));
+api.post('/ads/:id/reserve', wrap(async (req) => reservations.reserve(req.user, req.params.id, req.body || {})));
+api.delete('/reservations/:id', wrap(async (req) => reservations.cancel(req.user, req.params.id)));
 api.get('/referral', wrap(async (req) => referrals.mine(req.user)));
 api.post('/referral/join', wrap(async (req) => referrals.join(req.user)));
 api.post('/referral/withdraw', wrap(async (req) => referrals.withdraw(req.user)));

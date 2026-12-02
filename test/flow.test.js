@@ -988,3 +988,50 @@ test('affiliate: join, a friend\'s first order pays once, withdraw from the mini
   r = await ok('GET', '/referral', null, tk('inviter'));
   assert.equal(r.paid_total, '0.20'); assert.equal(r.requested, '0.00');
 });
+
+test('offline seller: ad stays visible, nobody can order, people reserve, seller back online notifies them', async () => {
+  await signup('offS', '+50937000901', 'Seller Offline'); await kyc('offS');
+  await signup('rsv1', '+50937000902', 'Reserver One'); await kyc('rsv1');
+  await signup('rsv2', '+50937000903', 'Reserver Two'); await kyc('rsv2');
+  for (const [k, a] of [['rsv1', '37900002'], ['rsv2', '37900003']]) await ok('POST', '/payment-methods', { type: 'MONCASH', account_name: U[k].name, account_ref: a }, tk(k));
+  await ok('POST', '/wallet/dev-deposit', { asset: 'USDT', amount: '300' }, tk('offS'));
+  const pm = await ok('POST', '/payment-methods', { type: 'MONCASH', account_name: 'Seller Offline', account_ref: '37900001' }, tk('offS'));
+  const ad = await ok('POST', '/ads', { side: 'SELL', pay_type: 'MONCASH', price_htg: '140', amount: '200', min_order_htg: '1000', max_order_htg: '100000', payment_method_id: pm.id }, tk('offS'));
+  const future = (h) => new Date(Date.now() + h * 3600e3).toISOString();
+
+  // can only reserve while the seller is offline
+  assert.equal((await call('POST', `/ads/${ad.id}/reserve`, { amount: '50' }, tk('rsv1'))).status, 409);
+  // bad times
+  assert.equal((await call('POST', '/me/away', { until: new Date(Date.now() - 1000).toISOString() }, tk('offS'))).status, 400);
+  assert.equal((await call('POST', '/me/away', { until: future(24 * 30) }, tk('offS'))).status, 400, 'at most 14 days');
+
+  await ok('POST', '/me/away', { until: future(5) }, tk('offS'));
+  const shown = (await ok('GET', '/ads?side=SELL', null, tk('rsv1'))).find((x) => x.id === ad.id);
+  assert.ok(shown, 'the ad stays visible'); assert.equal(shown.owner_offline, true); assert.ok(shown.owner_back_at);
+  assert.equal((await call('POST', '/orders', { ad_id: ad.id, amount: '10' }, tk('rsv1'))).status, 409, 'cannot order while offline');
+  assert.equal((await call('POST', `/ads/${ad.id}/reserve`, { amount: '500' }, tk('rsv1'))).status, 400, 'more than what is left');
+  assert.equal((await call('POST', `/ads/${ad.id}/reserve`, { amount: '1' }, tk('offS'))).status >= 400, true, 'not on your own ad');
+
+  const r1 = await ok('POST', `/ads/${ad.id}/reserve`, { amount: '50', want_at: future(6) }, tk('rsv1'));
+  assert.ok(r1.id);
+  await ok('POST', `/ads/${ad.id}/reserve`, { amount: '60', want_at: future(6) }, tk('rsv1')); // replaces the first one
+  assert.equal((await ok('GET', '/reservations', null, tk('rsv1'))).length, 1, 'one reservation per ad per person');
+  await ok('POST', `/ads/${ad.id}/reserve`, { amount: '70', want_at: future(6) }, tk('rsv2'));
+  const mine = await ok('GET', '/reservations/on-my-ads', null, tk('offS'));
+  assert.equal(mine.length, 2);
+
+  // seller comes back
+  const back = await ok('POST', '/me/away', { online: true }, tk('offS'));
+  assert.equal(back.offline, false); assert.equal(back.notified, 2);
+  const nts = await ok('GET', '/notes', null, tk('rsv1'));
+  assert.ok(JSON.stringify(nts).includes('is online'), 'reserver is told');
+
+  // their amounts are kept: rsv1 holds 60, rsv2 holds 70, so a stranger can take at most 70
+  await signup('late', '+50937000904', 'Late Buyer'); await kyc('late');
+  await ok('POST', '/payment-methods', { type: 'MONCASH', account_name: 'Late Buyer', account_ref: '37900004' }, tk('late'));
+  assert.equal((await call('POST', '/orders', { ad_id: ad.id, amount: '80' }, tk('late'))).status, 400, 'reserved by others (200 - 60 - 70 = 70 left for strangers)');
+  // a reserver orders their reserved amount and the reservation is used up
+  await ok('POST', '/orders', { ad_id: ad.id, amount: '60' }, tk('rsv1'));
+  assert.equal((await call('POST', '/orders', { ad_id: ad.id, amount: '80' }, tk('late'))).status, 400, 'still 70 reserved by rsv2');
+  assert.equal((await ok('GET', '/reservations', null, tk('rsv1'))).filter((x) => x.state === 'WAITING' || x.state === 'NOTIFIED').length, 0);
+});

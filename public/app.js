@@ -518,20 +518,72 @@ async function sharedAdView(app, id) {
 let marketSide = 'SELL'; // SELL ads = you buy USDT
 const nfmt = (n, d = 2) => Number(n).toLocaleString(undefined, { minimumFractionDigits: d, maximumFractionDigits: d });
 
-// Smart calculator: only USDT and the fees. Works from the best price on the market, or a price you type.
+// Send guide: USDT leaving Binance, the network fee, then the amount and the price to post
+// so the family receives the dollars you chose, at the bank rate.
 function marketCalc(getBest) {
   const fee = Number(cfg.fee_rate || 0.005), lockFee = Number(cfg.lock_fee || 0.25);
-  let mode = 'BUY', bank = null, band = [143, 145];
-  const amt = h('input', { inputmode: 'decimal', value: '100', 'aria-label': 'USDT' });
-  const price = h('input', { inputmode: 'decimal', placeholder: '144', 'aria-label': t('Price (HTG for 1)') });
+  const NETS = [
+    { id: 'BNB', fee: 0.01, label: 'BNB 0.01' },
+    { id: 'POLYGON', fee: 0.03, label: 'Polygon 0.03' },
+    { id: 'OPTIMISM', fee: 0.04, label: 'Optimism 0.04' },
+    { id: 'ARBITRUM', fee: 0.3, label: 'Arbitrum 0.30' },
+  ];
+  let mode = 'SEND', bank = null, band = [143, 145], netId = 'ARBITRUM';
+  const amt = h('input', { inputmode: 'decimal', value: '196', 'aria-label': 'USDT' });
+  const price = h('input', { inputmode: 'decimal', placeholder: '135', 'aria-label': t('Price (HTG for 1)') });
+  const goal = h('input', { inputmode: 'decimal', value: '200', 'aria-label': t('Family should receive') });
   const seg = h('div', { class: 'mk-seg' });
+  const fields = h('div', { class: 'mk-in' });
+  const quick = h('div', { class: 'mk-quick' });
   const out = h('div', { class: 'mk-out' });
-  const best = h('button', { type: 'button', class: 'chip', onclick: () => { const b = getBest(mode); if (b) { price.value = String(b); paint(); } } }, t('Best price'));
-  const paintSeg = () => seg.replaceChildren(...[['BUY', 'I buy USDT'], ['SELL', 'I sell USDT']].map(([k, l]) =>
-    h('button', { type: 'button', class: mode === k ? 'on' : '', onclick: () => { mode = k; price.value = ''; paint(); } }, t(l))));
   const row = (label, val, cls) => h('div', { class: 'mk-line ' + (cls || '') }, h('span', {}, label), h('b', {}, val));
-  function paint() {
-    paintSeg();
+  const paintSeg = () => seg.replaceChildren(...[['SEND', 'I send'], ['BUY', 'I buy USDT'], ['SELL', 'I sell USDT']].map(([k, l]) =>
+    h('button', { type: 'button', class: mode === k ? 'on' : '', onclick: () => { mode = k; paint(); } }, t(l))));
+  function paintSend() {
+    const wallet = Number(amt.value || 0), target = Number(goal.value || 0);
+    const net = NETS.find((n) => n.id === netId);
+    const bankRate = Number(bank) || 131, street = (band && band[1]) || 145;
+    quick.replaceChildren(...NETS.map((n) => h('button', { type: 'button', class: 'chip' + (n.id === netId ? ' on' : ''), onclick: () => { netId = n.id; paint(); } }, n.label)));
+    fields.replaceChildren(
+      h('label', {}, h('span', {}, t('USDT leaving Binance')), h('div', { class: 'mk-box' }, amt, h('em', {}, 'USDT'))),
+      h('label', {}, h('span', {}, t('Family should receive')), h('div', { class: 'mk-box' }, goal, h('em', {}, 'USD'))));
+    if (!(wallet > 0 && target > 0)) { out.replaceChildren(h('p', { class: 'mute small' }, t('Type the USDT leaving Binance and what the family should receive.'))); return; }
+    const arrived = Math.round((wallet - net.fee) * 1e6) / 1e6;
+    if (!(arrived > 0)) { out.replaceChildren(h('p', { class: 'mute small' }, t('The network fee is larger than the USDT.'))); return; }
+    const sellable = Math.floor((arrived / (1 + fee)) * 1e6) / 1e6;
+    const ayiti = Math.round((arrived - sellable) * 1e6) / 1e6;
+    const targetHtg = target * bankRate;
+    const need = targetHtg / sellable;
+    const atStreet = sellable * street;
+    const lines = [
+      row('1. ' + t('Leave Binance'), nfmt(wallet, 2) + ' USDT · ' + net.id),
+      row('2. ' + t('Network fee'), nfmt(net.fee, 2) + ' USDT'),
+      row('3. ' + t('Arrives in the app'), nfmt(arrived, 2) + ' USDT'),
+      row('4. ' + t('Ayiti fee') + ' (' + (fee * 100).toFixed(1) + '%)', nfmt(ayiti, 2) + ' USDT'),
+      row('5. ' + t('Post this amount'), nfmt(sellable, 2) + ' USDT', 'mk-lg'),
+    ];
+    if (need <= street + 0.001) {
+      const family = Math.round(sellable * need);
+      lines.push(row('6. ' + t('Post this price'), nfmt(need, 2) + ' HTG', 'mk-lg mk-pos'));
+      lines.push(row('7. ' + t('Family receives'), nfmt(family, 0) + ' HTG', 'mk-lg mk-pos'));
+      lines.push(row(t('At the bank rate that is'), '$' + nfmt(family / bankRate, 2)));
+    } else {
+      const family = Math.round(atStreet), dollars = family / bankRate;
+      const needWallet = Math.ceil(((targetHtg / street) * (1 + fee) + net.fee) * 100) / 100;
+      lines.push(row('6. ' + t('Post this price'), nfmt(street, 0) + ' HTG', 'mk-lg'));
+      lines.push(row('7. ' + t('Family receives'), nfmt(family, 0) + ' HTG'));
+      lines.push(row(t('At the bank rate that is'), '$' + nfmt(dollars, 2)));
+      lines.push(h('p', { class: 'mute small' }, t('That price would pass the street price.') + ' ' + t('Send at least') + ' ' + nfmt(needWallet, 2) + ' USDT.'));
+    }
+    lines.push(h('p', { class: 'mute small' }, t('The lock fee does not reduce the gourdes.') + (netId !== 'ARBITRUM' ? ' ' + t('The app settles on Arbitrum today.') : '')));
+    out.replaceChildren(...lines);
+  }
+  function paintTrade() {
+    const best = h('button', { type: 'button', class: 'chip', onclick: () => { const b = getBest(mode); if (b) { price.value = String(b); paint(); } } }, t('Best price'));
+    quick.replaceChildren(best, ...[135, 140, 145].map((n) => h('button', { type: 'button', class: 'chip', onclick: () => { price.value = String(n); paint(); } }, String(n))));
+    fields.replaceChildren(
+      h('label', {}, h('span', {}, t('Amount')), h('div', { class: 'mk-box' }, amt, h('em', {}, 'USDT'))),
+      h('label', {}, h('span', {}, t('Price (HTG for 1)')), h('div', { class: 'mk-box' }, price, h('em', {}, 'HTG'))));
     const n = Number(amt.value || 0), p = Number(price.value || getBest(mode) || (band[0] + band[1]) / 2);
     if (!price.value) price.placeholder = nfmt(p, p % 1 ? 2 : 0);
     if (!(n > 0 && p > 0)) { out.replaceChildren(h('p', { class: 'mute small' }, t('Type how many USDT.'))); return; }
@@ -557,14 +609,14 @@ function marketCalc(getBest) {
     }
     out.replaceChildren(...lines);
   }
-  amt.addEventListener('input', paint); price.addEventListener('input', paint);
+  function paint() {
+    paintSeg();
+    if (mode === 'SEND') paintSend();
+    else paintTrade();
+  }
+  amt.addEventListener('input', paint); price.addEventListener('input', paint); goal.addEventListener('input', paint);
   const el = h('div', { class: 'card mk-calc' },
-    h('div', { class: 'mk-ch' }, icon('calc'), h('h3', {}, t('Smart calculator'))), seg,
-    h('div', { class: 'mk-in' },
-      h('label', {}, h('span', {}, t('Amount')), h('div', { class: 'mk-box' }, amt, h('em', {}, 'USDT'))),
-      h('label', {}, h('span', {}, t('Price (HTG for 1)')), h('div', { class: 'mk-box' }, price, h('em', {}, 'HTG')))),
-    h('div', { class: 'mk-quick' }, best, [143, 144, 145].map((n) => h('button', { type: 'button', class: 'chip', onclick: () => { price.value = String(n); paint(); } }, String(n)))),
-    out);
+    h('div', { class: 'mk-ch' }, icon('calc'), h('h3', {}, t('Send calculator'))), seg, fields, quick, out);
   paint();
   return { el, repaint: paint, setRates: (b) => { bank = b.usd; band = b.usdt_band || band; paint(); } };
 }

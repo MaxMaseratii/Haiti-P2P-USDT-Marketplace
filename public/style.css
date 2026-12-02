@@ -1278,8 +1278,8 @@ body.lv-open{overflow:hidden}
 .mk-side{display:flex;flex-direction:column;gap:14px;position:sticky;top:76px}
 .mk-ch{display:flex;align-items:center;gap:8px;margin-bottom:10px}.mk-ch h3{margin:0;font-size:16px}
 .mk-calc,.mk-rates{padding:16px}
-.mk-seg{display:grid;grid-template-columns:1fr 1fr;background:#f1f4f8;border-radius:12px;padding:3px;margin-bottom:12px}
-.mk-seg button{border:0;background:transparent;padding:9px;border-radius:10px;font-weight:700;color:#5b6775;cursor:pointer}
+.mk-seg{display:grid;grid-template-columns:1fr 1fr 1fr;background:#f1f4f8;border-radius:12px;padding:3px;margin-bottom:12px}
+.mk-seg button{border:0;background:transparent;padding:8px 4px;border-radius:10px;font-weight:700;font-size:13px;color:#5b6775;cursor:pointer}
 .mk-seg button.on{background:#fff;color:#0b1f33;box-shadow:0 1px 3px rgba(11,31,51,.12)}
 .mk-in{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .mk-in label span{display:block;font-size:12px;font-weight:600;color:#5b6775;margin-bottom:4px}

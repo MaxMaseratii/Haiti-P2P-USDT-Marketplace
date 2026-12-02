@@ -305,6 +305,10 @@ async function adsView(app) {
   let lockMode = 'NOW';
   const lockSeg = h('div', { class: 'lockpick' });
   const feeTxt = h('span', {});
+  const feeOnly = h('div', {}); // only the fee the person pays: sellers see the fee, buyers see the lock fee
+  const paintFee = () => feeOnly.replaceChildren(side === 'SELL'
+    ? h('p', {}, icon('receipt'), ' ', h('span', {}, 'Fee'), ` ${Number(cfg.fee_rate) * 100}%`)
+    : Number(cfg.lock_fee) > 0 ? h('p', {}, icon('receipt'), ' ', h('span', {}, 'Lock fee'), `: ${cfg.lock_fee} USDT`) : '');
   const paintLock = () => {
     const opt = (v, title, sub) => h('button', { type: 'button', class: 'lockopt' + (lockMode === v ? ' on' : ''), onclick: () => { lockMode = v; paintLock(); } },
       h('b', {}, t(title)), h('small', {}, t(sub)));
@@ -316,7 +320,7 @@ async function adsView(app) {
   };
   const paintSide = () => {
     sellBox.classList.toggle('hidden', side !== 'SELL'); lockSeg.classList.toggle('hidden', side !== 'SELL'); paintLock();
-    paintReady();
+    paintReady(); paintFee();
     sideSeg.replaceChildren(h('button', { type: 'button', class: 'sell' + (side === 'SELL' ? ' on' : ''), onclick: () => { side = 'SELL'; paintSide(); } }, 'I sell USDT/USDC (I get HTG)'),
       h('button', { type: 'button', class: 'buy' + (side === 'BUY' ? ' on' : ''), onclick: () => { side = 'BUY'; paintSide(); } }, 'I buy USDT/USDC (I pay HTG)'));
     sellBox.classList.toggle('hidden', side !== 'SELL'); buyBox.classList.toggle('hidden', side !== 'BUY');
@@ -401,9 +405,7 @@ async function adsView(app) {
       h('div', { class: 'row' },
         h('div', {}, h('label', {}, 'Smallest order (HTG)'), inp('min_order_htg', '500')),
         h('div', {}, h('label', {}, 'Biggest order (HTG)'), inp('max_order_htg')))),
-    h('div', { class: 'feebox' },
-      h('p', {}, icon('lock'), ' ', feeTxt, ' ', h('span', {}, 'The seller pays'), ` ${Number(cfg.fee_rate) * 100}%.`),
-      Number(cfg.lock_fee) > 0 ? h('p', {}, icon('receipt'), ' ', h('span', {}, 'The buyer pays the lock fee per order:'), ` ${cfg.lock_fee} USDT.`) : null),
+    h('div', { class: 'feebox' }, h('p', {}, icon('lock'), ' ', feeTxt), feeOnly),
     h('div', { class: 'gactions' },
       h('button', { class: 'btn', onclick: act(async () => {
         const b = readForm();
@@ -475,14 +477,18 @@ function adsHub(all) {
   }
   sortSel.addEventListener('change', () => { pref.sort = sortSel.value; saveAdPrefs(pref); paint(); });
 
-  const cardView = (a) => h('button', { type: 'button', class: 'adtile' + (a.status === 'CLOSED' ? ' off' : ''), onclick: () => adDetails(a) },
+  // A card is a plain box (not a button), so the Edit button inside it is a real, separate button on every phone.
+  const guardTap = (fn) => (e) => { try { if (e && e.stopPropagation) e.stopPropagation(); fn(); } catch (err) { toast((err && err.name ? err.name + ': ' : '') + (err && err.message || err), true); } };
+  const cardView = (a) => h('div', { role: 'button', tabindex: '0', class: 'adtile' + (a.status === 'CLOSED' ? ' off' : ''), onclick: guardTap(() => adDetails(a)) },
     h('div', { class: 'adtop' }, adSidePill(a), h('b', {}, a.asset), adStatusPill(a)),
     h('div', { class: 'adprice' }, money(a.price_htg), h('small', {}, ' HTG')),
     h('div', { class: 'adline' }, h('span', {}, usd2(a.remaining) + ' ' + a.asset), h('span', { class: 'mute' }, ' · ' + adPays(a))),
     h('div', { class: 'adfoot mute small' }, a.side === 'SELL' ? (a.lock_mode === 'MATCH' ? t('Locks when a buyer orders') : t('USDT locked')) : t('Buy ad'),
       a.link_views ? h('span', {}, ' · ', icon('eye'), ' ' + a.link_views) : null),
-    h('span', { class: 'adopen' }, t('See and change'), ' ›'));
-  const listView = (a) => h('button', { type: 'button', class: 'adrow' + (a.status === 'CLOSED' ? ' off' : ''), onclick: () => adDetails(a) },
+    a.status !== 'CLOSED' ? h('div', { class: 'adbtns' },
+      h('button', { type: 'button', class: 'btn sm good', onclick: guardTap(() => editAd(a)) }, icon('edit'), ' ', h('span', {}, t('Edit'))),
+      h('button', { type: 'button', class: 'btn sm alt', onclick: guardTap(() => adDetails(a)) }, h('span', {}, t('See details')))) : h('span', { class: 'adopen' }, t('See and change'), ' ›'));
+  const listView = (a) => h('button', { type: 'button', class: 'adrow' + (a.status === 'CLOSED' ? ' off' : ''), onclick: guardTap(() => adDetails(a)) },
     adSidePill(a), h('b', { class: 'arp' }, money(a.price_htg) + ' HTG'), h('span', { class: 'ara' }, usd2(a.remaining) + ' ' + a.asset),
     h('span', { class: 'mute arpay' }, adPays(a)), adStatusPill(a), h('span', { class: 'mute' }, '›'));
   const tableView = (list) => h('div', { class: 'tablewrap' }, h('table', { class: 'adtable' },

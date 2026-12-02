@@ -29,6 +29,7 @@ export async function setState(c, id, from, to, { actor = null, note = null, set
     `UPDATE orders SET ${sets.join(', ')} WHERE id=$1 AND state = ANY($2::order_state[]) RETURNING *`,
     [id, Array.isArray(from) ? from : [from], to, ...cols.map((k) => set[k])]);
   if (!r.rowCount) throw conflict('The order changed. Reload and try again.', 'STATE_CHANGED');
+  if (to === 'REFUNDED' || to === 'CANCELLED_TIMEOUT') await referrals.giveBackCredit(c, r.rows[0]);
   return r.rows[0];
 }
 
@@ -135,6 +136,19 @@ export async function createOrder(user, { ad_id, amount, payment_method_id, pay_
       fee = (await c.query('SELECT (trunc($1::numeric * $2::numeric, 6) + COALESCE($3::numeric, 0))::text AS f', [amt, ad.fee_rate, ad.flat_fee || 0])).rows[0].f;
     }
     if (Number(fee) < 0) throw conflict('Ad reserve is off. Contact support.', 'RESERVE');
+    // Affiliate credit pays the seller fee: the order simply has a lower fee.
+    const creditUsed = await referrals.useCredit(c, sellerId, fee);
+    if (Number(creditUsed) > 0) fee = (await c.query('SELECT ($1::numeric - $2::numeric)::text AS f', [fee, creditUsed])).rows[0].f;
+    // Entrepreneur month: after the free month and a first deal, it is taken from the next purchase (inside the lock fee).
+    let bizFee = '0', lockFeeAll = lockFee;
+    if (biz.isEntrepreneur(buyer)) {
+      const bs = await biz.state(buyer, c);
+      const pending = (await c.query(`SELECT 1 FROM orders WHERE buyer_id=$1 AND biz_fee > 0 AND state <> ALL($2::order_state[])`, [buyerId, FINAL])).rowCount;
+      if (bs.owes && !pending && Number(amt) > Number(lockFee) + Number(config.businessMonth) * 2) {
+        bizFee = String(config.businessMonth);
+        lockFeeAll = (await c.query('SELECT ($1::numeric + $2::numeric)::text AS f', [lockFee, bizFee])).rows[0].f;
+      }
+    }
 
     if (match) {
       // The seller locks after the buyer orders (they may still need to deposit). Nothing to check yet.
@@ -151,9 +165,9 @@ export async function createOrder(user, { ad_id, amount, payment_method_id, pay_
     const ref = crypto.randomBytes(4).toString('hex').toUpperCase().slice(0, 6);
     const o = (await c.query(
       `INSERT INTO orders (ad_id, buyer_id, seller_id, asset, amount, price_htg, total_htg, fee_amount,
-                           payment_method_id, pay_reference, state_deadline, lock_fee, payout_where)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id`,
-      [ad.id, buyerId, sellerId, ad.asset, amt, ad.price_htg, total, fee, pmId, ref, mins(lockMin), lockFee, where || null])).rows[0];
+                           payment_method_id, pay_reference, state_deadline, lock_fee, payout_where, fee_credit_used, biz_fee)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING id`,
+      [ad.id, buyerId, sellerId, ad.asset, amt, ad.price_htg, total, fee, pmId, ref, mins(lockMin), lockFeeAll, where || null, creditUsed, bizFee])).rows[0];
 
     await reservations.use(c, ad.id, user.id, o.id);
     const newRemaining = (await c.query('SELECT ($1::numeric - $2::numeric)::text AS r', [ad.remaining, amt])).rows[0].r;
@@ -162,6 +176,11 @@ export async function createOrder(user, { ad_id, amount, payment_method_id, pay_
               reserved = CASE WHEN side='SELL' AND lock_mode='NOW' THEN reserved - ($3::numeric + $4::numeric) ELSE reserved END,
               status = CASE WHEN $2::numeric = 0 THEN 'SOLD_OUT'::ad_status ELSE status END
        WHERE id=$1`, [ad.id, newRemaining, amt, fee]);
+    // The credit-paid part of the fee is not needed by this order: free it from the ad's reserve.
+    if (Number(creditUsed) > 0 && ad.side === 'SELL' && !match) {
+      await c.query('UPDATE ads SET reserved = reserved - $2::numeric WHERE id=$1', [ad.id, creditUsed]);
+      await wallet.unlock(c, sellerId, ad.asset, creditUsed);
+    }
 
     await c.query(`INSERT INTO escrow_txs (order_id, kind) VALUES ($1,'LOCK')`, [o.id]);
     await c.query(`INSERT INTO order_events (order_id, actor_id, note) VALUES ($1,$2,'Order created')`, [o.id, user.id]);
@@ -169,12 +188,14 @@ export async function createOrder(user, { ad_id, amount, payment_method_id, pay_
       await c.query(`INSERT INTO chat_messages (order_id, sender_id, body) VALUES ($1,NULL,$2)`, [o.id,
         `The USDT is not on hold yet. The seller has ${lockMin} minutes, chosen by the buyer, to transfer it so it can be held. The buyer must not pay before the app says it is on hold. You do not both need to be here at the same time.`]);
     }
-    return { id: o.id, match, sellerId, asset: ad.asset, lockMin };
+    return { id: o.id, match, sellerId, asset: ad.asset, lockMin, creditUsed };
   });
 
   // Lock on the chain (or the mock). Then the order moves to AWAITING_PAYMENT.
   // Lock-on-match: lock now if the seller already has the balance; if not, tell the seller to lock.
   await confirmLock(orderId.id);
+  // The credit-paid part left the ad's reserve: match it on the chain (after the lock, which takes from the reserve).
+  if (Number(orderId.creditUsed) > 0) { try { await escrow.syncReserve(orderId.sellerId, orderId.asset); } catch (e) { console.error('reserve sync', e.message); } }
   const o = await getOrderRaw(orderId.id);
   if (orderId.match && o.state === 'ORDER_CREATED') {
     const need = (Number(o.amount) + Number(o.fee_amount)).toFixed(2);
@@ -365,12 +386,10 @@ export async function confirmRelease(orderId) {
     const lf = o.lock_fee || '0';
     const toBuyer = (await c.query('SELECT ($1::numeric - $2::numeric)::text AS n, ($3::numeric + $2::numeric)::text AS f', [o.amount, lf, o.fee_amount])).rows[0];
     await wallet.credit(c, o.buyer_id, o.asset, toBuyer.n);
-    // Affiliate fee credit: the seller's credit pays their 0.5% fee. The seller gets that part back; the platform keeps the rest.
-    const rebate = await referrals.feeRebate(c, o.seller_id, o.fee_amount);
-    if (Number(rebate) > 0) {
-      await wallet.credit(c, o.seller_id, o.asset, rebate);
-      toBuyer.f = (await c.query('SELECT ($1::numeric - $2::numeric)::text AS f', [toBuyer.f, rebate])).rows[0].f;
-      await notes.add(c, o.seller_id, 'REFERRAL', `Your affiliate credit paid ${Number(rebate).toFixed(2)} USDT of your fee on this order.`, 'order/' + o.id);
+    if (Number(o.fee_credit_used) > 0) await notes.add(c, o.seller_id, 'REFERRAL', `Your affiliate credit paid ${Number(o.fee_credit_used).toFixed(2)} USDT of your fee on this order.`, 'order/' + o.id);
+    if (Number(o.biz_fee) > 0) {
+      await c.query(`UPDATE users SET business_paid_until = GREATEST(COALESCE(business_paid_until, now()), now()) + interval '30 days' WHERE id=$1`, [o.buyer_id]);
+      await notes.add(c, o.buyer_id, 'BIZ_FEE', `Your Entrepreneur month (${Number(o.biz_fee).toFixed(2)} USDT) was taken from this purchase. Thank you!`, 'order/' + o.id);
     }
     if (Number(toBuyer.f) > 0) await wallet.credit(c, config.platformUserId, o.asset, toBuyer.f);
     await c.query(`UPDATE escrow_txs SET status='CONFIRMED', tx_hash=$2, confirmed_at=now() WHERE order_id=$1 AND kind='RELEASE'`, [orderId, txHash]);

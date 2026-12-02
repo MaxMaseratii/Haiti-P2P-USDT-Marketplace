@@ -21,7 +21,7 @@ export const config = {
   gasDrip: str('GAS_DRIP_BNB', '0.00006'),              // one time, the app sends this much gas to a checked person's wallet so the deposit works
   dualAgentHtg: num('DUAL_AGENT_HTG', 50000),
   newSellerCapHtg: num('NEW_SELLER_CAP_HTG', 10000),
-  newSellerCapUsdt: num('NEW_SELLER_CAP_USDT', 100),  // until 5 finished exchanges: at most 100 USDT each time
+  newSellerCapUsdt: num('NEW_SELLER_CAP_USDT', 1000), // until 5 finished exchanges: at most 1000 USDT each time
   workerIntervalSec: num('WORKER_INTERVAL_SEC', 15),
   sanctionsFile: str('SANCTIONS_FILE', 'data/sanctions.txt'),
   // mock = code 000000, nothing is sent. twilio = real SMS (set the TWILIO_* values).

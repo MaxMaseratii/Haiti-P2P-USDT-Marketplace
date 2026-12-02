@@ -44,7 +44,8 @@ for (const sql of [
   'ALTER TABLE users ADD COLUMN IF NOT EXISTS entrepreneur_at timestamptz', 'ALTER TABLE users ADD COLUMN IF NOT EXISTS last_seen_at timestamptz',
   'ALTER TABLE users ADD COLUMN IF NOT EXISTS sent_before boolean', 'ALTER TABLE users ADD COLUMN IF NOT EXISTS sent_with text',
   'ALTER TABLE users ADD COLUMN IF NOT EXISTS sent_fee_100 numeric(10,2)', 'ALTER TABLE users ADD COLUMN IF NOT EXISTS survey_at timestamptz',
-  'ALTER TABLE users ADD COLUMN IF NOT EXISTS gas_sent_at timestamptz', 'ALTER TABLE users ADD COLUMN IF NOT EXISTS ref_clicks integer NOT NULL DEFAULT 0',
+  'ALTER TABLE users ADD COLUMN IF NOT EXISTS gas_sent_at timestamptz',
+  'ALTER TABLE orders ADD COLUMN IF NOT EXISTS fee_credit_used numeric(18,6) NOT NULL DEFAULT 0', 'ALTER TABLE orders ADD COLUMN IF NOT EXISTS biz_fee numeric(18,6) NOT NULL DEFAULT 0', 'ALTER TABLE users ADD COLUMN IF NOT EXISTS ref_clicks integer NOT NULL DEFAULT 0',
   'ALTER TABLE users ADD COLUMN IF NOT EXISTS addr_country text', 'ALTER TABLE users ADD COLUMN IF NOT EXISTS addr_city text', 'ALTER TABLE users ADD COLUMN IF NOT EXISTS birth_date date',
   'ALTER TABLE users ADD COLUMN IF NOT EXISTS fee_credit numeric(18,6) NOT NULL DEFAULT 0', 'ALTER TABLE users ADD COLUMN IF NOT EXISTS fee_credit_used numeric(18,6) NOT NULL DEFAULT 0',
   // Rewards earned before this change and not yet asked for become fee credit (rewards already REQUESTED or PAID stay as they are).
@@ -133,6 +134,8 @@ for (const sql of [
   // First ID level: room for a 100 USDT exchange (100 x 145 = 14,500 gourdes) per order.
   'UPDATE tier_limits SET max_order_htg = 15000 WHERE tier = 1 AND max_order_htg = 10000',
   'UPDATE tier_limits SET max_daily_htg = 30000 WHERE tier = 1 AND max_daily_htg = 25000',
+  // Room for a 1000 USDT exchange from the start (1000 x 145 = 145,000 gourdes). The USDT is locked first, so the buyer is safe.
+  'UPDATE tier_limits SET max_order_htg = GREATEST(max_order_htg, 150000), max_daily_htg = GREATEST(max_daily_htg, 300000) WHERE tier IN (1, 2)',
   // The live photo (SELFIE) taken in the app before the short video.
   'ALTER TABLE kyc_files DROP CONSTRAINT IF EXISTS kyc_files_kind_check',
   "ALTER TABLE kyc_files ADD CONSTRAINT kyc_files_kind_check CHECK (kind IN ('FRONT','BACK','VIDEO','FACE1','FACE2','FACE3','SELFIE'))",

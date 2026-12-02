@@ -17,13 +17,16 @@ export async function state(user, c = null) {
   const paidUntil = user.business_paid_until ? new Date(user.business_paid_until) : null;
   const paid = !!(paidUntil && paidUntil > new Date());
   const owes = !paid && new Date() > freeUntil && deals > 0;
-  return { is: true, active: !owes, owes, free_until: freeUntil, paid_until: paidUntil, deals, fee: config.businessMonth };
+  // It is taken by itself from the next purchase. 7 days of grace so that purchase can happen.
+  const due = new Date(Math.max(freeUntil.getTime(), paidUntil ? paidUntil.getTime() : 0));
+  const grace = owes && Date.now() < due.getTime() + 7 * 864e5;
+  return { is: true, active: !owes || grace, owes, grace, due, free_until: freeUntil, paid_until: paidUntil, deals, fee: config.businessMonth, auto: true };
 }
 
 export async function requireActive(user, c = null) {
   const s = await state(user, c);
   if (!s.is) throw bad('Buy and sell ads are for Entrepreneur accounts. To get gourdes in Haiti, use Resevwa Goud.', 'ENTREPRENEUR_ONLY');
-  if (s.owes) throw bad(`Your free month is over. Pay ${config.businessMonth} USDT for the next 30 days to keep posting ads (Profile, Entrepreneur).`, 'BIZ_FEE');
+  if (s.owes && !s.grace) throw bad(`Your free month is over. Pay ${config.businessMonth} USDT for the next 30 days to keep posting ads (Profile, Entrepreneur).`, 'BIZ_FEE');
   return s;
 }
 

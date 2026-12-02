@@ -1467,3 +1467,6 @@ main:has(.hfoot) ~ .sitefoot { display:none; }
 .sqr small{color:#333;font-size:12px}
 
 .pp-role{font-weight:600;color:var(--mute,#667);margin:-4px 0 8px;font-size:15px}
+
+.sexch{margin-top:14px;border-top:1px solid var(--line);padding-top:10px}
+.sexch summary{cursor:pointer;font-weight:600;font-size:14px;color:var(--mute,#667)}

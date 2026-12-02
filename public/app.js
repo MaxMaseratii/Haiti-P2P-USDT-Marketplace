@@ -548,22 +548,25 @@ function marketCalc(getBest) {
     fields.replaceChildren(
       h('label', {}, h('span', {}, t('How many dollars should your family receive?')), h('div', { class: 'mk-box' }, goal, h('em', {}, 'USD'))));
     if (!(target > 0)) { out.replaceChildren(h('p', { class: 'mute small' }, t('Type the dollars your family should receive.'))); return; }
-    const flat = Number(cfg.diaspora_flat != null ? cfg.diaspora_flat : 1);
+    const flat = Number(cfg.diaspora_flat != null ? cfg.diaspora_flat : 0.5);
     const dBand = (cfg.bands && cfg.bands.diaspora) || [134, 136];
     const want = Number((cfg.bands && cfg.bands.swap) || 135);
     const post = Math.min(dBand[1], Math.max(want, dBand[0]));
     const family = Math.round(target * bankRate);
     const sellable = Math.ceil((family / post) * 100) / 100;
-    const buy = Math.max(Math.ceil(sellable * (1 + fee) + flat + binanceFee()), Math.ceil(target));
+    const buy = Math.ceil((sellable * (1 + fee) + flat + 0.01) * 100) / 100;
+    const dollars = Math.ceil((buy * 200 / 196.25) * 100) / 100;
+    const htg = Math.round(sellable * post);
     out.replaceChildren(
-      row(t('Buy this much USDT'), nfmt(buy, 0) + ' USDT', 'mk-lg mk-pos'),
+      row(t('Exchange in Binance'), '$' + nfmt(dollars, 2), 'mk-lg mk-pos'),
+      row(t('You receive'), nfmt(buy, 2) + ' USDT', 'mk-lg'),
       row(t('We swap'), nfmt(sellable, 2) + ' USDT', 'mk-lg'),
       row(t('The price is set at'), nfmt(post, 0) + ' ' + t('gourdes'), 'mk-lg'),
-      row(t('Your family receives'), nfmt(Math.round(sellable * post), 0) + ' ' + t('gourdes'), 'mk-lg mk-pos'),
+      row(t('Your family receives'), nfmt(htg, 0) + ' ' + t('gourdes'), 'mk-lg mk-pos'),
       row(t('On'), 'NatCash ' + t('or') + ' MonCash'),
       row(t('That is'), '$' + nfmt(target, 2), 'mk-lg mk-pos'),
-      h('p', { class: 'mute small' }, tf('Buy {n} USDT in Binance with your card. Withdraw on Arbitrum only, then deposit it here.', { n: nfmt(buy, 0) })),
-      h('p', { class: 'mute small' }, tf('We swap {n} USDT at {price} gourdes. Your family receives {htg} gourdes on NatCash or MonCash. That is {usd} dollars at the bank rate.', { n: nfmt(sellable, 2), price: nfmt(post, 0), htg: nfmt(Math.round(sellable * post), 0), usd: nfmt(target, 2) })));
+      h('p', { class: 'mute small' }, tf('Exchange {d} dollars in Binance. You receive {n} USDT. Withdraw on BNB Smart Chain (BEP20) only, then deposit it here.', { d: nfmt(dollars, 2), n: nfmt(buy, 2) })),
+      h('p', { class: 'mute small' }, tf('We swap {n} USDT at {price} gourdes. Your family receives {htg} gourdes on NatCash or MonCash. That is {usd} dollars at the bank rate.', { n: nfmt(sellable, 2), price: nfmt(post, 0), htg: nfmt(htg, 0), usd: nfmt(target, 2) })));
   }
   function paintTrade() {
     const best = h('button', { type: 'button', class: 'chip', onclick: () => { const b = getBest(mode); if (b) { price.value = String(b); paint(); } } }, t('Best price'));

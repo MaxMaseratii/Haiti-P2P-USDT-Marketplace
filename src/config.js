@@ -14,7 +14,7 @@ export const config = {
   sellerReplyMin: num('SELLER_REPLY_MIN', 30),
   evidenceHours: num('EVIDENCE_HOURS', 24),
   feeRate: str('FEE_RATE', '0.005'),
-  diasporaFlat: str('DIASPORA_FLAT_USDT', '1'),       // extra 1 USDT on a diaspora send, hidden inside the amount they buy
+  diasporaFlat: str('DIASPORA_FLAT_USDT', '0.5'),       // extra 0.50 USDT on a diaspora swap, hidden inside the amount they buy
   dualAgentHtg: num('DUAL_AGENT_HTG', 50000),
   newSellerCapHtg: num('NEW_SELLER_CAP_HTG', 10000),
   workerIntervalSec: num('WORKER_INTERVAL_SEC', 15),

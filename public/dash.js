@@ -394,7 +394,7 @@ async function adsView(app) {
   };
   // "Lock now" but the USDT is not in the wallet yet: deposit, or post now and lock when a buyer orders.
   const noUsdt = (b) => {
-    const flat = sendOnly ? Number(cfg.diaspora_flat != null ? cfg.diaspora_flat : 1) : 0;
+    const flat = sendOnly ? Number(cfg.diaspora_flat != null ? cfg.diaspora_flat : 0.5) : 0;
     const need = Number(b.amount) * (1 + Number(cfg.fee_rate || 0)) + flat;
     const have = Number(((me.wallet || []).find((x) => x.asset === b.asset) || {}).available || 0);
     modal(t('Your USDT is not in your wallet yet'), h('div', {},
@@ -453,7 +453,7 @@ async function adsView(app) {
     f.price_htg.value = String(dLo);
     const syncSend = () => {
       const bankRate = Number(band.bank) || 131;
-      const flat = Number(cfg.diaspora_flat != null ? cfg.diaspora_flat : 1);
+      const flat = Number(cfg.diaspora_flat != null ? cfg.diaspora_flat : 0.5);
       const fee = Number(cfg.fee_rate || 0.005);
       const target = Number(goal.value || 0);
       const want = Number((cfg.bands && cfg.bands.swap) || 135);
@@ -464,19 +464,21 @@ async function adsView(app) {
       }
       const family = Math.round(target * bankRate);
       const sellable = Math.ceil((family / price) * 100) / 100;
-      const buy = Math.max(Math.ceil(sellable * (1 + fee) + flat + binanceFee()), Math.ceil(target));
+      const buy = Math.ceil((sellable * (1 + fee) + flat + 0.01) * 100) / 100;
+      const dollars = Math.ceil((buy * 200 / 196.25) * 100) / 100;
       const htg = Math.round(sellable * price);
       f.price_htg.value = String(price);
       f.amount.value = String(sellable);
       assetSel.value = 'USDT';
       guide.replaceChildren(
-        h('div', { class: 'mk-line mk-lg mk-pos' }, h('span', {}, t('Buy this much USDT')), h('b', {}, nfmt(buy, 0) + ' USDT')),
+        h('div', { class: 'mk-line mk-lg mk-pos' }, h('span', {}, t('Exchange in Binance')), h('b', {}, '$' + nfmt(dollars, 2))),
+        h('div', { class: 'mk-line mk-lg' }, h('span', {}, t('You receive')), h('b', {}, nfmt(buy, 2) + ' USDT')),
         h('div', { class: 'mk-line mk-lg' }, h('span', {}, t('We swap')), h('b', {}, nfmt(sellable, 2) + ' USDT')),
         h('div', { class: 'mk-line mk-lg' }, h('span', {}, t('The price is set at')), h('b', {}, nfmt(price, 0) + ' ' + t('gourdes'))),
         h('div', { class: 'mk-line mk-lg mk-pos' }, h('span', {}, t('Your family receives')), h('b', {}, nfmt(htg, 0) + ' ' + t('gourdes'))),
         h('div', { class: 'mk-line' }, h('span', {}, t('On')), h('b', {}, 'NatCash ' + t('or') + ' MonCash')),
         h('div', { class: 'mk-line mk-lg mk-pos' }, h('span', {}, t('That is')), h('b', {}, '$' + nfmt(target, 2))),
-        h('p', { class: 'mute small' }, tf('Buy {n} USDT in Binance with your card. Withdraw on Arbitrum only, then deposit it here.', { n: nfmt(buy, 0) })),
+        h('p', { class: 'mute small' }, tf('Exchange {d} dollars in Binance. You receive {n} USDT. Withdraw on BNB Smart Chain (BEP20) only, then deposit it here.', { d: nfmt(dollars, 2), n: nfmt(buy, 2) })),
         h('p', { class: 'mute small' }, tf('We swap {n} USDT at {price} gourdes. Your family receives {htg} gourdes on NatCash or MonCash. That is {usd} dollars at the bank rate.', { n: nfmt(sellable, 2), price: nfmt(price, 0), htg: nfmt(htg, 0), usd: nfmt(target, 2) })));
       updWorth();
     };

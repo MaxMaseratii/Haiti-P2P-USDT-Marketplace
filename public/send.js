@@ -127,7 +127,9 @@ async function sendView(app) {
           const line = (a, b, cls) => h('div', { class: 'sq-line ' + (cls || '') }, h('span', {}, a), h('b', {}, b));
           out.replaceChildren(
             q.buy_usdt > 0
-              ? h('div', { class: 'sq-hero' }, h('small', {}, T3('Buy in Binance', 'Achte nan Binance', 'Achetez sur Binance')), h('b', {}, q.buy_usdt + ' USDT'), h('small', {}, T3('with your card', 'ak kat ou', 'avec votre carte')))
+              ? h('div', { class: 'sq-hero' }, h('small', {}, T3('Buy in Binance', 'Achte nan Binance', 'Achetez sur Binance')), h('b', {}, q.buy_usdt + ' USDT'),
+                // Binance card purchases cost about 1.9% (200 dollars bring about 196.25 USDT).
+                h('small', {}, T3('about ', 'apeprè ', 'environ ') + '$' + money(Math.ceil(q.buy_usdt * 200 / 196.25 * 100) / 100, 2) + T3(' on your card', ' sou kat ou', ' sur votre carte')))
               : h('div', { class: 'sq-hero ok' }, h('small', {}, T3('You already have the USDT here', 'Ou gen USDT a deja isit', 'Vous avez déjà les USDT ici')), h('b', {}, q.have_usdt + ' USDT')),
             line(T3('We send', 'Nou voye', 'Nous envoyons'), q.post_usdt + ' USDT · ' + q.price + ' HTG'),
             line(T3('Arrives on ', 'Rive sou ', 'Arrive sur ') + (PAY_NAME[st.pmType] || 'NatCash'), money(q.family_htg, 0) + ' ' + T3('gourdes', 'goud', 'gourdes'), 'sq-pos'),

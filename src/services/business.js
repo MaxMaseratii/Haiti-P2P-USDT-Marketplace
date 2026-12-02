@@ -1,7 +1,9 @@
 // Commercial Sellers (Vandè Komèsyal): an ID-verified account can ask to trade as a business.
 // The owner checks it and approves. Approved businesses get the "Commercial Seller" badge and their
 // business name on the market. Changing the business details sends it back for a new check.
-import { q } from '../db.js';
+import { q, tx } from '../db.js';
+import { config } from '../config.js';
+import * as wallet from './wallet.js';
 import { bad, conflict, notFound } from '../errors.js';
 import { sendEmail } from '../sms.js';
 import { hasContact } from './users.js';
@@ -47,4 +49,18 @@ export async function decide(staff, id, { approve, note }) {
     ? `Good news: ${u.business_name} is now a Commercial Seller on Ayiti P2P. Your business name and badge show on the MarketPlace.\n\nhttps://ayitip2p.com`
     : `Your request for ${u.business_name} was not approved: ${note}\n\nYou can fix it and ask again in Profile → Business.\n\nhttps://ayitip2p.com`);
   return { id, business_status: st };
+}
+
+// 5 USDT for 30 days. While it is paid, this seller sees the diaspora prices (133 to 136) first.
+export async function payMonth(user) {
+  if (user.business_status !== 'APPROVED') throw bad('Become a Commercial Seller first. Then the 5 USDT a month opens the diaspora prices.', 'BUSINESS');
+  const fee = config.businessMonth;
+  const until = await tx(async (c) => {
+    if (Number(await wallet.available(c, user.id, 'USDT')) < Number(fee)) throw bad(`Add ${fee} USDT to your account first.`, 'BALANCE');
+    await wallet.debit(c, user.id, 'USDT', fee);
+    await wallet.credit(c, config.platformUserId, 'USDT', fee);
+    const r = await c.query(`UPDATE users SET business_paid_until = GREATEST(COALESCE(business_paid_until, now()), now()) + interval '30 days' WHERE id=$1 RETURNING business_paid_until`, [user.id]);
+    return r.rows[0].business_paid_until;
+  });
+  return { business_paid_until: until, fee };
 }

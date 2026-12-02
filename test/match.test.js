@@ -309,7 +309,7 @@ test('new-ad emails link each ad to its share page', async () => {
   const mails = []; sms.setMailer(async (to, subject, text) => { mails.push({ to, text }); });
   const { sendAdAlerts } = await import('../src/services/notes.js');
   await pool.query(`UPDATE users SET alerts_sent_at = now() - interval '2 hours'`);
-  const a = await ok('POST', '/ads', { side: 'BUY', price_htg: '136', amount: '15', pay_types: ['NATCASH'] }, tk('watcher'));
+  const a = await ok('POST', '/ads', { side: 'BUY', price_htg: '140', amount: '15', pay_types: ['NATCASH'] }, tk('watcher'));
   await sendAdAlerts();
   const m = mails.find((x) => x.to === 'jean@example.com');
   assert.ok(m);
@@ -355,15 +355,15 @@ test('edit an ad: price, amount, limits, payment ways; not while someone is in a
   // Someone orders: the ad cannot change until the order is finished.
   await pool.query(`UPDATE orders SET created_at = created_at - interval '30 days', updated_at = updated_at - interval '30 days' WHERE buyer_id=$1 OR seller_id=$1`, [U.seller.id]);
   const o = await ok('POST', '/orders', { ad_id: a.id, amount: '10', pay_type: e.pay_types[0] }, tk('seller'));
-  const busy = await call('PUT', '/ads/' + a.id, { price_htg: '150', amount: '60' }, tk('buyer'));
+  const busy = await call('PUT', '/ads/' + a.id, { price_htg: '145', amount: '60' }, tk('buyer'));
   assert.equal(busy.status, 409); assert.equal(busy.body.code, 'AD_BUSY');
-  assert.equal((await ok('PUT', '/ads/' + a.id, { price_htg: '146' }, tk('buyer'))).price_htg, '146.00', 'price can change while an order is open');
+  assert.equal((await ok('PUT', '/ads/' + a.id, { price_htg: '145' }, tk('buyer'))).price_htg, '145.00', 'price can change while an order is open');
   assert.equal(Number((await pool.query('SELECT price_htg FROM orders WHERE id=$1', [o.id])).rows[0].price_htg), 145, 'the open order keeps its own price');
   await ok('POST', `/orders/${o.id}/cancel`, null, tk('seller'));
-  await ok('PUT', '/ads/' + a.id, { price_htg: '150' }, tk('buyer'));
+  await ok('PUT', '/ads/' + a.id, { price_htg: '145' }, tk('buyer'));
   assert.equal((await ad(a.id)).remaining, '40.000000', 'cancel gave the amount back');
   // A buy ad: change how you pay.
-  const bAd = await ok('POST', '/ads', { side: 'BUY', price_htg: '133', amount: '20', pay_types: ['MONCASH'] }, tk('watcher'));
+  const bAd = await ok('POST', '/ads', { side: 'BUY', price_htg: '140', amount: '20', pay_types: ['MONCASH'] }, tk('watcher'));
   assert.deepEqual((await ok('PUT', '/ads/' + bAd.id, { pay_types: ['NATCASH', 'BANK'] }, tk('watcher'))).pay_types, ['NATCASH', 'BANK']);
   // A "lock now" sell ad: its amount is locked; the price can change.
   await ok('POST', '/wallet/dev-deposit', { asset: 'USDT', amount: '50' }, tk('buyer'));
@@ -387,7 +387,7 @@ test('split switch: an ad sold "all at once" refuses a part, accepts the whole; 
   const part2 = await ok('POST', '/orders', { ad_id: a.id, amount: '10', pay_type: 'MONCASH' }, tk('seller'));
   await ok('POST', `/orders/${part2.id}/cancel`, null, tk('seller'));
   // Default is split allowed.
-  assert.equal((await ok('POST', '/ads', { side: 'BUY', price_htg: '133', amount: '20', pay_types: ['MONCASH'] }, tk('watcher'))).allow_split, true);
+  assert.equal((await ok('POST', '/ads', { side: 'BUY', price_htg: '140', amount: '20', pay_types: ['MONCASH'] }, tk('watcher'))).allow_split, true);
 });
 
 test('buy USDT with a card (Transak): server-only calls, token kept, link for the person wallet', async () => {

@@ -35,6 +35,8 @@ CREATE TABLE users (
   business_status text,                 -- Commercial Seller: NULL (personal), PENDING, APPROVED, REJECTED
   business_name text, business_type text, business_reg text, business_note text,
   business_at   timestamptz, business_reviewed_at timestamptz,
+  book          text NOT NULL DEFAULT 'PUBLIC',  -- DIASPORA sells 133–136. PUBLIC sells 137–145.
+  business_paid_until timestamptz,              -- Commercial Seller fee, 5 USDT, 30 days
   cover_mime    text,
   kyc_challenge text,
   closed_at     timestamptz,            -- the person closed their account                   -- code the person must say in their ID video

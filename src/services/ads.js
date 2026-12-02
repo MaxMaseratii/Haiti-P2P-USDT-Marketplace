@@ -7,6 +7,7 @@ import { bad, forbidden, notFound, conflict, HttpError } from '../errors.js';
 import * as wallet from './wallet.js';
 import { AWAY_COLS } from './reservations.js';
 import { requireAbout } from './limits.js';
+import { checkPrice, seesWholesale, publicMin } from '../bands.js';
 
 const num = (v, name, dec = 2, max = 1e9) => {
   if (typeof v !== 'string' && typeof v !== 'number') throw bad(`${name} is missing.`);
@@ -37,6 +38,7 @@ export async function createAd(user, b) {
   let types = [...new Set([].concat(b.pay_types || b.pay_type || []))];
   const pmIds = [...new Set([].concat(b.payment_method_ids || b.payment_method_id || []))];
   const price = num(b.price_htg, 'Price', 2, 1e6);
+  checkPrice(user, price);
   const amount = num(b.amount, 'Amount', 6, 1e7);
   // Smallest and biggest order are optional: empty = from 500 HTG (or less for a tiny ad) up to the whole ad.
   const wholeHtg = Math.floor(Number(amount) * Number(price));
@@ -88,7 +90,7 @@ export async function createAd(user, b) {
   return ad;
 }
 
-export async function listAds({ side, asset, pay_type, min_htg, business } = {}) {
+export async function listAds({ side, asset, pay_type, min_htg, business } = {}, viewer) {
   const where = [`a.status='ACTIVE'`, 'a.remaining > 0', 'u.banned = false', '(u.suspended_until IS NULL OR u.suspended_until < now())'];
   const args = [];
   const add = (sql, v) => { args.push(v); where.push(sql.replace('?', '$' + args.length)); };
@@ -98,6 +100,7 @@ export async function listAds({ side, asset, pay_type, min_htg, business } = {})
   if (pay_type && ['MONCASH', 'NATCASH', 'BANK'].includes(pay_type)) add('? = ANY(a.pay_types)', pay_type);
   if (min_htg && /^\d{1,12}(\.\d{1,2})?$/.test(String(min_htg))) add('a.max_order_htg >= ?', min_htg);
   if (business) where.push("u.business_status = 'APPROVED'"); // Commercial Sellers only
+  if (!seesWholesale(viewer)) add('a.price_htg >= ?', publicMin); // the public book starts at 137
   // Best price first: buyers want the lowest SELL price, sellers want the highest BUY price.
   const order = side === 'BUY' ? 'a.price_htg DESC' : 'a.price_htg ASC';
   const r = await q(
@@ -148,6 +151,7 @@ export async function updateAd(user, id, b) {
     if (open && touchesOrder) throw conflict('Someone is in an order on this ad. You can change the price now; the amount and payment accounts when the order is finished.', 'AD_BUSY');
     const blank = (v) => v === undefined || v === null || String(v).trim() === '';
     const price = blank(b.price_htg) ? ad.price_htg : num(b.price_htg, 'Price', 2, 1e6);
+    if (!blank(b.price_htg)) checkPrice(user, price);
     const fixedAmount = ad.side === 'SELL' && ad.lock_mode !== 'MATCH';
     let remaining = ad.remaining;
     if (!blank(b.amount) && Number(b.amount) !== Number(ad.remaining)) {

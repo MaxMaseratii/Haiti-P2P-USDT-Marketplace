@@ -289,7 +289,7 @@ test('buy ad: seller accepts and funds lock per order. Limits apply.', async () 
   await signup('buyer2', '+50937000003', 'Paul Buyer');
   await kyc('buyer2');
   await ok('POST', '/payment-methods', { type: 'MONCASH', account_name: 'Paul Buyer', account_ref: '37333333' }, tk('buyer2'));
-  const b = await ok('POST', '/ads', { side: 'BUY', pay_type: 'MONCASH', price_htg: '135', amount: '50', min_order_htg: '1000', max_order_htg: '20000' }, tk('buyer2'));
+  const b = await ok('POST', '/ads', { side: 'BUY', pay_type: 'MONCASH', price_htg: '140', amount: '50', min_order_htg: '1000', max_order_htg: '20000' }, tk('buyer2'));
   assert.equal(b.reserved, '0.000000');
 
   // Seller took a strike: limits are halved (tier 1 max order 10000 -> 5000)

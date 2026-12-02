@@ -542,7 +542,7 @@ function marketCalc(getBest) {
   function paintSend() {
     const wallet = Number(amt.value || 0), target = Number(goal.value || 0);
     const net = NETS.find((n) => n.id === netId);
-    const bankRate = Number(bank) || 131, street = (band && band[1]) || 145;
+    const bankRate = Number(bank) || 131;
     quick.replaceChildren(...NETS.map((n) => h('button', { type: 'button', class: 'chip' + (n.id === netId ? ' on' : ''), onclick: () => { netId = n.id; paint(); } }, n.label)));
     fields.replaceChildren(
       h('label', {}, h('span', {}, t('USDT leaving Binance')), h('div', { class: 'mk-box' }, amt, h('em', {}, 'USDT'))),
@@ -554,33 +554,31 @@ function marketCalc(getBest) {
     const ayiti = Math.round((arrived - sellable) * 1e6) / 1e6;
     const targetHtg = target * bankRate;
     const need = targetHtg / sellable;
-    const atStreet = sellable * street;
+    const lo = 133, hi = 136;
+    const post = Math.min(hi, Math.max(lo, need));
+    const family = Math.round(sellable * post);
     const lines = [
       row('1. ' + t('Leave Binance'), nfmt(wallet, 2) + ' USDT · ' + net.id),
       row('2. ' + t('Network fee'), nfmt(net.fee, 2) + ' USDT'),
       row('3. ' + t('Arrives in the app'), nfmt(arrived, 2) + ' USDT'),
       row('4. ' + t('Ayiti fee') + ' (' + (fee * 100).toFixed(1) + '%)', nfmt(ayiti, 2) + ' USDT'),
       row('5. ' + t('Post this amount'), nfmt(sellable, 2) + ' USDT', 'mk-lg'),
+      row('6. ' + t('Post this price'), nfmt(post, 2) + ' HTG', 'mk-lg mk-pos'),
+      row('7. ' + t('Family receives'), nfmt(family, 0) + ' HTG', 'mk-lg mk-pos'),
+      row(t('At the bank rate that is'), '$' + nfmt(family / bankRate, 2)),
     ];
-    if (need <= street + 0.001) {
-      const family = Math.round(sellable * need);
-      lines.push(row('6. ' + t('Post this price'), nfmt(need, 2) + ' HTG', 'mk-lg mk-pos'));
-      lines.push(row('7. ' + t('Family receives'), nfmt(family, 0) + ' HTG', 'mk-lg mk-pos'));
-      lines.push(row(t('At the bank rate that is'), '$' + nfmt(family / bankRate, 2)));
-    } else {
-      const family = Math.round(atStreet), dollars = family / bankRate;
-      const needWallet = Math.ceil(((targetHtg / street) * (1 + fee) + net.fee) * 100) / 100;
-      lines.push(row('6. ' + t('Post this price'), nfmt(street, 0) + ' HTG', 'mk-lg'));
-      lines.push(row('7. ' + t('Family receives'), nfmt(family, 0) + ' HTG'));
-      lines.push(row(t('At the bank rate that is'), '$' + nfmt(dollars, 2)));
-      lines.push(h('p', { class: 'mute small' }, t('That price would pass the street price.') + ' ' + t('Send at least') + ' ' + nfmt(needWallet, 2) + ' USDT.'));
+    if (need > hi) {
+      const needWallet = Math.ceil(((targetHtg / hi) * (1 + fee) + net.fee) * 100) / 100;
+      lines.push(h('p', { class: 'mute small' }, t('A diaspora ad stops at 136.') + ' ' + t('Send at least') + ' ' + nfmt(needWallet, 2) + ' USDT.'));
+    } else if (need < lo) {
+      lines.push(h('p', { class: 'mute small' }, t('The lowest diaspora price is 133, so the family receives a little more.')));
     }
-    lines.push(h('p', { class: 'mute small' }, t('The lock fee does not reduce the gourdes.') + (netId !== 'ARBITRUM' ? ' ' + t('The app settles on Arbitrum today.') : '')));
+    lines.push(h('p', { class: 'mute small' }, t('Diaspora prices stay between 133 and 136. The public sees 137 to 145.') + ' ' + t('The lock fee does not reduce the gourdes.') + (netId !== 'ARBITRUM' ? ' ' + t('The app settles on Arbitrum today.') : '')));
     out.replaceChildren(...lines);
   }
   function paintTrade() {
     const best = h('button', { type: 'button', class: 'chip', onclick: () => { const b = getBest(mode); if (b) { price.value = String(b); paint(); } } }, t('Best price'));
-    quick.replaceChildren(best, ...[135, 140, 145].map((n) => h('button', { type: 'button', class: 'chip', onclick: () => { price.value = String(n); paint(); } }, String(n))));
+    quick.replaceChildren(best, ...[137, 140, 145].map((n) => h('button', { type: 'button', class: 'chip', onclick: () => { price.value = String(n); paint(); } }, String(n))));
     fields.replaceChildren(
       h('label', {}, h('span', {}, t('Amount')), h('div', { class: 'mk-box' }, amt, h('em', {}, 'USDT'))),
       h('label', {}, h('span', {}, t('Price (HTG for 1)')), h('div', { class: 'mk-box' }, price, h('em', {}, 'HTG'))));
@@ -1819,7 +1817,11 @@ async function businessCard(u) {
     h('button', { class: 'btn big-btn', onclick: act(async () => {
       await api('PUT', '/me/profile', { display_name: pub.value, bio: bio.value, avatar: photo, ...(cover !== undefined ? { cover } : {}), department: dep.value || null, area: area.value, response_min: rmin });
       me = await api('GET', '/me'); toast('Profile saved.'); route();
-    }) }, 'Save my profile'));
+    }) }, 'Save my profile'),
+    u.business_status === 'APPROVED' ? h('div', { class: 'feebox' },
+      h('p', {}, t('Pay 5 USDT a month to see the diaspora prices, 133 to 136, before everyone else.')),
+      h('p', { class: 'mute small' }, u.wholesale ? t('Paid until') + ' ' + new Date(u.business_paid_until).toLocaleDateString() : t('Not paid this month.')),
+      h('button', { class: 'btn', type: 'button', onclick: act(async () => { await api('POST', '/me/business/fee', {}); me = await api('GET', '/me'); toast(t('Paid. You can see the diaspora prices.')); route(); }) }, t('Pay 5 USDT for 30 days'))) : null);
 }
 
 // ---------- my account: one clear page with 4 parts ----------

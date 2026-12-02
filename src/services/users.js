@@ -43,6 +43,9 @@ export const publicUser = (u) => ({
   binance_uid: u.binance_uid || null, payout_network: u.payout_network || null, payout_addr: u.payout_addr || null,
   display_name: u.display_name || null, bio: u.bio || null, has_avatar: !!u.avatar_mime, has_cover: !!u.cover_mime, email: u.email || null, has_password: !!u.pw_hash,
   business_status: u.business_status || null, business_name: u.business_name || null, business_type: u.business_type || null, business_reg: u.business_reg || null,
+  book: u.book === 'DIASPORA' ? 'DIASPORA' : 'PUBLIC',
+  business_paid_until: u.business_paid_until || null,
+  wholesale: !!(u.business_status === 'APPROVED' && u.business_paid_until && new Date(u.business_paid_until) > new Date()),
   department: u.department || null, area: u.area || null, response_min: u.response_min || null,
   terms_ok: u.terms_version === config.termsVersion,
   ad_alerts: u.ad_alerts !== false,
@@ -50,6 +53,13 @@ export const publicUser = (u) => ({
   about_ok: aboutOk(u),
   away_from: u.away_from || null, away_until: u.away_until || null,
 });
+
+export async function setBook(user, book) {
+  if (!['DIASPORA', 'PUBLIC'].includes(book)) throw bad('Pick Diaspora or Public.');
+  if (book === 'DIASPORA' && user.business_status === 'APPROVED') throw bad('A Commercial Seller sells on the public prices, 137 to 145. Use another account to send as diaspora.');
+  await q('UPDATE users SET book=$2 WHERE id=$1', [user.id, book]);
+  return { book };
+}
 
 export async function acceptTerms(user) {
   await q('UPDATE users SET terms_version=$2, terms_at=now() WHERE id=$1', [user.id, config.termsVersion]);

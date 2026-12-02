@@ -53,6 +53,7 @@ api.get('/config', wrap(async () => ({
   networks: Object.entries(NETWORKS).map(([k, v]) => ({ id: k, label: v.label, fee: v.fee, auto: k === config.escrowNetwork })),
   withdraw_fee: config.withdrawFee,
   lock_fee: config.lockFee,
+  bands: { diaspora: [133, 136], public: [137, 145], business_month: config.businessMonth },
   match_lock_min: config.matchLockMin,
   site_url: config.siteUrl,
   onramp: onramp.ready() ? { provider: 'transak', test: config.transakEnv === 'STAGING' } : null,
@@ -270,6 +271,8 @@ api.get('/help/mine', wrap(async (req) => help.mine(req.user)));
 api.post('/me/password', wrap(async (req) => pw.change(req.user, req.body || {})));
 // Commercial Sellers (businesses): apply, see the status, go back to a personal account.
 api.post('/me/business', wrap(async (req) => biz.apply(req.user, req.body || {})));
+api.post('/me/business/fee', wrap(async (req) => biz.payMonth(req.user)));
+api.post('/me/book', wrap(async (req) => users.setBook(req.user, req.body?.book)));
 api.delete('/me/business', wrap(async (req) => biz.leave(req.user)));
 api.put('/me/about', wrap(async (req) => users.setAbout(req.user, req.body || {})));
 api.put('/me/profile', wrap(async (req) => users.setProfile(req.user, req.body || {})));
@@ -291,7 +294,7 @@ api.post('/wallet/dev-deposit', wrap(async (req) => {
 }));
 
 // ---------- ads ----------
-api.get('/ads', wrap(async (req) => ads.listAds(req.query)));
+api.get('/ads', wrap(async (req) => ads.listAds(req.query, req.user)));
 api.get('/my/ads', wrap(async (req) => ads.myAds(req.user.id)));
 api.post('/ads', wrap(async (req) => ads.createAd(req.user, req.body || {})));
 api.put('/ads/:id', wrap(async (req) => ads.updateAd(req.user, req.params.id, req.body || {})));

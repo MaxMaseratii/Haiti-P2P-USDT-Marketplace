@@ -2017,6 +2017,7 @@ async function inviteView(app) {
         h('a', { class: 'shareapp tg', href: 'https://t.me/share/url?url=' + enc(url) + '&text=' + enc(text), target: '_blank', rel: 'noopener' }, h('span', { class: 'sdot' }), h('span', {}, 'Telegram')),
         navigator.share ? h('button', { type: 'button', class: 'shareapp more', onclick: () => navigator.share({ title: 'Ayiti P2P', text, url }).catch(() => {}) }, icon('share'), h('span', {}, t('More'))) : null),
       h('p', { class: 'mute small' }, h('span', {}, 'Your code'), ': ' + r.code)),
+    affKit(url),
     h('div', { class: 'card' }, h('h3', { class: 'ct' }, t('Your money')),
       h('div', { class: 'invstats' }, stat(r.credit + ' USDT', 'Your credit now', 'good'), stat(r.credit_used + ' USDT', 'Used for your fees'), stat(r.earned_total + ' USDT', 'You earned in all')),
       h('p', { class: 'mute small' }, t('It goes into your account by itself. You see it grow. It pays your 0.5% fee when you sell. You cannot withdraw it.'))),
@@ -2026,6 +2027,76 @@ async function inviteView(app) {
         h('tbody', {}, r.friends.map((x) => h('tr', {}, h('td', {}, x.who), h('td', {}, new Date(x.joined_at).toLocaleDateString()), h('td', {}, stateOf(x)), h('td', {}, x.amount ? x.amount + ' USDT' : '—'))))))
         : h('p', { class: 'mute' }, t('No friend yet. Share your link!')),
       h('p', { class: 'mute small' }, h('span', {}, 'The reward counts when your friend has a checked ID and finishes a first order of at least'), ' ' + r.min_order + ' USDT.')));
+}
+
+// ---------- Affiliate kit: videos and pictures to share, the person's link added by itself ----------
+const AFF_VIDEOS = [
+  ['ad', { ht: 'Ou depanse $100, fanmi w resevwa $100', fr: 'Vous dépensez 100 $, votre famille reçoit 100 $', en: 'You spend $100, your family gets $100' }, {
+    ht: 'Ou depanse $100, fanmi w resevwa $100 an goud, sou MonCash, NatCash oswa labank. Prèske zewo frè. Epi echanj ou a bay yon jèn Ayisyen travay. Louvri kont ou gratis:',
+    fr: 'Vous dépensez 100 $, votre famille reçoit 100 $ en gourdes, sur MonCash, NatCash ou à la banque. Presque zéro frais. Et votre échange donne du travail à un jeune Haïtien. Ouvrez votre compte gratuit :',
+    en: 'You spend $100, your family gets $100 in gourdes, on MonCash, NatCash or the bank. Almost zero fees. And your exchange gives a young Haitian a job. Open your free account:' }],
+  ['how', { ht: 'Kijan l mache: resevwa goud Ayiti', fr: 'Comment ça marche : recevoir des gourdes', en: 'How it works: get gourdes in Haiti' }, {
+    ht: 'Men kijan Ayiti P2P mache, an 6 etap senp. Fanmi w resevwa goud la dirèk, epi USDT a kadnase pandan tout echanj la. Eseye l:',
+    fr: 'Voici comment marche Ayiti P2P, en 6 étapes simples. Votre famille reçoit les gourdes directement, et les USDT restent verrouillés pendant tout l\'échange. Essayez :',
+    en: 'Here is how Ayiti P2P works, in 6 simple steps. Your family gets the gourdes directly, and the USDT stays locked during the whole exchange. Try it:' }],
+  ['buy', { ht: 'Kijan pou achte USDT', fr: 'Comment acheter des USDT', en: 'How to buy USDT' }, {
+    ht: 'Ou bezwen USDT? Achte l ak MonCash, NatCash oswa labank, sou Ayiti P2P. Pa gen pri ou vle a? Poste pwòp anons ou. Kòmanse la:',
+    fr: 'Besoin de USDT ? Achetez-les avec MonCash, NatCash ou la banque, sur Ayiti P2P. Pas le prix que vous voulez ? Publiez votre propre annonce. Commencez ici :',
+    en: 'Need USDT? Buy it with MonCash, NatCash or the bank, on Ayiti P2P. Not the price you want? Post your own ad. Start here:' }],
+];
+const AFF_PICS = [['post-ht-achte-vann', 'Post'], ['post-ht-kadnase', 'Post'], ['post-ht-konfyans', 'Post'], ['post-ht-marketplace', 'Post'], ['post-fr', 'Post'], ['post-en', 'Post'],
+  ['story-3-etap', 'Story / Status'], ['story-achte-vann', 'Story / Status'], ['link-preview', 'Link preview'], ['facebook-cover', 'Facebook cover'], ['x-header', 'X header'],
+  ['logo-profile', 'Logo'], ['logo-icon', 'Logo'], ['logo-dark', 'Logo'], ['logo-light', 'Logo'], ['brand-board', 'Brand board']];
+const kitL = (o) => o[lang] || o.en;
+const kitKey = (id) => 'affText:' + id + ':' + lang;
+const kitText = (id, def) => { try { return localStorage.getItem(kitKey(id)) || def; } catch { return def; } };
+// Share the file itself when the phone can (WhatsApp, Instagram, TikTok...), else open WhatsApp with the words and the link.
+async function kitShare(fileUrl, name, words, link) {
+  const text = words.trim() + '\n' + link;
+  try {
+    if (navigator.canShare) {
+      const blob = await (await fetch(fileUrl)).blob();
+      const file = new File([blob], name, { type: blob.type });
+      if (navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], text }); return; }
+    }
+  } catch (e) { if (e && e.name === 'AbortError') return; }
+  try { await navigator.clipboard.writeText(text); toast(t('Words and link copied. Download the file, then paste the words.')); } catch { toast(text); }
+}
+function kitDownload(fileUrl, name) { const a = h('a', { href: fileUrl, download: name }); document.body.append(a); a.click(); a.remove(); }
+
+function affKit(link) {
+  const copy = async (txt) => { try { await navigator.clipboard.writeText(txt); toast(t('Words and link copied.')); } catch { toast(txt); } };
+  const vids = h('div', { class: 'kvids' }, AFF_VIDEOS.map(([id, title, words]) => {
+    const file = `vid/${id}_${lang === 'ht' || lang === 'fr' ? lang : 'en'}.mp4`, poster = file.replace('.mp4', '.jpg'), name = `AyitiP2P_${id}_${lang}.mp4`;
+    const ta = h('textarea', { rows: 4, maxlength: 600 }, kitText(id, kitL(words)));
+    ta.addEventListener('input', () => { try { localStorage.setItem(kitKey(id), ta.value); } catch {} });
+    return h('div', { class: 'kvid' },
+      h('video', { src: file, poster, controls: true, playsinline: true, preload: 'none' }),
+      h('div', { class: 'kvid-b' },
+        h('b', {}, kitL(title)),
+        h('label', {}, t('Your words (you can change them)')), ta,
+        h('div', { class: 'klink' }, icon('link'), ' ', h('span', {}, link)),
+        h('div', { class: 'gactions' },
+          h('button', { type: 'button', class: 'btn sm good', onclick: act(() => kitShare(file, name, ta.value, link)) }, icon('share'), ' ', h('span', {}, t('Share'))),
+          h('button', { type: 'button', class: 'btn sm alt', onclick: () => kitDownload(file, name) }, icon('download'), ' ', h('span', {}, t('Download'))),
+          h('button', { type: 'button', class: 'btn sm alt', onclick: () => copy(ta.value.trim() + '\n' + link) }, icon('copy'), ' ', h('span', {}, t('Copy words'))),
+          h('button', { type: 'button', class: 'linkbtn', onclick: () => { ta.value = kitL(words); try { localStorage.removeItem(kitKey(id)); } catch {} } }, t('Reset'))))); }));
+  const picWords = h('textarea', { rows: 3, maxlength: 600 }, kitText('pics', kitL(AFF_VIDEOS[0][2])));
+  picWords.addEventListener('input', () => { try { localStorage.setItem(kitKey('pics'), picWords.value); } catch {} });
+  const pics = h('div', { class: 'kpics' }, AFF_PICS.map(([id, kind]) => h('div', { class: 'kpic' },
+    h('img', { src: `kit/${id}.thumb.jpg`, alt: '', loading: 'lazy' }),
+    h('small', {}, t(kind)),
+    h('div', { class: 'kpic-a' },
+      h('button', { type: 'button', class: 'ibtn', title: t('Share'), onclick: act(() => kitShare(`kit/${id}.png`, `AyitiP2P_${id}.png`, picWords.value, link)) }, icon('share')),
+      h('button', { type: 'button', class: 'ibtn', title: t('Download'), onclick: () => kitDownload(`kit/${id}.png`, `AyitiP2P_${id}.png`) }, icon('download'))))));
+  return h('div', { class: 'card affkit' },
+    h('h3', { class: 'ct' }, t('Videos to share')),
+    h('p', { class: 'mute small' }, t('Press Share: the video goes out with your words and your link. Your link is added by itself.')),
+    vids,
+    h('h3', { class: 'ct kt2' }, t('Pictures and logos')),
+    h('label', {}, t('Your words for the pictures')), picWords,
+    pics,
+    h('a', { class: 'btn alt sm', href: 'kit/AyitiP2P_Brand_Kit.zip', download: 'AyitiP2P_Brand_Kit.zip' }, icon('download'), ' ', h('span', {}, t('Download the whole kit (zip, full size)'))));
 }
 
 // Owner: affiliate people who pressed Withdraw.

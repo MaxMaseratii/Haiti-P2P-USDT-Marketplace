@@ -211,6 +211,8 @@ api.post('/notes/seen', wrap(async (req) => notes.seen(req.user)));
 api.put('/me/alerts', wrap(async (req) => notes.setAlerts(req.user, req.body?.on === true)));
 
 api.get('/referral', wrap(async (req) => referrals.mine(req.user)));
+api.post('/referral/join', wrap(async (req) => referrals.join(req.user)));
+api.post('/referral/withdraw', wrap(async (req) => referrals.withdraw(req.user)));
 api.get('/me', wrap(async (req) => ({
   user: users.publicUser(req.user),
   wallet: await wallet.balances({ query: q }, req.user.id),
@@ -344,8 +346,8 @@ api.use('/staff', staff);
 
 const admin = express.Router();
 admin.use(needRole('ADMIN'));
-admin.get('/referrals', wrap(async (req) => referrals.listForOwner(String(req.query.status || 'EARNED').toUpperCase())));
-admin.post('/referrals/:id/paid', wrap(async (req) => referrals.markPaid(req.user, req.params.id)));
+admin.get('/referrals', wrap(async () => referrals.listForOwner()));
+admin.post('/referrals/:referrerId/paid', wrap(async (req) => referrals.markPaid(req.user, req.params.referrerId)));
 // Commercial Seller requests
 admin.get('/business', wrap(async (req) => biz.list(String(req.query.status || 'PENDING').toUpperCase())));
 admin.post('/business/:id', wrap(async (req) => biz.decide(req.user, req.params.id, req.body || {})));

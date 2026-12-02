@@ -53,28 +53,49 @@ export async function rewardFirstOrder(c, order) {
   }
 }
 
-// What the person sees: link, how many joined, how many finished a first order, what they earned.
+// What the person sees: link, friends who joined (and how far each got), what they earned, and whether they can withdraw.
 export async function mine(user) {
-  const code = await codeFor(user.id);
-  const joined = (await q('SELECT COUNT(*)::int n FROM users WHERE referred_by=$1', [user.id])).rows[0].n;
-  const rows = (await q(`SELECT r.amount, r.asset, r.status, r.created_at, COALESCE(u.display_name, split_part(u.full_name,' ',1)) AS who
-                         FROM referral_rewards r JOIN users u ON u.id=r.referred_id WHERE r.referrer_id=$1 ORDER BY r.created_at DESC LIMIT 50`, [user.id])).rows;
-  const sum = (st) => (rows.filter((x) => !st || x.status === st).reduce((a, x) => a + Number(x.amount), 0)).toFixed(2);
-  return { code, joined, first_orders: rows.length, reward: config.referralReward, min_order: config.referralMinOrder,
-    earned_total: sum(), earned_unpaid: sum('EARNED'), paid_total: sum('PAID'), rewards: rows };
+  const reward = config.referralReward, minW = config.referralMinWithdraw, minOrder = config.referralMinOrder;
+  const have = (await q('SELECT ref_code FROM users WHERE id=$1', [user.id])).rows[0]?.ref_code;
+  if (!have) return { enrolled: false, reward, min_withdraw: minW, min_order: minOrder };
+  const friends = (await q(`SELECT u.created_at, u.tier, COALESCE(NULLIF(u.display_name,''), split_part(u.full_name,' ',1)) AS who,
+                                   r.amount, r.status, r.created_at AS rewarded_at
+                            FROM users u LEFT JOIN referral_rewards r ON r.referred_id=u.id
+                            WHERE u.referred_by=$1 ORDER BY u.created_at DESC LIMIT 200`, [user.id])).rows
+    .map((f) => ({ who: f.who, joined_at: f.created_at, id_ok: f.tier >= 1, first_order: !!f.status, amount: f.amount, status: f.status }));
+  const sum = (st) => friends.filter((x) => x.status && (!st || x.status === st)).reduce((a, x) => a + Number(x.amount), 0);
+  const available = sum('EARNED'), requested = sum('REQUESTED'), paid = sum('PAID');
+  return { enrolled: true, code: have, reward, min_withdraw: minW, min_order: minOrder,
+    joined: friends.length, first_orders: friends.filter((x) => x.first_order).length,
+    earned_total: (available + requested + paid).toFixed(2), available: available.toFixed(2), requested: requested.toFixed(2), paid_total: paid.toFixed(2),
+    can_withdraw: available >= Number(minW) - 1e-9, friends };
 }
 
-// Owner: rewards waiting to be paid, with where to send them.
-export async function listForOwner(status = 'EARNED') {
-  return (await q(`SELECT r.id, r.amount, r.asset, r.status, r.created_at, r.paid_at,
-                          COALESCE(a.display_name, a.full_name) AS referrer, a.phone AS referrer_phone, a.payout_network, a.payout_addr, a.binance_uid, a.wallet_addr,
-                          COALESCE(b.display_name, b.full_name) AS referred
-                   FROM referral_rewards r JOIN users a ON a.id=r.referrer_id JOIN users b ON b.id=r.referred_id
-                   WHERE r.status=$1 ORDER BY r.created_at LIMIT 200`, [status === 'PAID' ? 'PAID' : 'EARNED'])).rows;
+// Joining the affiliate program = getting a personal code.
+export async function join(user) { await codeFor(user.id); return mine(user); }
+
+// The inviter asks to be paid. All their EARNED rewards become REQUESTED (needs the minimum and a place to send it).
+export async function withdraw(user) {
+  const me = (await q('SELECT binance_uid, payout_addr FROM users WHERE id=$1', [user.id])).rows[0] || {};
+  if (!me.binance_uid && !me.payout_addr) throw bad('Add your Binance UID or a wallet address in your profile first. We send the money there.');
+  const r = await q(`WITH due AS (SELECT id FROM referral_rewards WHERE referrer_id=$1 AND status='EARNED' FOR UPDATE)
+                     UPDATE referral_rewards SET status='REQUESTED', requested_at=now() WHERE id IN (SELECT id FROM due)
+                     AND (SELECT COALESCE(SUM(amount),0) FROM referral_rewards WHERE referrer_id=$1 AND status='EARNED') >= $2 RETURNING amount`, [user.id, config.referralMinWithdraw]);
+  if (!r.rowCount) throw bad(`You can withdraw from ${config.referralMinWithdraw} USDT.`);
+  return { ok: true, amount: r.rows.reduce((a, x) => a + Number(x.amount), 0).toFixed(2) };
 }
-export async function markPaid(admin, id) {
-  const r = await q(`UPDATE referral_rewards SET status='PAID', paid_at=now(), paid_by=$2 WHERE id=$1 AND status='EARNED' RETURNING referrer_id, amount`, [id, admin.id]);
-  if (!r.rowCount) throw notFound('Reward not found or already paid.');
-  await notes.add(null, r.rows[0].referrer_id, 'REFERRAL', `We sent your invite reward: ${r.rows[0].amount} USDT.`, 'invite');
-  return { ok: true };
+
+// Owner: people who pressed Withdraw. One row per person, with where to send the money.
+export async function listForOwner() {
+  return (await q(`SELECT a.id AS referrer_id, COALESCE(NULLIF(a.display_name,''), a.full_name) AS referrer, a.phone AS referrer_phone,
+                          a.payout_network, a.payout_addr, a.binance_uid, a.wallet_addr, SUM(r.amount)::text AS amount, COUNT(*)::int AS rewards, MIN(r.requested_at) AS requested_at
+                   FROM referral_rewards r JOIN users a ON a.id=r.referrer_id WHERE r.status='REQUESTED'
+                   GROUP BY a.id ORDER BY MIN(r.requested_at) LIMIT 200`)).rows.map((x) => ({ ...x, amount: Number(x.amount).toFixed(2) }));
+}
+export async function markPaid(admin, referrerId) {
+  const r = await q(`UPDATE referral_rewards SET status='PAID', paid_at=now(), paid_by=$2 WHERE referrer_id=$1 AND status='REQUESTED' RETURNING amount`, [referrerId, admin.id]);
+  if (!r.rowCount) throw notFound('Nothing to pay for this person, or already paid.');
+  const total = r.rows.reduce((a, x) => a + Number(x.amount), 0).toFixed(2);
+  await notes.add(null, referrerId, 'REFERRAL', `We sent your affiliate money: ${total} USDT.`, 'invite');
+  return { ok: true, amount: total };
 }

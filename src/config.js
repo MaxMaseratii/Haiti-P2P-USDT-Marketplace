@@ -67,6 +67,7 @@ export const config = {
   delayHoldMin: num('DELAY_HOLD_MIN', 120),           // "payment network delay": each press adds this much time
   delayMaxHours: num('DELAY_MAX_HOURS', 24),          // ...up to this long after "I paid"
   referralReward: str('REFERRAL_REWARD_USDT', '0.10'),   // paid to the person who invited someone, when that person finishes their first order
+  referralMinWithdraw: str('REFERRAL_MIN_WITHDRAW_USDT', '25'), // the inviter can ask to be paid from this much
   referralMinOrder: str('REFERRAL_MIN_ORDER_USDT', '2'),  // the first order must be at least this big (stops tiny fake orders)
   lockFee: str('LOCK_FEE_USDT', '0.25'),               // flat fee the BUYER pays per order (covers the lock/unlock network cost), in USDT/USDC
   withdrawFee: str('WITHDRAW_FEE_USDT', '1'),           // flat fee for a gasless withdraw (the app pays the gas), in USDT/USDC   // the network the escrow runs on (shown to users)

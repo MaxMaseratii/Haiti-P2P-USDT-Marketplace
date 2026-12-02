@@ -93,7 +93,7 @@ const PAGES = {
   profile: ['profile', 'user', 'My account'], 'profile/account': ['profile', 'user', 'My account'], 'profile/business': ['profile/business', 'building', 'Business profile'],
   'profile/pay': ['profile/pay', 'bank', 'Payment accounts'], 'profile/password': ['profile/password', 'lock', 'Password'],
   linked: ['linked', 'link', 'Add extra accounts to receive'], safety: ['safety', 'shield', 'Safety'], notes: ['notes', 'bell', 'Notifications'], ad: ['market', 'chart', 'MarketPlace'],
-  invite: ['invite', 'users', 'Invite friends'], staff: ['staff', 'scale', 'Staff'], admin: ['admin', 'gear', 'Admin'], dispute: ['staff', 'scale', 'Dispute'],
+  invite: ['invite', 'users', 'Affiliate'], staff: ['staff', 'scale', 'Staff'], admin: ['admin', 'gear', 'Admin'], dispute: ['staff', 'scale', 'Dispute'],
 };
 const isPublicHash = () => { const x = location.hash; return x === '#welcome' || x === '#login' || x.startsWith('#u/') || (!token && x.startsWith('#ad/')) || (!token && x.startsWith('#legal')); };
 // The Live MarketPlace: logged in = the real market page. Not logged in = the live market on the home page.
@@ -142,7 +142,7 @@ function renderNav() {
     row('user', 'My account', () => go('profile')),
     row('bank', 'Payment accounts', () => go('profile/pay')),
     row('lock', 'Password', () => go('profile/password')),
-    row('users', 'Invite friends', () => go('invite')),
+    row('users', 'Affiliate', () => go('invite')),
     row('globe', 'Home page', () => go('welcome')),
     h('div', { class: 'amsep' }),
     row('logout', 'Log out', logout));
@@ -180,7 +180,7 @@ function renderNav() {
       item('profile/business', 'building', 'Business profile'),
       item('profile/pay', 'bank', 'Payment accounts'),
       item('linked', 'link', 'Add extra accounts to receive'),
-      item('invite', 'users', 'Invite friends'),
+      item('invite', 'users', 'Affiliate'),
       item('profile/password', 'lock', 'Password')),
     h('div', { class: 'slabel' }, t('Help')),
     h('nav', { class: 'snav' },
@@ -1942,15 +1942,25 @@ function reportsCard(rows) {
 }
 
 
-// Invite friends (affiliate): a personal link. When a friend joins with it and finishes a first order, the inviter earns a small reward.
+// Affiliate: a personal link. A friend joins with it and finishes a first order: the inviter earns. From 25 USDT the inviter can withdraw.
 async function inviteView(app) {
-  const r = await api('GET', '/referral');
+  let r = await api('GET', '/referral');
+  const mint = (n) => h('span', {}, n + ' USDT');
+  if (!r.enrolled) {
+    return app.append(h('div', { class: 'card' }, h('h2', {}, t('Affiliate')),
+      h('p', {}, h('span', {}, 'Invite friends and earn. When a friend joins with your link and finishes their first order, you earn'), ' ', h('b', {}, r.reward + ' USDT'), '.'),
+      h('ul', { class: 'affsteps' }, h('li', {}, t('You get a personal link')), h('li', {}, t('Friends sign up with your link')), h('li', {}, t('You see every friend and what you earn')),
+        h('li', {}, h('span', {}, 'You can withdraw from'), ' ' + r.min_withdraw + ' USDT')),
+      h('button', { class: 'btn good', onclick: act(async () => { await api('POST', '/referral/join'); route(); }) }, icon('users'), ' ', h('span', {}, t('Join the affiliate program')))));
+  }
   const url = location.origin + '/?ref=' + r.code, enc = encodeURIComponent;
   const text = ({ ht: 'Vin jwenn mwen sou Ayiti P2P: achte ak vann USDT an sekirite ak MonCash ak NatCash.', fr: 'Rejoignez-moi sur Ayiti P2P : achetez et vendez des USDT en toute sécurité avec MonCash et NatCash.' })[lang] || 'Join me on Ayiti P2P: buy and sell USDT safely with MonCash and NatCash.';
   const copy = async (txt, ok) => { try { await navigator.clipboard.writeText(txt); toast(ok); } catch { toast(txt); } };
-  const stat = (n, label) => h('div', { class: 'invstat' }, h('b', {}, n), h('span', {}, t(label)));
+  const stat = (n, label, cls) => h('div', { class: 'invstat ' + (cls || '') }, h('b', {}, n), h('span', {}, t(label)));
+  const need = Math.max(0, Number(r.min_withdraw) - Number(r.available));
+  const stateOf = (f) => f.status === 'PAID' ? t('Paid') : f.status === 'REQUESTED' ? t('Withdraw asked') : f.status === 'EARNED' ? t('Earned') : f.id_ok ? t('ID checked') : t('Joined');
   app.append(
-    h('div', { class: 'card' }, h('h2', {}, t('Invite friends, earn USDT')),
+    h('div', { class: 'card' }, h('h2', {}, t('Affiliate')),
       h('p', {}, h('span', {}, 'Share your link. When a friend joins and finishes their first order, you earn'), ' ', h('b', {}, r.reward + ' USDT'), '.'),
       h('div', { class: 'sharelink' }, h('input', { value: url, readonly: true, onclick: (e) => e.target.select() }),
         h('button', { type: 'button', class: 'btn sm', onclick: () => copy(url, t('Link copied.')) }, icon('copy'), ' ', h('span', {}, t('Copy link')))),
@@ -1960,22 +1970,31 @@ async function inviteView(app) {
         h('a', { class: 'shareapp tg', href: 'https://t.me/share/url?url=' + enc(url) + '&text=' + enc(text), target: '_blank', rel: 'noopener' }, h('span', { class: 'sdot' }), h('span', {}, 'Telegram')),
         navigator.share ? h('button', { type: 'button', class: 'shareapp more', onclick: () => navigator.share({ title: 'Ayiti P2P', text, url }).catch(() => {}) }, icon('share'), h('span', {}, t('More'))) : null),
       h('p', { class: 'mute small' }, h('span', {}, 'Your code'), ': ' + r.code)),
-    h('div', { class: 'card' }, h('h3', { class: 'ct' }, t('Your invites')),
-      h('div', { class: 'invstats' }, stat(String(r.joined), 'Friends joined'), stat(String(r.first_orders), 'First orders done'), stat(r.earned_total + ' USDT', 'You earned'), stat(r.earned_unpaid + ' USDT', 'Waiting to be sent')),
-      r.rewards.length ? h('table', {}, h('tbody', {}, r.rewards.map((x) => h('tr', {}, h('td', {}, x.who), h('td', {}, new Date(x.created_at).toLocaleDateString()), h('td', {}, x.amount + ' ' + x.asset), h('td', {}, t(x.status === 'PAID' ? 'Sent' : 'Earned')))))) : h('p', { class: 'mute' }, t('No reward yet. Share your link!')),
-      h('p', { class: 'mute small' }, h('span', {}, 'The reward counts when your friend has a checked ID and finishes a first order of at least'), ' ' + r.min_order + ' USDT. ', h('span', {}, 'We send it to your payout wallet.'))));
+    h('div', { class: 'card' }, h('h3', { class: 'ct' }, t('Your money')),
+      h('div', { class: 'invstats' }, stat(r.available + ' USDT', 'Ready to withdraw', 'good'), stat(r.requested + ' USDT', 'Withdraw asked'), stat(r.paid_total + ' USDT', 'Already paid'), stat(r.earned_total + ' USDT', 'You earned in all')),
+      r.can_withdraw
+        ? h('button', { class: 'btn good', onclick: act(async () => { const x = await api('POST', '/referral/withdraw'); toast(t('Withdraw asked. We send it to your payout wallet.') + ' ' + x.amount + ' USDT'); route(); }) }, icon('wallet'), ' ', h('span', {}, t('Withdraw')), ' ' + r.available + ' USDT')
+        : h('div', {}, h('div', { class: 'affbar' }, h('i', { style: 'width:' + Math.min(100, Number(r.available) / Number(r.min_withdraw) * 100).toFixed(0) + '%' })),
+            h('p', { class: 'mute small' }, h('span', {}, 'You can withdraw from'), ' ' + r.min_withdraw + ' USDT. ', h('span', {}, 'Still needed'), ': ' + need.toFixed(2) + ' USDT')),
+      h('p', { class: 'mute small' }, h('span', {}, 'We send it to your payout wallet or Binance UID (Profile).'), ' ', h('a', { href: '#profile/account' }, t('Check it')))),
+    h('div', { class: 'card' }, h('h3', { class: 'ct' }, t('Your friends')),
+      h('div', { class: 'invstats' }, stat(String(r.joined), 'Friends joined'), stat(String(r.first_orders), 'First orders done')),
+      r.friends.length ? h('div', { class: 'scroll' }, h('table', {}, h('thead', {}, h('tr', {}, [t('Friend'), t('Joined'), t('Status'), t('You earn')].map((x) => h('th', {}, x)))),
+        h('tbody', {}, r.friends.map((x) => h('tr', {}, h('td', {}, x.who), h('td', {}, new Date(x.joined_at).toLocaleDateString()), h('td', {}, stateOf(x)), h('td', {}, x.amount ? x.amount + ' USDT' : '—'))))))
+        : h('p', { class: 'mute' }, t('No friend yet. Share your link!')),
+      h('p', { class: 'mute small' }, h('span', {}, 'The reward counts when your friend has a checked ID and finishes a first order of at least'), ' ' + r.min_order + ' USDT.')));
 }
 
-// Owner: invite rewards waiting to be sent.
+// Owner: affiliate people who pressed Withdraw.
 async function referralsCard() {
   const rows = await api('GET', '/admin/referrals');
   const total = rows.reduce((a, x) => a + Number(x.amount), 0).toFixed(2);
-  return h('div', { class: 'card scroll' }, h('h2', {}, 'Invite rewards to send (' + rows.length + ' · ' + total + ' USDT)'),
+  return h('div', { class: 'card scroll' }, h('h2', {}, 'Affiliate withdrawals (' + rows.length + ' · ' + total + ' USDT)'),
     h('p', { class: 'mute small' }, 'Send each one from the Fees wallet, then press Sent. Nothing moves by itself.'),
-    rows.length ? h('table', {}, h('thead', {}, h('tr', {}, ['Who invited', 'Friend', 'Amount', 'Send to', ''].map((x) => h('th', {}, x)))),
-      h('tbody', {}, rows.map((x) => h('tr', {}, h('td', {}, x.referrer, h('div', { class: 'mute small' }, x.referrer_phone)), h('td', {}, x.referred), h('td', {}, x.amount + ' ' + x.asset),
-        h('td', { class: 'small' }, x.payout_addr ? (x.payout_network || '') + ' ' + x.payout_addr : x.binance_uid ? 'Binance UID ' + x.binance_uid : x.wallet_addr || 'No wallet yet'),
-        h('td', {}, h('button', { class: 'btn good', onclick: act(async () => { await api('POST', `/admin/referrals/${x.id}/paid`); route(); }) }, 'Sent')))))) : h('p', { class: 'mute' }, 'Nothing to send.'));
+    rows.length ? h('table', {}, h('thead', {}, h('tr', {}, ['Person', 'Amount', 'Send to', ''].map((x) => h('th', {}, x)))),
+      h('tbody', {}, rows.map((x) => h('tr', {}, h('td', {}, x.referrer, h('div', { class: 'mute small' }, x.referrer_phone)), h('td', {}, x.amount + ' USDT (' + x.rewards + ')'),
+        h('td', { class: 'small' }, [x.binance_uid ? 'Binance UID ' + x.binance_uid : '', x.payout_addr ? (x.payout_network || '') + ' ' + x.payout_addr : ''].filter(Boolean).join(' · ') || x.wallet_addr || 'No wallet yet'),
+        h('td', {}, h('button', { class: 'btn good', onclick: act(async () => { await api('POST', `/admin/referrals/${x.referrer_id}/paid`); route(); }) }, 'Sent')))))) : h('p', { class: 'mute' }, 'Nobody is waiting.'));
 }
 
 async function adminView(app) {

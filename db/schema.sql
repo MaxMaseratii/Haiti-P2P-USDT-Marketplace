@@ -488,3 +488,8 @@ ALTER TABLE orders ADD COLUMN fee_credit_used numeric(18,6) NOT NULL DEFAULT 0; 
 ALTER TABLE orders ADD COLUMN biz_fee numeric(18,6) NOT NULL DEFAULT 0;          -- Entrepreneur month taken from this purchase (inside the lock fee)
 -- One-tap move into the wallet app's browser: a code that works once, for 3 minutes, and logs that browser in.
 CREATE TABLE login_handoffs (code text PRIMARY KEY, user_id uuid NOT NULL REFERENCES users(id), expires_at timestamptz NOT NULL, used_at timestamptz);
+
+-- MonCash / NatCash agents: they have an agent number, and their Entrepreneur month is AGENT_MONTH_USDT.
+ALTER TABLE users ADD COLUMN is_agent boolean NOT NULL DEFAULT false;
+ALTER TABLE users ADD COLUMN agent_net text;
+ALTER TABLE users ADD COLUMN agent_code text;

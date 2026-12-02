@@ -1501,3 +1501,5 @@ main:has(.hfoot) ~ .sitefoot { display:none; }
   body.side-mini .side .snav button { justify-content:center; padding:10px 0; } body.side-mini .side .snav button > span:not(.ic) { display:none; }
   body.side-mini .smini > div, body.side-mini .slogout span:not(.ic) { display:none; } body.side-mini .smini { justify-content:center; } body.side-mini .slogout { justify-content:center; padding:8px 0; } body.side-mini .sfoot { padding:14px 0 0; }
 }
+
+.bz-agent{margin-top:10px}

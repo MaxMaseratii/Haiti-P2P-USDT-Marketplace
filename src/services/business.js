@@ -51,10 +51,10 @@ export async function decide(staff, id, { approve, note }) {
   return { id, business_status: st };
 }
 
-// Entrepreneur month: BUSINESS_MONTH_USDT (2.5) for 30 days. The first month is free; it is asked after that, once they made a deal.
+// Entrepreneur month: BUSINESS_MONTH_USDT (2; agents 3) for 30 days. The first month is free; it is asked after that, once they made a deal.
 export async function payMonth(user) {
   if (!(user.book === 'ENTREPRENEUR' || user.business_status === 'APPROVED')) throw bad('Open an Entrepreneur account first.', 'BUSINESS');
-  const fee = config.businessMonth;
+  const fee = user.is_agent ? config.agentMonth : config.businessMonth;
   // On the real chain the app cannot move anyone's USDT by itself: the month is taken from the next purchase instead.
   if (config.escrowMode === 'EVM') throw bad(`The ${fee} USDT is taken by itself from your next purchase. Buy as usual.`, 'BIZ_AUTO');
   const until = await tx(async (c) => {

@@ -55,6 +55,7 @@ export const publicUser = (u) => ({
   ad_alerts: u.ad_alerts !== false,
   addr_country: u.addr_country || null, addr_city: u.addr_city || null, birth_date: u.birth_date ? new Date(u.birth_date).toISOString().slice(0, 10) : null,
   about_ok: aboutOk(u),
+  is_agent: !!u.is_agent, agent_net: u.agent_net || null, agent_code: u.agent_code || null,
   survey_ok: !!(u.survey_at || u.role === 'ADMIN' || u.role === 'STAFF'),
   sent_before: u.sent_before ?? null, sent_with: u.sent_with || null, sent_fee_100: u.sent_fee_100 ?? null,
   entrepreneur: u.book === 'ENTREPRENEUR' || u.business_status === 'APPROVED', entrepreneur_at: u.entrepreneur_at || null,
@@ -72,7 +73,22 @@ export async function setBook(user, book) {
 
 // The quick questions right after signup: where you live, and how you sent money to Haiti before.
 export const SEND_COMPANIES = ['Western Union', 'MoneyGram', 'CAM', 'Unitransfer', 'Remitly', 'Ria', 'Sendwave', 'Boss Revolution', 'Other'];
-export async function setSurvey(user, { country, city, sent_before, sent_with, sent_fee_100 }) {
+function agentFields({ is_agent, agent_net, agent_code }) {
+  if (!is_agent) return { is_agent: false, agent_net: null, agent_code: null };
+  const net = ['MONCASH', 'NATCASH', 'BOTH'].includes(agent_net) ? agent_net : null;
+  const code = String(agent_code || '').trim();
+  if (!net) throw bad('Say if you are a MonCash agent, a NatCash agent, or both.', 'AGENT');
+  if (code.length < 3 || code.length > 40) throw bad('Write your agent number.', 'AGENT');
+  return { is_agent: true, agent_net: net, agent_code: code };
+}
+// Change the agent answer later, from the profile.
+export async function setAgent(user, body) {
+  const ag = agentFields(body || {});
+  await q('UPDATE users SET is_agent=$2, agent_net=$3, agent_code=$4 WHERE id=$1', [user.id, ag.is_agent, ag.agent_net, ag.agent_code]);
+  return { ok: true, ...ag };
+}
+
+export async function setSurvey(user, { country, city, sent_before, sent_with, sent_fee_100, is_agent, agent_net, agent_code }) {
   const co = String(country || '').trim(), ci = String(city || '').trim();
   if (co.length < 2 || co.length > 60) throw bad('Write your country.', 'SURVEY');
   if (ci.length < 2 || ci.length > 60) throw bad('Write your city.', 'SURVEY');
@@ -81,8 +97,10 @@ export async function setSurvey(user, { country, city, sent_before, sent_with, s
   const f = sent_before && sent_fee_100 !== undefined && sent_fee_100 !== null && String(sent_fee_100).trim() !== '' ? Number(sent_fee_100) : null;
   if (f !== null && !(f >= 0 && f <= 100)) throw bad('The fee for 100 dollars: a number from 0 to 100.', 'SURVEY');
   const book = user.book === 'ENTREPRENEUR' ? 'ENTREPRENEUR' : (isHaiti(co) ? 'PUBLIC' : 'DIASPORA');
-  await q(`UPDATE users SET addr_country=$2, addr_city=$3, sent_before=$4, sent_with=$5, sent_fee_100=$6, survey_at=now(), book=$7 WHERE id=$1`,
-    [user.id, co, ci, sent_before, w, f, book]);
+  // MonCash / NatCash agents work with an agent number, not a phone number.
+  const ag = agentFields({ is_agent, agent_net, agent_code });
+  await q(`UPDATE users SET addr_country=$2, addr_city=$3, sent_before=$4, sent_with=$5, sent_fee_100=$6, survey_at=now(), book=$7, is_agent=$8, agent_net=$9, agent_code=$10 WHERE id=$1`,
+    [user.id, co, ci, sent_before, w, f, book, ag.is_agent, ag.agent_net, ag.agent_code]);
   return { ok: true, book };
 }
 

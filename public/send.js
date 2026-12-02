@@ -149,7 +149,7 @@ async function sendView(app) {
       body.append(card(h('h2', {}, T3('Add the account that receives the gourdes', 'Ajoute kont pou resevwa goud la', 'Ajoutez le compte qui reçoit les gourdes')),
         pms.length ? h('div', {}, h('p', { class: 'mute small' }, T3('Or pick one you already have:', 'Oswa chwazi youn ou genyen deja:', 'Ou choisissez-en un que vous avez déjà :')), list) : null,
         h('div', { class: 'sadd' }, chips,
-          h('label', {}, T3('Phone number of the account (in your name)', 'Nimewo kont lan (nan non w)', 'Numéro du compte (à votre nom)')), num, add),
+          h('label', {}, me.user.is_agent ? T3('Agent number or phone number (in your name)', 'Nimewo ajan oswa nimewo telefòn (nan non w)', 'Numéro d\'agent ou de téléphone (à votre nom)') : T3('Phone number of the account (in your name)', 'Nimewo kont lan (nan non w)', 'Numéro du compte (à votre nom)')), num, add),
         h('p', { class: 'mute small' }, T3('For a family member\'s account: ', 'Pou kont yon moun nan fanmi w: ', 'Pour le compte d\'un proche : '),
           h('a', { href: '#linked' }, T3('add an extra account', 'ajoute yon lòt kont', 'ajoutez un compte en plus')), '.')));
     },
@@ -324,20 +324,46 @@ function surveyGate() {
     h('div', { class: 'susd sm' }, h('span', {}, '$'), fee));
   const yn = h('div', { class: 'schips' }, ...[[true, T3('Yes', 'Wi', 'Oui')], [false, T3('No', 'Non', 'Non')]].map(([v, l]) => h('button', { type: 'button', class: 'schip', onclick: (e) => {
     sent = v; yn.querySelectorAll('.schip').forEach((b) => b.classList.toggle('on', b === e.currentTarget)); more.classList.toggle('hidden', !v); } }, l)));
+  // MonCash / NatCash agents: asked from the start. They have an agent number, not a phone number.
+  let agent = !!u.is_agent, agNet = u.agent_net || null;
+  const agCode = h('input', { value: u.agent_code || '', placeholder: T3('Agent number', 'Nimewo ajan', 'Numéro d\'agent'), inputmode: 'numeric', maxlength: 40 });
+  const agNets = h('div', { class: 'schips' }, ...[['MONCASH', 'MonCash'], ['NATCASH', 'NatCash'], ['BOTH', T3('Both', 'Tou de', 'Les deux')]].map(([v, l]) => h('button', { type: 'button', class: 'schip' + (agNet === v ? ' on' : ''), onclick: (e) => { agNet = v; agNets.querySelectorAll('.schip').forEach((b) => b.classList.toggle('on', b === e.currentTarget)); } }, l)));
+  const agMore = h('div', { class: agent ? '' : 'hidden' }, agNets, h('label', {}, T3('Your agent number', 'Nimewo ajan ou', 'Votre numéro d\'agent')), agCode,
+    h('p', { class: 'mute small' }, T3(`Agents with an Entrepreneur account: ${(cfg.bands && cfg.bands.agent_month) || 3} USDT a month. First month free.`, `Ajan ki gen kont Antreprenè: ${(cfg.bands && cfg.bands.agent_month) || 3} USDT pa mwa. Premye mwa a gratis.`, `Agents avec un compte Entrepreneur : ${(cfg.bands && cfg.bands.agent_month) || 3} USDT par mois. Premier mois gratuit.`)));
+  const agYn = h('div', { class: 'schips' }, ...[[true, T3('Yes', 'Wi', 'Oui')], [false, T3('No', 'Non', 'Non')]].map(([v, l]) => h('button', { type: 'button', class: 'schip' + (u.survey_ok && agent === v ? ' on' : ''), onclick: (e) => {
+    agent = v; agYn.querySelectorAll('.schip').forEach((b) => b.classList.toggle('on', b === e.currentTarget)); agMore.classList.toggle('hidden', !v); } }, l)));
   const back = h('div', { class: 'modal-back survey-gate' });
   back.append(h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true' },
-    h('h2', {}, T3('Welcome! 3 quick questions', 'Byenveni! 3 ti kesyon', 'Bienvenue ! 3 petites questions')),
+    h('h2', {}, T3('Welcome! A few quick questions', 'Byenveni! Kèk ti kesyon', 'Bienvenue ! Quelques petites questions')),
     h('label', {}, T3('Where do you live?', 'Ki kote ou rete?', 'Où habitez-vous ?')), h('div', { class: 'srow2' }, co, ci),
     h('label', {}, T3('Did you send money to Haiti before?', 'Èske w konn voye lajan Ayiti deja?', 'Avez-vous déjà envoyé de l\'argent en Haïti ?')), yn, more,
+    h('label', {}, T3('Are you a MonCash or NatCash agent?', 'Èske w se yon ajan MonCash oswa NatCash?', 'Êtes-vous agent MonCash ou NatCash ?')), agYn, agMore,
     h('div', { class: 'modal-actions' }, h('button', { class: 'btn big-btn', onclick: act(async () => {
       if (sent === null) throw new Error(T3('Answer yes or no.', 'Reponn wi oswa non.', 'Répondez oui ou non.'));
-      await api('PUT', '/me/survey', { country: co.value, city: ci.value, sent_before: sent, sent_with: withC, sent_fee_100: fee.value || null });
+      await api('PUT', '/me/survey', { country: co.value, city: ci.value, sent_before: sent, sent_with: withC, sent_fee_100: fee.value || null, is_agent: agent, agent_net: agNet, agent_code: agCode.value });
       back.remove(); me = await api('GET', '/me'); route();
     }) }, T3('Start', 'Kòmanse', 'Commencer')))));
   document.body.append(back);
 }
 
-// ---------- Entrepreneur account (free; 2.5 USDT a month after the first month and a deal) ----------
+// MonCash / NatCash agent: say it (or change it) any time. Agents have an agent number and pay the agent month.
+function agentModal() {
+  const u = me.user; let on = !!u.is_agent, net = u.agent_net || null;
+  const code = h('input', { value: u.agent_code || '', placeholder: T3('Agent number', 'Nimewo ajan', 'Numéro d\'agent'), inputmode: 'numeric', maxlength: 40 });
+  const nets = h('div', { class: 'schips' }, ...[['MONCASH', 'MonCash'], ['NATCASH', 'NatCash'], ['BOTH', T3('Both', 'Tou de', 'Les deux')]].map(([v, l]) => h('button', { type: 'button', class: 'schip' + (net === v ? ' on' : ''), onclick: (e) => { net = v; nets.querySelectorAll('.schip').forEach((b) => b.classList.toggle('on', b === e.currentTarget)); } }, l)));
+  const more = h('div', { class: on ? '' : 'hidden' }, nets, h('label', {}, T3('Your agent number', 'Nimewo ajan ou', 'Votre numéro d\'agent')), code);
+  const yn = h('div', { class: 'schips' }, ...[[true, T3('Yes', 'Wi', 'Oui')], [false, T3('No', 'Non', 'Non')]].map(([v, l]) => h('button', { type: 'button', class: 'schip' + (on === v ? ' on' : ''), onclick: (e) => { on = v; yn.querySelectorAll('.schip').forEach((b) => b.classList.toggle('on', b === e.currentTarget)); more.classList.toggle('hidden', !v); } }, l)));
+  const fees = cfg.bands || {};
+  modal(T3('MonCash / NatCash agent', 'Ajan MonCash / NatCash', 'Agent MonCash / NatCash'), h('div', {},
+    h('label', {}, T3('Are you a MonCash or NatCash agent?', 'Èske w se yon ajan MonCash oswa NatCash?', 'Êtes-vous agent MonCash ou NatCash ?')), yn, more,
+    h('p', { class: 'mute small' }, T3(`Entrepreneur month: ${fees.agent_month || 3} USDT for agents, ${fees.business_month || 2} USDT for others. First month free.`, `Mwa Antreprenè: ${fees.agent_month || 3} USDT pou ajan, ${fees.business_month || 2} USDT pou lòt yo. Premye mwa a gratis.`, `Mois Entrepreneur : ${fees.agent_month || 3} USDT pour les agents, ${fees.business_month || 2} USDT pour les autres. Premier mois gratuit.`))),
+    [{ label: T3('Save', 'Anrejistre', 'Enregistrer'), run: async () => { await api('PUT', '/me/agent', { is_agent: on, agent_net: net, agent_code: code.value }); me = await api('GET', '/me'); route(); } }, { label: T3('Cancel', 'Anile', 'Annuler'), cls: 'alt' }]);
+}
+const agentLink = () => h('button', { type: 'button', class: 'linkbtn', onclick: agentModal }, me.user.is_agent
+  ? T3('Agent ', 'Ajan ', 'Agent ') + (me.user.agent_net === 'BOTH' ? 'MonCash + NatCash' : me.user.agent_net === 'MONCASH' ? 'MonCash' : 'NatCash') + ' · ' + me.user.agent_code + ' ›'
+  : T3('Are you a MonCash / NatCash agent? ›', 'Ou se yon ajan MonCash / NatCash? ›', 'Agent MonCash / NatCash ? ›'));
+
+// ---------- Entrepreneur account (free; 2 USDT a month, 3 for agents, after the first month and a deal) ----------
 function bizCard() {
   const u = me.user, b = me.biz || {};
   const until = (d) => new Date(d).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' });
@@ -347,11 +373,11 @@ function bizCard() {
         'Achte ak vann USDT pou w fè lavi w. Ou wè nouvo òf ki soti aletranje an premye, nan pi bon pri, epi ou poste pwòp anons Vann ak Achte ou.',
         'Achetez et vendez des USDT pour en vivre. Vous voyez d\'abord les nouvelles offres de l\'étranger, au meilleur prix, et publiez vos annonces.')))),
     h('ul', { class: 'affsteps' }, h('li', {}, T3('Free to open. First month free.', 'Gratis pou louvri. Premye mwa a gratis.', 'Gratuit à l\'ouverture. Premier mois gratuit.')),
-      h('li', {}, T3(`Then ${b.fee || '2.5'} USDT a month, only after your first deal, taken automatically from your balance.`, `Apre sa ${b.fee || '2.5'} USDT pa mwa, sèlman apre premye zafè w, li retire otomatikman nan balans ou.`, `Ensuite ${b.fee || '2,5'} USDT par mois, seulement après votre première affaire, pris automatiquement sur votre solde.`))),
+      h('li', {}, T3(`Then ${b.fee || (u.is_agent ? '3' : '2')} USDT a month, only after your first deal, taken automatically from your balance.`, `Apre sa ${b.fee || (u.is_agent ? '3' : '2')} USDT pa mwa, sèlman apre premye zafè w, li retire otomatikman nan balans ou.`, `Ensuite ${b.fee || '2,5'} USDT par mois, seulement après votre première affaire, pris automatiquement sur votre solde.`))),
     h('button', { type: 'button', class: 'btn good', onclick: act(async () => {
       if (u.tier < 1) { toast(T3('Check your ID first.', 'Verifye ID ou anvan.', 'Vérifiez d\'abord votre identité.'), true); return go('profile'); }
       await api('POST', '/me/book', { book: 'ENTREPRENEUR' }); me = await api('GET', '/me'); toast(T3('Your Entrepreneur account is open.', 'Kont Antreprenè w la louvri.', 'Votre compte Entrepreneur est ouvert.')); route();
-    }) }, icon('building'), ' ', T3('Open my Entrepreneur account', 'Louvri kont Antreprenè mwen', 'Ouvrir mon compte Entrepreneur')));
+    }) }, icon('building'), ' ', T3('Open my Entrepreneur account', 'Louvri kont Antreprenè mwen', 'Ouvrir mon compte Entrepreneur')), h('div', { class: 'bz-agent' }, agentLink()));
   const state = b.owes ? h('p', { class: 'warn-note' }, T3(`Your free month is over. The ${b.fee} USDT for the next 30 days is taken by itself from your next purchase.`, `Mwa gratis ou fini. ${b.fee} USDT pou 30 pwochen jou yo ap retire pou kont li nan pwochen acha w.`, `Votre mois gratuit est fini. Les ${b.fee} USDT des 30 prochains jours sont pris tout seuls sur votre prochain achat.`))
     : b.paid_until && new Date(b.paid_until) > new Date() ? h('p', { class: 'mute' }, T3('Paid until ', 'Peye jiska ', 'Payé jusqu\'au ') + until(b.paid_until))
       : h('p', { class: 'mute' }, T3('Free until ', 'Gratis jiska ', 'Gratuit jusqu\'au ') + until(b.free_until) + (b.deals ? '' : T3(' (and until your first deal)', ' (epi jiskaske w fè premye zafè w)', ' (et jusqu\'à votre première affaire)')));
@@ -360,7 +386,7 @@ function bizCard() {
     `Après le mois gratuit et votre première affaire, ${b.fee} USDT par mois sont pris automatiquement sur votre solde, dans votre prochain achat. Rien à faire.`));
   return h('div', { class: 'card bizcard on' },
     h('div', { class: 'bz-h' }, h('span', { class: 'bz-ic' }, icon('building')), h('div', {}, h('h2', {}, T3('Entrepreneur', 'Antreprenè', 'Entrepreneur')), state)),
-    h('details', { class: 'bz-more' }, h('summary', {}, T3('Profit calculator and monthly fee', 'Kalkilatè benefis ak frè pa mwa', 'Calculateur de bénéfice et frais mensuels')), profitCalc(), howPay));
+    h('details', { class: 'bz-more' }, h('summary', {}, T3('Profit calculator and monthly fee', 'Kalkilatè benefis ak frè pa mwa', 'Calculateur de bénéfice et frais mensuels')), profitCalc(), howPay), h('div', { class: 'bz-agent' }, agentLink()));
 }
 
 // What an Entrepreneur keeps: buy USDT from a send (about 135), sell it on the market (140 to 145).

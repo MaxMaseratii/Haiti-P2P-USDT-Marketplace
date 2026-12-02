@@ -144,8 +144,8 @@ export async function createOrder(user, { ad_id, amount, payment_method_id, pay_
     if (biz.isEntrepreneur(buyer)) {
       const bs = await biz.state(buyer, c);
       const pending = (await c.query(`SELECT 1 FROM orders WHERE buyer_id=$1 AND biz_fee > 0 AND state <> ALL($2::order_state[])`, [buyerId, FINAL])).rowCount;
-      if (bs.owes && !pending && Number(amt) > Number(lockFee) + Number(config.businessMonth) * 2) {
-        bizFee = String(config.businessMonth);
+      if (bs.owes && !pending && Number(amt) > Number(lockFee) + Number(biz.monthFee(buyer)) * 2) {
+        bizFee = String(biz.monthFee(buyer));
         lockFeeAll = (await c.query('SELECT ($1::numeric + $2::numeric)::text AS f', [lockFee, bizFee])).rows[0].f;
       }
     }

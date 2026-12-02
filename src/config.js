@@ -78,7 +78,8 @@ export const config = {
   referralMinWithdraw: str('REFERRAL_MIN_WITHDRAW_USDT', '25'), // the inviter can ask to be paid from this much
   referralMinOrder: str('REFERRAL_MIN_ORDER_USDT', '2'),  // the first order must be at least this big (stops tiny fake orders)
   lockFee: str('LOCK_FEE_USDT', '0.25'),               // flat fee the BUYER pays per order (covers the lock/unlock network cost), in USDT/USDC
-  businessMonth: str('BUSINESS_MONTH_USDT', '2.5'),    // Entrepreneurs: free the first month, then this each month once they have made a deal
+  businessMonth: str('BUSINESS_MONTH_USDT', '2'),
+  agentMonth: str('AGENT_MONTH_USDT', '3'),          // MonCash / NatCash agents pay this each month instead    // Entrepreneurs: free the first month, then this each month once they have made a deal
   withdrawFee: str('WITHDRAW_FEE_USDT', '0.25'),           // flat fee for a gasless withdraw (the app pays the gas), in USDT/USDC   // the network the escrow runs on (shown to users)
   pgSsl: str('PGSSL', '') === 'true',                // true for hosted databases that need SSL
   adminPhones: str('ADMIN_PHONES', '').split(',').map((x) => x.trim()).filter(Boolean), // these phones become ADMIN when they sign up

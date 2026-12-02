@@ -60,7 +60,7 @@ api.get('/config', wrap(async () => {
   networks: Object.entries(NETWORKS).map(([k, v]) => ({ id: k, label: v.label, fee: v.fee, auto: k === config.escrowNetwork })),
   withdraw_fee: config.withdrawFee,
   lock_fee: config.lockFee,
-  bands: { diaspora: live.diaspora, public: live.public, bank: live.bank, swap: live.swap, sender: live.sender, business_month: config.businessMonth },
+  bands: { diaspora: live.diaspora, public: live.public, bank: live.bank, swap: live.swap, sender: live.sender, business_month: config.businessMonth, agent_month: config.agentMonth },
   match_lock_min: config.matchLockMin,
   site_url: config.siteUrl,
   onramp: onramp.ready() ? { provider: 'transak', test: config.transakEnv === 'STAGING' } : null,
@@ -315,6 +315,7 @@ api.post('/auth/handoff', wrap(async (req) => {
   return { code };
 }));
 api.put('/me/survey', wrap(async (req) => users.setSurvey(req.user, req.body || {})));
+api.put('/me/agent', wrap(async (req) => users.setAgent(req.user, req.body || {})));
 api.get('/send/quote', wrap(async (req) => sendq.quote(req.query.usd, req.user)));
 api.post('/wallet/gas', wrap(async (req) => sendq.gas(req.user)));
 api.put('/me/about', wrap(async (req) => users.setAbout(req.user, req.body || {})));

@@ -139,6 +139,8 @@ for (const sql of [
   // The live photo (SELFIE) taken in the app before the short video.
   'ALTER TABLE kyc_files DROP CONSTRAINT IF EXISTS kyc_files_kind_check',
   "ALTER TABLE kyc_files ADD CONSTRAINT kyc_files_kind_check CHECK (kind IN ('FRONT','BACK','VIDEO','FACE1','FACE2','FACE3','SELFIE'))",
+  // The owner's three test orders (Dec 1-2, 2026) were marked "did not lock". They were tests: clear the mark. Only these three orders.
+  "UPDATE orders SET no_lock_fault = false WHERE no_lock_fault AND id IN ('f2b6ce60-8f66-4317-9728-147bb9cd3a20','fe0880f2-667b-4969-8311-a54bf9df412e','642c821d-7949-45ab-b59b-2616f05fa048')",
   // Entrepreneurs who were here before: their free first month starts from when they became one.
   "UPDATE users SET entrepreneur_at = COALESCE(business_at, now()) WHERE entrepreneur_at IS NULL AND (book='ENTREPRENEUR' OR business_status='APPROVED')"]) await client.query(sql);
 // Login tokens are signed with TOKEN_SECRET. A missing or weak one would let anyone fake a login,

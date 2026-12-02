@@ -597,9 +597,9 @@ async function marketView(app) {
     h('div', { class: 'mk-avail' }, h('small', {}, t('Available')),
       h('b', {}, usd(a.remaining) + ' ' + a.asset), h('span', { class: 'mute small' }, ` ≈ ${money(Number(a.remaining) * Number(a.price_htg), 0)} HTG`),
       h('div', { class: 'mute small' }, a.allow_split === false ? t('All at once') : `${money(a.min_order_htg, 0)} – ${money(a.max_order_htg, 0)} HTG`)),
-    h('div', { class: 'mk-pay' }, payChips(a), lockBadge(a)),
+    h('div', { class: 'mk-pay' }, payChips(a), lockBadge(a), offlineBadge(a)),
     h('div', { class: 'mk-act' },
-      a.owner_id === me.user.id ? h('span', { class: 'mute' }, t('your ad')) : h('button', { class: 'btn sm ' + (marketSide === 'SELL' ? 'good' : 'danger'), onclick: () => takeAd(a) }, (marketSide === 'SELL' ? t('Buy USDT') : t('Sell USDT'))),
+      a.owner_id === me.user.id ? h('span', { class: 'mute' }, t('your ad')) : a.owner_offline ? h('button', { class: 'btn sm alt', onclick: () => takeAd(a) }, t('Reserve')) : h('button', { class: 'btn sm ' + (marketSide === 'SELL' ? 'good' : 'danger'), onclick: () => takeAd(a) }, (marketSide === 'SELL' ? t('Buy USDT') : t('Sell USDT'))),
       h('button', { type: 'button', class: 'ibtn sm', title: t('Share this ad'), 'aria-label': t('Share this ad'), onclick: () => shareAd(a) }, icon('share'))));
   const paintStats = (ads, other) => {
     const mineSide = marketSide === 'SELL' ? ads : other, mineBuy = marketSide === 'SELL' ? other : ads;
@@ -794,7 +794,40 @@ const payChips = (a) => h('div', { class: 'paychips' }, (a.pay_types || [a.pay_t
 
 const accLabel = (p) => (p.linked ? p.account_name + ' (extra) · ' : '') + `${p.bank_name || PAY_NAME[p.type] || p.type} · ${p.account_ref}` + (p.linked ? '' : ` · ${p.account_name}`);
 
+// Seller is offline: ads stay visible, nobody can order, but people can reserve an amount and a time.
+const backAt = (v) => new Date(v).toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const offlineBadge = (a) => a.owner_offline ? h('span', { class: 'offbadge' }, icon('moon'), ' ', h('span', {}, 'Offline until'), ' ' + backAt(a.owner_back_at)) : null;
+async function reserveView(a) {
+  const P = Number(a.price_htg);
+  let mineR = [];
+  try { mineR = (await api('GET', '/reservations')).filter((x) => x.ad_id === a.id); } catch {}
+  const amount = h('input', { inputmode: 'decimal', placeholder: a.asset + ' ' + t('Amount') });
+  const sum = h('div', { class: 'mute' });
+  const pad = (n) => String(n).padStart(2, '0');
+  const local = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  const backD = new Date(a.owner_back_at);
+  const at = h('input', { type: 'datetime-local', value: local(new Date(backD.getTime() + 30 * 60000)), min: local(new Date()) });
+  amount.addEventListener('input', () => { const v = Number(amount.value || 0); sum.textContent = v ? `≈ ${money(v * P, 0)} HTG` : ''; });
+  const cur = mineR[0];
+  const body = [h('div', { class: 'backrow' }, h('button', { class: 'back', onclick: () => location.hash.startsWith('#ad/') ? go('market') : route() }, '← Back to market')),
+    h('h2', {}, `${a.side === 'SELL' ? t('Buy USDT') : t('Sell USDT')} @ ${money(a.price_htg)} HTG`),
+    h('div', { class: 'alertbar info' }, icon('moon'), ' ', h('b', {}, a.owner_name), ' ', h('span', {}, 'is offline until'), ' ', h('b', { class: 'nt' }, backAt(a.owner_back_at)), '. ',
+      h('span', {}, 'You can reserve an amount now. When the seller is online we send you a notification and you start the order.')),
+    h('div', { class: 'kv' }, kv([['Available', `${usd(a.remaining)} ${a.asset}`], ['Per order', a.allow_split === false ? t('All at once') : `${money(a.min_order_htg, 0)} – ${money(a.max_order_htg, 0)} HTG`]])),
+    cur ? h('div', { class: 'alertbar good' }, icon('check'), ' ', h('span', {}, 'You reserved'), ' ', h('b', { class: 'nt' }, `${usd(cur.amount)} ${a.asset}`), cur.want_at ? [' · ', backAt(cur.want_at)] : null, ' ',
+      h('button', { class: 'linkbtn', onclick: act(async () => { await api('DELETE', '/reservations/' + cur.id); toast(t('Reservation cancelled')); reserveView(a); }) }, t('Cancel reservation'))) : null,
+    h('label', {}, t('How much do you want to reserve?')), amount, sum,
+    h('label', {}, t('When do you want to do it?')), at,
+    h('p', { class: 'mute small' }, t('Your reservation only keeps this amount for you. No money moves until you start the order.')),
+    h('button', { class: 'btn big-btn', onclick: act(async () => {
+      if (!Number(amount.value)) throw new Error(t('Write how much to reserve.'));
+      await api('POST', `/ads/${a.id}/reserve`, { amount: String(Number(amount.value)), want_at: at.value ? new Date(at.value).toISOString() : undefined });
+      toast(t('Reserved. We tell you when the seller is online.')); reserveView(a);
+    }) }, t('Reserve'))];
+  $('#app').replaceChildren(h('div', { class: 'card narrow' }, body));
+}
 function takeAd(a) {
+  if (a.owner_offline && a.owner_id !== me.user.id) return reserveView(a);
   const P = Number(a.price_htg);
   // If what is left is worth less than the minimum, the next person takes all of it (the ad never gets stuck).
   const noSplit = a.allow_split === false;
@@ -831,6 +864,8 @@ function takeAd(a) {
       : h('span', {}, h('b', {}, `You sell: ${usd2(u2)} ${a.asset}`), ' ', h('span', { class: 'mute' }, `+ ${usd(sellFee)} ${a.asset} `, h('span', {}, 'Fee'), ` (${Number(cfg.fee_rate) * 100}%)`)));
   };
   amount.addEventListener('input', upd); upd();
+  // Came from "the seller is online": fill in what was reserved.
+  if (!tail) api('GET', '/reservations').then((rs) => { const r = rs.find((x) => x.ad_id === a.id && x.state === 'NOTIFIED'); if (r && !amount.value) { amount.value = unit === 'HTG' ? (Number(r.amount) * P).toFixed(2) : Number(r.amount).toFixed(2); upd(); } }).catch(() => {});
   const types = a.pay_types || [a.pay_type];
   // Buying from a seller: choose how you pay. Selling to a buyer: choose which of your accounts gets paid.
   let payWith = types[0];
@@ -893,6 +928,7 @@ function takeAd(a) {
       o = await api('POST', '/orders', { ad_id: a.id, amount: tail ? String(a.remaining) : usdtOf().toFixed(2), payment_method_id: a.side === 'BUY' ? pm.value : undefined, pay_type: a.side === 'SELL' ? payWith : undefined, lock_minutes: a.lock_mode === 'MATCH' ? Number(lockFor.value) : undefined, payout_where: a.side === 'SELL' ? where : undefined });
     } catch (e) {
       // The USDT is released to the buyer's own wallet (it signs to take it out). Binance Wallet first.
+      if (e.code === 'OWNER_OFFLINE') { const fresh = await api('GET', '/public/ad/' + a.id).catch(() => null); if (fresh && fresh.owner_offline) return reserveView(fresh); }
       if (e.code === 'BUYER_WALLET') return modal(t('Connect your wallet first'), h('div', { class: 'walletnote' },
         h('p', {}, t('The USDT you buy goes to your own wallet. Binance Wallet is the easiest: turn it on, sign once, then press "Continue" again.')),
         typeof binanceSwitch === 'function' ? binanceSwitch(() => {}) : null),

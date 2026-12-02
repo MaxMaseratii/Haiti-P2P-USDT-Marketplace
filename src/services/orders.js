@@ -9,6 +9,7 @@ import * as wallet from './wallet.js';
 import { checkUserCanTrade } from './limits.js';
 import { banAndBlock } from './users.js';
 import * as referrals from './referrals.js';
+import * as reservations from './reservations.js';
 import * as evm from '../escrow-evm.js';
 import * as notes from './notes.js';
 import { matchBan } from './ads.js';
@@ -49,6 +50,13 @@ export async function createOrder(user, { ad_id, amount, payment_method_id, pay_
     const owner = (await c.query('SELECT * FROM users WHERE id=$1', [ad.user_id])).rows[0];
     if (owner.banned || (owner.suspended_until && new Date(owner.suspended_until) > new Date()))
       throw conflict('This ad is not available.', 'AD_GONE');
+
+    // The owner is away (Offline): nobody can order, but people can reserve and are told when the owner is back.
+    if (reservations.isOffline(owner)) throw conflict('The seller is offline until ' + new Date(owner.away_until).toISOString().slice(0, 16).replace('T', ' ') + ' (UTC). You can reserve now and we tell you when they are online.', 'OWNER_OFFLINE');
+    // Amounts other people reserved are kept for them.
+    const reservedOthers = await reservations.reservedByOthers(c, ad.id, user.id);
+    if (reservedOthers > 0 && Number(amount) > Number(ad.remaining) - reservedOthers + 1e-9)
+      throw bad(`${reservedOthers} ${ad.asset} of this ad is reserved by others for now. You can take up to ${Math.max(0, Number(ad.remaining) - reservedOthers)} ${ad.asset}.`, 'RESERVED');
 
     const sellerId = ad.side === 'SELL' ? ad.user_id : user.id;
     const buyerId = ad.side === 'SELL' ? user.id : ad.user_id;
@@ -141,6 +149,7 @@ export async function createOrder(user, { ad_id, amount, payment_method_id, pay_
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id`,
       [ad.id, buyerId, sellerId, ad.asset, amt, ad.price_htg, total, fee, pmId, ref, mins(lockMin), lockFee, where || null])).rows[0];
 
+    await reservations.use(c, ad.id, user.id, o.id);
     const newRemaining = (await c.query('SELECT ($1::numeric - $2::numeric)::text AS r', [ad.remaining, amt])).rows[0].r;
     await c.query(
       `UPDATE ads SET remaining=$2::numeric,

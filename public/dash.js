@@ -432,9 +432,43 @@ async function adsView(app) {
     pageHead('Ads', 'Post an ad and see your ads.', h('button', { class: 'btn sm', onclick: openForm }, icon('plus'), ' ', h('span', {}, 'Post an ad'))),
     loadErr ? h('div', { class: 'card dcard' }, h('b', {}, t('We could not load your ads.')), h('p', { class: 'mute' }, loadErr.message || ''),
       h('button', { class: 'btn', type: 'button', onclick: () => route() }, t('Try again'))) : null,
+    await awayCard(),
     adsStats(mine || []),
     adsHub(mine || []),
     form].filter(Boolean)); // append(null) would print the word "null"
+}
+
+// ---------- Online / Offline: go away for a time, people can still see the ads and reserve ----------
+async function awayCard() {
+  const u = me.user, now = Date.now();
+  const until = u.away_until ? new Date(u.away_until).getTime() : 0, from = u.away_from ? new Date(u.away_from).getTime() : 0;
+  const off = until > now && from <= now, planned = until > now && from > now;
+  let resv = [];
+  try { resv = await api('GET', '/reservations/on-my-ads'); } catch {}
+  const fmt = (v) => new Date(v).toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  const back = act(async () => { const r = await api('POST', '/me/away', { online: true }); me = await api('GET', '/me'); toast(r.notified ? t('You are online. We told the people who reserved.') : t('You are online.')); route(); });
+  const pad = (n) => String(n).padStart(2, '0');
+  const local = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  const goOffline = () => {
+    const fr = h('input', { type: 'datetime-local', value: local(new Date()), min: local(new Date()) });
+    const to = h('input', { type: 'datetime-local', value: local(new Date(now + 8 * 3600e3)), min: local(new Date()) });
+    modal(t('Go offline'), h('div', {},
+      h('p', { class: 'mute' }, t('People can still see your ads and reserve an amount, but nobody can buy until you are back.')),
+      h('label', {}, t('Offline from')), fr, h('label', {}, t('Back online at')), to,
+      h('p', { class: 'mute small' }, t('Times are in your phone time zone. At most 14 days.'))),
+      [{ label: t('Cancel') }, { label: t('Go offline'), cls: 'good', run: async () => {
+        await api('POST', '/me/away', { from: new Date(fr.value).toISOString(), until: new Date(to.value).toISOString() });
+        me = await api('GET', '/me'); toast(t('You are offline.')); route(); } }]);
+  };
+  const head = off ? h('div', { class: 'awaystate off' }, icon('moon'), h('div', {}, h('b', {}, t('You are offline')), h('span', { class: 'mute' }, ' ', h('span', {}, 'until'), ' ' + fmt(until))))
+    : planned ? h('div', { class: 'awaystate off' }, icon('moon'), h('div', {}, h('b', {}, t('Offline planned')), h('span', { class: 'mute' }, ` ${fmt(from)} → ${fmt(until)}`)))
+    : h('div', { class: 'awaystate on' }, icon('bolt'), h('div', {}, h('b', {}, t('You are online')), h('span', { class: 'mute' }, ' ' + t('Buyers can order now.'))));
+  return h('div', { class: 'card dcard awaycard' + (off || planned ? ' isoff' : '') },
+    head,
+    h('div', { class: 'awaybtns' }, off || planned ? h('button', { class: 'btn good sm', onclick: back }, t('I am online now')) : h('button', { class: 'btn alt sm', onclick: goOffline }, icon('moon'), ' ', h('span', {}, t('Go offline')))),
+    resv.length ? h('div', { class: 'resvlist' }, h('b', {}, t('Reserved on your ads')),
+      resv.map((x) => h('div', { class: 'resvrow' }, h('span', {}, x.who), h('b', { class: 'nt' }, ` ${usd(x.amount)} ${x.asset}`),
+        h('span', { class: 'mute small' }, ' ≈ ' + money(Number(x.amount) * Number(x.price_htg), 0) + ' HTG' + (x.want_at ? ' · ' + fmt(x.want_at) : ''))))) : null);
 }
 
 // ---------- My ads hub: see, sort, change, share ----------

@@ -442,3 +442,22 @@ CREATE TABLE referral_rewards (
   created_at  timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX referral_rewards_referrer ON referral_rewards (referrer_id, created_at DESC);
+
+-- Online / Offline: a seller can be away for a time. Ads stay visible; people cannot order, but they can RESERVE.
+-- When the seller is back, the people who reserved get a notification and can start their order.
+ALTER TABLE users ADD COLUMN away_from  timestamptz;
+ALTER TABLE users ADD COLUMN away_until timestamptz;
+CREATE TABLE reservations (
+  id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  ad_id       uuid NOT NULL REFERENCES ads(id),
+  user_id     uuid NOT NULL REFERENCES users(id),     -- the person who reserves
+  amount      numeric(18,6) NOT NULL CHECK (amount > 0),
+  want_at     timestamptz,                             -- when the person wants to do it (optional)
+  state       text NOT NULL DEFAULT 'WAITING' CHECK (state IN ('WAITING','NOTIFIED','USED','CANCELLED','EXPIRED')),
+  notified_at timestamptz,
+  expires_at  timestamptz NOT NULL,
+  order_id    uuid REFERENCES orders(id),
+  created_at  timestamptz NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX reservations_one_active ON reservations (ad_id, user_id) WHERE state IN ('WAITING','NOTIFIED');
+CREATE INDEX reservations_ad ON reservations (ad_id, state);

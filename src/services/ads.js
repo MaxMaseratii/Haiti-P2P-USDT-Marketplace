@@ -5,6 +5,7 @@ import { config, isMock } from '../config.js';
 import { escrow } from '../escrow.js';
 import { bad, forbidden, notFound, conflict, HttpError } from '../errors.js';
 import * as wallet from './wallet.js';
+import { AWAY_COLS } from './reservations.js';
 
 const num = (v, name, dec = 2, max = 1e9) => {
   if (typeof v !== 'string' && typeof v !== 'number') throw bad(`${name} is missing.`);
@@ -100,7 +101,7 @@ export async function listAds({ side, asset, pay_type, min_htg, business } = {})
   const r = await q(
     `SELECT a.id, a.side, a.asset, a.price_htg, a.remaining, a.min_order_htg, a.max_order_htg, a.pay_type, a.pay_types, a.created_at, a.lock_mode, a.allow_split, ${PAY_NAMES('a')},
             u.id AS owner_id, COALESCE(u.display_name, u.full_name) AS owner_name, (u.display_name IS NOT NULL) AS public_name, (u.business_status='APPROVED') AS is_business, u.business_type, (u.avatar_mime IS NOT NULL) AS has_avatar, u.bio,
-            u.created_at AS member_since, u.department, u.area, u.response_min, ${STATS_SQL('u')}
+            u.created_at AS member_since, u.department, u.area, u.response_min, ${AWAY_COLS('u')}, ${STATS_SQL('u')}
      FROM ads a JOIN users u ON u.id=a.user_id
      WHERE ${where.join(' AND ')} ORDER BY ${order}, a.created_at LIMIT 100`, args);
   return r.rows;
@@ -113,7 +114,7 @@ export async function getPublicAd(id) {
     `SELECT a.id, a.side, a.asset, a.price_htg, a.remaining, a.min_order_htg, a.max_order_htg, a.pay_type, a.pay_types, a.created_at, a.lock_mode, a.allow_split, a.status, ${PAY_NAMES('a')},
             (a.status='ACTIVE' AND a.remaining > 0 AND NOT u.banned AND (u.suspended_until IS NULL OR u.suspended_until < now()) AND u.closed_at IS NULL) AS open,
             u.id AS owner_id, COALESCE(u.display_name, u.full_name) AS owner_name, (u.display_name IS NOT NULL) AS public_name, (u.business_status='APPROVED') AS is_business, u.business_type, (u.avatar_mime IS NOT NULL) AS has_avatar, u.bio,
-            u.created_at AS member_since, u.department, u.area, u.response_min, ${STATS_SQL('u')}
+            u.created_at AS member_since, u.department, u.area, u.response_min, ${AWAY_COLS('u')}, ${STATS_SQL('u')}
      FROM ads a JOIN users u ON u.id=a.user_id WHERE a.id=$1`, [id]);
   return r.rows[0] || null;
 }

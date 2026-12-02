@@ -46,6 +46,7 @@ export const publicUser = (u) => ({
   department: u.department || null, area: u.area || null, response_min: u.response_min || null,
   terms_ok: u.terms_version === config.termsVersion,
   ad_alerts: u.ad_alerts !== false,
+  away_from: u.away_from || null, away_until: u.away_until || null,
 });
 
 export async function acceptTerms(user) {

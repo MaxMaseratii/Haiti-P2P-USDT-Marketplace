@@ -7,7 +7,8 @@ import { bad, forbidden, notFound, conflict, HttpError } from '../errors.js';
 import * as wallet from './wallet.js';
 import { AWAY_COLS } from './reservations.js';
 import { requireAbout } from './limits.js';
-import { checkPrice, seesWholesale, publicMin } from '../bands.js';
+import { senderPrice, checkEntrepreneurPrice } from '../bands.js';
+import * as biz from './entrepreneur.js';
 
 const num = (v, name, dec = 2, max = 1e9) => {
   if (typeof v !== 'string' && typeof v !== 'number') throw bad(`${name} is missing.`);
@@ -22,30 +23,36 @@ export async function createAd(user, b) {
   if (b.side === 'BUY') requireAbout(user);
   const side = b.side;
   if (!['SELL', 'BUY'].includes(side)) throw bad('Side must be SELL or BUY.');
+  // Two kinds of posts. Without an Entrepreneur account: Resevwa Goud only (sell USDT, gourdes go to your
+  // NatCash / MonCash / bank, the app sets the price). Entrepreneurs: Vann and Achte ads on the public prices.
+  const isBiz = biz.isEntrepreneur(user);
+  if (isBiz) await biz.requireActive(user);
+  else if (side !== 'SELL') throw forbidden('Buy and sell ads are for Entrepreneur accounts. To get gourdes in Haiti, use Resevwa Goud.', 'ENTREPRENEUR_ONLY');
+  const sender = !isBiz;
   const asset = b.asset || 'USDT';
   // SELL ads: NOW = the USDT is locked when the ad is posted. MATCH = post now, lock when a buyer orders.
-  const lockMode = side === 'SELL' && b.lock_mode === 'MATCH' ? 'MATCH' : 'NOW';
+  const lockMode = side === 'SELL' && b.lock_mode === 'MATCH' && !sender ? 'MATCH' : 'NOW';
   // May the ad be split between several people? false = one person takes everything that is left.
-  const allowSplit = user.book === 'DIASPORA' ? false : (b.allow_split !== false && b.allow_split !== 'false');
+  const allowSplit = sender ? false : (b.allow_split !== false && b.allow_split !== 'false');
   if (b.lock_mode && !['NOW', 'MATCH'].includes(b.lock_mode)) throw bad('Lock mode must be NOW or MATCH.');
   if (lockMode === 'MATCH') {
     const ban = await matchBan(user.id);
     if (ban) throw new HttpError(403, `You did not lock the USDT ${ban.count} times for buyers. Lock-on-match ads come back on ${ban.until.toISOString().slice(0, 10)}. You can still post ads that lock now.`, 'MATCH_BANNED');
   }
   if (!['USDT', 'USDC'].includes(asset)) throw bad('Asset must be USDT or USDC.');
-  if (user.book === 'DIASPORA' && side === 'BUY') throw forbidden('People outside Haiti send USDT to their family. They do not buy it here. Choose Entrepreneur to buy and sell.', 'SELL_ONLY');
   // An ad can accept several payment types. Old callers send one pay_type / payment_method_id.
   const TYPES = ['MONCASH', 'NATCASH', 'BANK'];
   let types = [...new Set([].concat(b.pay_types || b.pay_type || []))];
   const pmIds = [...new Set([].concat(b.payment_method_ids || b.payment_method_id || []))];
-  const price = num(b.price_htg, 'Price', 2, 1e6);
-  checkPrice(user, price);
+  const price = sender ? String(senderPrice()) : num(b.price_htg, 'Price', 2, 1e6);
+  if (!sender) checkEntrepreneurPrice(side, price);
   const amount = num(b.amount, 'Amount', 6, 1e7);
   // Smallest and biggest order are optional: empty = from 500 HTG (or less for a tiny ad) up to the whole ad.
   const wholeHtg = Math.floor(Number(amount) * Number(price));
   const blank = (v) => v === undefined || v === null || String(v).trim() === '';
-  const minHtg = blank(b.min_order_htg) ? String(Math.max(1, Math.min(500, wholeHtg))) : num(b.min_order_htg, 'Minimum order');
-  const maxHtg = blank(b.max_order_htg) ? String(Math.max(Number(minHtg), wholeHtg)) : num(b.max_order_htg, 'Maximum order');
+  // A Resevwa Goud offer is taken whole, by one person.
+  const minHtg = sender ? String(Math.max(1, wholeHtg)) : blank(b.min_order_htg) ? String(Math.max(1, Math.min(500, wholeHtg))) : num(b.min_order_htg, 'Minimum order');
+  const maxHtg = sender ? String(Math.max(1, wholeHtg)) : blank(b.max_order_htg) ? String(Math.max(Number(minHtg), wholeHtg)) : num(b.max_order_htg, 'Maximum order');
   if (Number(maxHtg) < Number(minHtg)) throw bad('Maximum order must be at least the minimum.');
   // The whole ad must be worth at least one minimum order, or nobody could ever take it.
   if (Number(amount) * Number(price) < Number(minHtg)) throw bad(`The whole ad is worth ${(Number(amount) * Number(price)).toFixed(0)} HTG. Make the minimum order lower than that, or the amount bigger.`, 'RANGE');
@@ -65,20 +72,23 @@ export async function createAd(user, b) {
     }
     if (!types.length || types.some((t) => !TYPES.includes(t))) throw bad('Pick how you get paid: MONCASH, NATCASH or BANK.');
     const feeRate = config.feeRate;
-    const flat = user.book === 'DIASPORA' && side === 'SELL' ? config.diasporaFlat : '0';
-    // SELL ads hold the seller's USDT now: amount + fee. A diaspora send also holds 1 USDT, once.
+    const flat = sender ? config.diasporaFlat : '0';
+    // SELL ads hold the seller's USDT now: amount + 0.5%. A Resevwa Goud send also holds its one flat fee (0.5 USDT).
+    // Entrepreneurs see a new Resevwa Goud offer first, then everyone.
+    const look = sender ? await biz.firstLookMinutes(c) : { minutes: 0 };
     const reserve = side === 'SELL' && lockMode === 'NOW'
       ? (await c.query('SELECT ($1::numeric + trunc($1::numeric * $2::numeric, 6) + $3::numeric)::text AS r', [amount, feeRate, flat])).rows[0].r
       : '0';
     if (side === 'SELL' && lockMode === 'NOW') await wallet.lock(c, user.id, asset, reserve);
     const r = await c.query(
       `INSERT INTO ads (user_id, side, asset, price_htg, total_amount, remaining, min_order_htg, max_order_htg,
-                        pay_type, payment_method_id, fee_rate, flat_fee, reserved, pay_types, pay_methods, lock_mode, wallet_addr, allow_split)
-       VALUES ($1,$2,$3,$4,$5,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17) RETURNING *`,
+                        pay_type, payment_method_id, fee_rate, flat_fee, reserved, pay_types, pay_methods, lock_mode, wallet_addr, allow_split, sender, public_at)
+       VALUES ($1,$2,$3,$4,$5,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18, now() + make_interval(mins => $19)) RETURNING *`,
       [user.id, side, asset, price, amount, minHtg, maxHtg, types[0], pmIds2 ? pmIds2[0] : null, feeRate, flat, reserve, types, pmIds2, lockMode,
-        side === 'SELL' && lockMode === 'NOW' ? user.wallet_addr || null : null, allowSplit]);
+        side === 'SELL' && lockMode === 'NOW' ? user.wallet_addr || null : null, allowSplit, sender, look.minutes]);
+    if (sender && look.minutes > 0) await biz.announce(c, r.rows[0], look.minutes);
     const names = (await c.query(`SELECT ${PAY_NAMES('a')} FROM ads a WHERE a.id=$1`, [r.rows[0].id])).rows[0].pay_names;
-    return { ...r.rows[0], pay_names: names };
+    return { ...r.rows[0], pay_names: names, first_look_min: look.minutes };
   });
   // Real chain: hold the same amount in the contract so the seller cannot withdraw it while the ad is open.
   if (side === 'SELL' && lockMode === 'NOW') {
@@ -102,18 +112,15 @@ export async function listAds({ side, asset, pay_type, min_htg, business } = {},
   if (pay_type && ['MONCASH', 'NATCASH', 'BANK'].includes(pay_type)) add('? = ANY(a.pay_types)', pay_type);
   if (min_htg && /^\d{1,12}(\.\d{1,2})?$/.test(String(min_htg))) add('a.max_order_htg >= ?', min_htg);
   if (business) where.push("u.business_status = 'APPROVED'"); // Commercial Sellers only
-  if (!seesWholesale(viewer)) {
-    args.push(publicMin);
-    const p = '$' + args.length;
-    if (viewer?.id) {
-      args.push(viewer.id);
-      where.push(`(a.price_htg >= ${p} OR a.user_id = $${args.length})`);
-    } else where.push(`a.price_htg >= ${p}`);
+  // New Resevwa Goud offers: Entrepreneurs (account in good standing) see them first, then everyone.
+  if (!(await biz.state(viewer || {})).active) {
+    if (viewer?.id) { args.push(viewer.id); where.push(`(a.public_at <= now() OR a.user_id = $${args.length})`); }
+    else where.push('a.public_at <= now()');
   }
   // Best price first: buyers want the lowest SELL price, sellers want the highest BUY price.
   const order = side === 'BUY' ? 'a.price_htg DESC' : 'a.price_htg ASC';
   const r = await q(
-    `SELECT a.id, a.side, a.asset, a.price_htg, a.remaining, a.min_order_htg, a.max_order_htg, a.pay_type, a.pay_types, a.created_at, a.lock_mode, a.allow_split, ${PAY_NAMES('a')},
+    `SELECT a.id, a.side, a.asset, a.price_htg, a.remaining, a.min_order_htg, a.max_order_htg, a.pay_type, a.pay_types, a.created_at, a.lock_mode, a.allow_split, a.sender, a.public_at, ${PAY_NAMES('a')},
             u.id AS owner_id, COALESCE(u.display_name, u.full_name) AS owner_name, (u.display_name IS NOT NULL) AS public_name, (u.business_status='APPROVED') AS is_business, u.business_type, (u.avatar_mime IS NOT NULL) AS has_avatar, u.bio,
             u.created_at AS member_since, u.department, u.area, u.response_min, ${AWAY_COLS('u')}, ${STATS_SQL('u')}
      FROM ads a JOIN users u ON u.id=a.user_id
@@ -125,7 +132,7 @@ export async function listAds({ side, asset, pay_type, min_htg, business } = {},
 export async function getPublicAd(id) {
   if (!/^[0-9a-f-]{36}$/i.test(String(id))) return null;
   const r = await q(
-    `SELECT a.id, a.side, a.asset, a.price_htg, a.remaining, a.min_order_htg, a.max_order_htg, a.pay_type, a.pay_types, a.created_at, a.lock_mode, a.allow_split, a.status, ${PAY_NAMES('a')},
+    `SELECT a.id, a.side, a.asset, a.price_htg, a.remaining, a.min_order_htg, a.max_order_htg, a.pay_type, a.pay_types, a.created_at, a.lock_mode, a.allow_split, a.status, a.sender, a.public_at, ${PAY_NAMES('a')},
             (a.status='ACTIVE' AND a.remaining > 0 AND NOT u.banned AND (u.suspended_until IS NULL OR u.suspended_until < now()) AND u.closed_at IS NULL) AS open,
             u.id AS owner_id, COALESCE(u.display_name, u.full_name) AS owner_name, (u.display_name IS NOT NULL) AS public_name, (u.business_status='APPROVED') AS is_business, u.business_type, (u.avatar_mime IS NOT NULL) AS has_avatar, u.bio,
             u.created_at AS member_since, u.department, u.area, u.response_min, ${AWAY_COLS('u')}, ${STATS_SQL('u')}
@@ -160,7 +167,8 @@ export async function updateAd(user, id, b) {
     if (open && touchesOrder) throw conflict('Someone is in an order on this ad. You can change the price now; the amount and payment accounts when the order is finished.', 'AD_BUSY');
     const blank = (v) => v === undefined || v === null || String(v).trim() === '';
     const price = blank(b.price_htg) ? ad.price_htg : num(b.price_htg, 'Price', 2, 1e6);
-    if (!blank(b.price_htg)) checkPrice(user, price);
+    if (!blank(b.price_htg) && ad.sender && Number(b.price_htg) !== Number(ad.price_htg)) throw bad('A Resevwa Goud price is set by the app. Close this one and send again to get today\'s price.', 'SENDER_PRICE');
+    if (!blank(b.price_htg) && !ad.sender) checkEntrepreneurPrice(ad.side, price);
     const fixedAmount = ad.side === 'SELL' && ad.lock_mode !== 'MATCH';
     let remaining = ad.remaining;
     if (!blank(b.amount) && Number(b.amount) !== Number(ad.remaining)) {

@@ -14,7 +14,11 @@ export const config = {
   sellerReplyMin: num('SELLER_REPLY_MIN', 30),
   evidenceHours: num('EVIDENCE_HOURS', 24),
   feeRate: str('FEE_RATE', '0.005'),
-  diasporaFlat: str('DIASPORA_FLAT_USDT', '0.5'),       // extra 0.50 USDT on a diaspora swap, hidden inside the amount they buy
+  diasporaFlat: str('SENDER_FEE_USDT', '0.5'),         // Resevwa Goud: the one fee the sender sees, per send, any amount (the 0.5% sits inside the amount)
+  senderPrice: Number(str('SENDER_PRICE_HTG', '135')),  // Resevwa Goud price for 1 USDT. It goes up only if the daily bank rate needs more.
+  firstLookMin: Number(str('FIRST_LOOK_MIN', '30')),    // a new Resevwa Goud offer: Entrepreneurs see it first this long (3 or more available)
+  firstLookShortMin: Number(str('FIRST_LOOK_SHORT_MIN', '10')), // ...or this long when only 1 or 2 Entrepreneurs are available, 0 when none
+  gasDrip: str('GAS_DRIP_BNB', '0.00006'),              // one time, the app sends this much gas to a checked person's wallet so the deposit works
   dualAgentHtg: num('DUAL_AGENT_HTG', 50000),
   newSellerCapHtg: num('NEW_SELLER_CAP_HTG', 10000),
   workerIntervalSec: num('WORKER_INTERVAL_SEC', 15),
@@ -69,12 +73,12 @@ export const config = {
   delayMaxHours: num('DELAY_MAX_HOURS', 24),          // ...up to this long after "I paid"
   reserveWaitHours: Number(str('RESERVE_WAIT_HOURS', '72')),   // a reservation waits this long for the seller to come back
   reserveHoldHours: Number(str('RESERVE_HOLD_HOURS', '12')),   // after the seller is back, the reserved amount is kept this long
-  referralReward: str('REFERRAL_REWARD_USDT', '0.10'),   // paid to the person who invited someone, when that person finishes their first order
+  referralReward: str('REFERRAL_REWARD_USDT', '0.5'),   // paid to the person who invited someone, when that person finishes their first order
   referralMinWithdraw: str('REFERRAL_MIN_WITHDRAW_USDT', '25'), // the inviter can ask to be paid from this much
   referralMinOrder: str('REFERRAL_MIN_ORDER_USDT', '2'),  // the first order must be at least this big (stops tiny fake orders)
   lockFee: str('LOCK_FEE_USDT', '0.25'),               // flat fee the BUYER pays per order (covers the lock/unlock network cost), in USDT/USDC
-  businessMonth: str('BUSINESS_MONTH_USDT', '5'),      // Commercial Sellers pay this each month to see the diaspora prices
-  withdrawFee: str('WITHDRAW_FEE_USDT', '1'),           // flat fee for a gasless withdraw (the app pays the gas), in USDT/USDC   // the network the escrow runs on (shown to users)
+  businessMonth: str('BUSINESS_MONTH_USDT', '2.5'),    // Entrepreneurs: free the first month, then this each month once they have made a deal
+  withdrawFee: str('WITHDRAW_FEE_USDT', '0.25'),           // flat fee for a gasless withdraw (the app pays the gas), in USDT/USDC   // the network the escrow runs on (shown to users)
   pgSsl: str('PGSSL', '') === 'true',                // true for hosted databases that need SSL
   adminPhones: str('ADMIN_PHONES', '').split(',').map((x) => x.trim()).filter(Boolean), // these phones become ADMIN when they sign up
   uploadDir: str('UPLOAD_DIR', 'uploads'),

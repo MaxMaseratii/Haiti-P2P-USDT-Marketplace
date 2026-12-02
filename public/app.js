@@ -96,14 +96,15 @@ async function route() {
   try { const m = await api('GET', '/me'); me = m; } catch { return; }
   renderNav();
   if (me.user.terms_ok === false && !document.querySelector('.terms-gate')) termsGate();
+  else if (me.user.survey_ok === false) surveyGate(); // 3 quick questions, once, right after signup
   const [view, arg] = (location.hash.slice(1) || 'home').split('/');
-  const views = { market: marketView, ads: adsView, orders: ordersView, order: orderView, wallet: depositView, deposit: depositView, receive: receiveView, withdraw: withdrawView, profile: profileView, staff: staffView, admin: adminView, dispute: disputeView, safety: safetyView, linked: linkedView, home: accountHome, notes: notesView, invite: inviteView };
+  const views = { market: marketView, ads: adsView, orders: ordersView, order: orderView, wallet: depositView, deposit: depositView, receive: receiveView, withdraw: withdrawView, profile: profileView, staff: staffView, admin: adminView, dispute: disputeView, safety: safetyView, linked: linkedView, home: accountHome, notes: notesView, invite: inviteView, send: sendView };
   try { await (views[view] || marketView)(app, arg); } catch (e) { toast(e.message, true); }
 }
 
 // Where each page sits in the dashboard: [menu key, icon, English title (translated by i18n-app.js)].
 const PAGES = {
-  home: ['home', 'grid', 'Dashboard'], market: ['market', 'chart', 'MarketPlace'], ads: ['ads', 'megaphone', 'Ads'],
+  home: ['home', 'grid', 'Dashboard'], market: ['market', 'chart', 'MarketPlace'], ads: ['ads', 'megaphone', 'Ads'], send: ['send', 'send', 'Get gourdes in Haiti'],
   orders: ['home', 'receipt', 'My orders'], order: ['home', 'receipt', 'Order'],
   deposit: ['home', 'download', 'Deposit to sell'], receive: ['home', 'inbox', 'Receive'], withdraw: ['home', 'upload', 'Withdraw'],
   profile: ['profile', 'user', 'My account'], 'profile/account': ['profile', 'user', 'My account'], 'profile/business': ['profile/business', 'building', 'Business profile'],
@@ -153,7 +154,7 @@ function renderNav() {
   menu.append(
     h('div', { class: 'amhead' }, h('b', {}, nm), h('small', {}, u.phone || ''),
       h('div', { class: 'ambadges' }, h('span', { class: 'pill ' + (u.tier >= 1 ? 'good' : 'warn') }, u.tier >= 1 ? t('ID verified') : t('ID not checked yet')),
-        u.business_status === 'APPROVED' ? h('span', { class: 'pill biz' }, t('Commercial Seller')) : null)),
+        u.entrepreneur ? h('span', { class: 'pill biz' }, t('Entrepreneur')) : null)),
     row('grid', 'Dashboard', () => go('home')),
     row('user', 'My account', () => go('profile')),
     row('bank', 'Payment accounts', () => go('profile/pay')),
@@ -175,7 +176,7 @@ function renderNav() {
   }
 
   // ---- top bar: where you are + help + you ----
-  nav.append(h('div', { class: 'crumb' }, h('span', {}, t(u.business_status === 'APPROVED' ? 'Business account' : 'Personal account')), h('i', {}, '/'), h('b', {}, t(page[2]))));
+  nav.append(h('div', { class: 'crumb' }, h('span', {}, t(u.entrepreneur ? 'Entrepreneur account' : 'Personal account')), h('i', {}, '/'), h('b', {}, t(page[2]))));
   acct.append(
     bellBtn(),
     h('button', { type: 'button', class: 'ibtn', title: t('Help'), 'aria-label': t('Help'), onclick: () => window.HelpBot && HelpBot.open() }, icon('help')),
@@ -188,12 +189,13 @@ function renderNav() {
     h('div', { class: 'slabel' }, t('Menu')),
     h('nav', { class: 'snav' },
       item('home', 'grid', 'Dashboard'),
+      item('send', 'send', 'Get gourdes in Haiti'),
       item('market', 'chart', 'MarketPlace'),
-      item('ads', 'megaphone', 'Ads')),
+      item('ads', 'megaphone', u.entrepreneur ? 'Ads' : 'My sends')),
     h('div', { class: 'slabel' }, t('Account')),
     h('nav', { class: 'snav' },
       item('profile', 'user', 'My account'),
-      item('profile/business', 'building', 'Business profile'),
+      item('profile/business', 'building', u.entrepreneur ? 'Business profile' : 'Entrepreneur account'),
       item('profile/pay', 'bank', 'Payment accounts'),
       item('linked', 'link', 'Add extra accounts to receive'),
       item('invite', 'users', 'Affiliate'),
@@ -206,13 +208,14 @@ function renderNav() {
       ...(staff ? [item('staff', 'scale', 'Staff')] : []),
       ...(u.role === 'ADMIN' ? [item('admin', 'gear', 'Admin')] : [])),
     h('div', { class: 'sfoot' },
-      h('div', { class: 'smini' }, face('uav'), h('div', {}, h('b', {}, nm), h('small', {}, h('span', {}, u.business_status === 'APPROVED' ? 'Commercial Seller' : 'Personal account'), ' · ', h('span', {}, u.tier >= 1 ? 'ID verified' : 'ID not checked yet')))),
+      h('div', { class: 'smini' }, face('uav'), h('div', {}, h('b', {}, nm), h('small', {}, h('span', {}, u.entrepreneur ? 'Entrepreneur' : 'Personal account'), ' · ', h('span', {}, u.tier >= 1 ? 'ID verified' : 'ID not checked yet')))),
       h('button', { type: 'button', class: 'slogout', onclick: logout }, icon('logout'), h('span', {}, t('Log out')))));
   // Same logo mark as the header.
   const mark = document.querySelector('header .brand .logo svg'); if (mark) side.querySelector('.sbrand .logo').replaceChildren(mark.cloneNode(true));
 
   // ---- phone: a bank-app style bar at the bottom ----
-  tabs.replaceChildren(...[['home', 'grid', 'Dashboard'], ['market', 'chart', 'MarketPlace'], ['ads', 'megaphone', 'Ads'], ['profile', 'user', 'Profile']]
+  tabs.replaceChildren(...(u.entrepreneur ? [['home', 'grid', 'Dashboard'], ['market', 'chart', 'MarketPlace'], ['ads', 'megaphone', 'Ads'], ['profile', 'user', 'Profile']]
+    : [['home', 'grid', 'Dashboard'], ['send', 'send', 'Send'], ['market', 'chart', 'MarketPlace'], ['profile', 'user', 'Profile']])
     .map(([k, ic, label]) => h('button', { class: curKey === k || (k === 'profile' && String(curKey).startsWith('profile')) ? 'on' : '', onclick: () => go(k) }, h('span', { class: 'ti' }, icon(ic)), h('span', {}, t(label)))));
 }
 
@@ -918,7 +921,7 @@ function takeAd(a) {
     const sellFee = Math.trunc(u2 * Number(cfg.fee_rate || 0) * 1e6) / 1e6;
     feeLine.replaceChildren(!u2 ? '' : a.side === 'SELL'
       ? h('span', {}, h('b', {}, `You get: ${usd2(Math.max(0, u2 - LF))} ${a.asset}`), ' ', h('span', { class: 'mute' }, `(${usd2(u2)} − ${usd2(LF)} `, h('span', {}, 'Lock fee'), ')'))
-      : h('span', {}, h('b', {}, `You sell: ${usd2(u2)} ${a.asset}`), ' ', h('span', { class: 'mute' }, `+ ${usd(sellFee)} ${a.asset} `, h('span', {}, 'Fee'), ` (${Number(cfg.fee_rate) * 100}%)`)));
+      : h('span', {}, h('b', {}, `You lock: ${usd2(u2 + sellFee)} ${a.asset}`)));
   };
   amount.addEventListener('input', upd); upd();
   // Came from "the seller is online": fill in what was reserved.
@@ -1324,7 +1327,9 @@ function renderOrder(col, v) {
           h('button', { class: 'btn alt sm', onclick: () => openReportWindow(v) }, 'Report a problem')]) : null,
     h('div', { class: 'card' }, h('h3', { class: 'ct' }, 'Order details'),
       kv([['Price', money(o.price_htg) + ' HTG per ' + o.asset], ['You ' + (r === 'SELLER' ? 'sell' : 'buy'), usd(o.amount) + ' ' + o.asset], ['Total', money(o.total_htg) + ' HTG'],
-        ...(r !== 'BUYER' ? [['Fee', usd(o.fee_amount) + ' ' + o.asset]] : []),
+        // The seller sees one fee only: the flat Resevwa Goud fee on a send. The 0.5% sits inside the amount.
+        ...(r !== 'BUYER' && (Number(o.fee_amount) - Math.trunc(Number(o.amount) * Number(cfg.fee_rate || 0) * 1e6) / 1e6) > 0.001
+          ? [['Fee', '$' + usd(Number(o.fee_amount) - Math.trunc(Number(o.amount) * Number(cfg.fee_rate || 0) * 1e6) / 1e6)]] : []),
         ...(o.payout_where ? [['USDT goes to', o.payout_where]] : []),
         ...(Number(o.lock_fee) > 0 && r !== 'SELLER' ? [['Lock fee', usd(o.lock_fee) + ' ' + o.asset], ['Buyer gets', usd(Number(o.amount) - Number(o.lock_fee)) + ' ' + o.asset]] : []),
         ['Order number', o.id.slice(0, 8).toUpperCase()]])),
@@ -1560,9 +1565,9 @@ async function framesFromVideo(blob, have = {}) {
 }
 
 // Live camera inside the app: shows the back camera, the person presses the button, we keep the picture.
-function cameraShot(label) {
+function cameraShot(label, face) {
   return new Promise((resolve, reject) => {
-    navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false }).then((stream) => {
+    navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: face ? 'user' : 'environment' }, width: { ideal: face ? 1280 : 1920 }, height: { ideal: face ? 960 : 1080 } }, audio: false }).then((stream) => {
       const v = h('video', { autoplay: true, muted: true, playsinline: true }); v.srcObject = stream;
       const stop = () => stream.getTracks().forEach((tr) => tr.stop());
       const back = h('div', { class: 'modal-back camback' });
@@ -1571,8 +1576,8 @@ function cameraShot(label) {
         const c = document.createElement('canvas'); c.width = v.videoWidth; c.height = v.videoHeight;
         if (!c.width) return; c.getContext('2d').drawImage(v, 0, 0); c.toBlob((b) => done(b), 'image/jpeg', 0.92);
       } }, '📸 ' + t('Take the photo'));
-      back.append(h('div', { class: 'modal cam' }, h('h2', {}, label), h('p', { class: 'mute small' }, t('Fill the frame with the ID. All 4 corners visible. No light reflection.')),
-        h('div', { class: 'camview' }, v, h('div', { class: 'camguide' })), shoot, h('button', { class: 'btn alt', type: 'button', onclick: () => done(null) }, t('Cancel'))));
+      back.append(h('div', { class: 'modal cam' }, h('h2', {}, label), h('p', { class: 'mute small' }, face ? t('Look at the camera. Good light on your face. No glasses or hat.') : t('Fill the frame with the ID. All 4 corners visible. No light reflection.')),
+        h('div', { class: 'camview' + (face ? ' selfie' : '') }, v, h('div', { class: face ? 'camface' : 'camguide' })), shoot, h('button', { class: 'btn alt', type: 'button', onclick: () => done(null) }, t('Cancel'))));
       document.body.append(back);
     }).catch(() => reject(new Error('Camera blocked. Allow the camera for this site, then try again.')));
   });
@@ -1590,12 +1595,13 @@ async function idCheckCard() {
   const step = (n, title, sub, body, done) => h('div', { class: 'kstep' + (done ? ' ok' : '') }, h('div', { class: 'knum' }, done ? '✓' : n),
     h('div', { class: 'kbody' }, h('h3', {}, title), sub ? h('p', { class: 'mute' }, sub) : null, body));
   // photo tile
-  const photoTile = (kind, label) => {
+  const photoTile = (kind, label, face) => {
     // The photo is taken with the camera, inside the app. No gallery, no old pictures.
     const camOk = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
     const input = h('input', { type: 'file', accept: 'image/*', capture: 'environment', class: 'hidden' });
     const status = h('div', { class: 'mute' }, have.has(kind) ? '✓ Uploaded. Tap to take it again.' : 'Tap to open the camera');
-    const tile = h(camOk ? 'button' : 'label', { type: camOk ? 'button' : undefined, class: 'ptile' + (have.has(kind) ? ' ok' : '') }, camOk ? null : input, h('div', { class: 'pic' }, '📷'), h('b', {}, label), status);
+    if (face) input.setAttribute('capture', 'user');
+    const tile = h(camOk ? 'button' : 'label', { type: camOk ? 'button' : undefined, class: 'ptile' + (have.has(kind) ? ' ok' : '') }, camOk ? null : input, h('div', { class: 'pic' }, face ? '🤳' : '📷'), h('b', {}, label), status);
     const useBlob = (raw) => act(async () => {
       const blob = await shrinkId(raw);
       tile.querySelector('.pic').replaceChildren(h('img', { src: URL.createObjectURL(blob), alt: '' }));
@@ -1603,11 +1609,12 @@ async function idCheckCard() {
       await sendFile(kind, blob, (p) => { status.textContent = 'Uploading ' + Math.round(p * 100) + '%'; });
       have.add(kind); tile.classList.add('ok'); status.textContent = '✓ Uploaded. Tap to take it again.'; paint();
     });
-    if (camOk) tile.addEventListener('click', act(async () => { const b = await cameraShot(label); if (b) await useBlob(b)(); }));
+    if (camOk) tile.addEventListener('click', act(async () => { const b = await cameraShot(label, face); if (b) await useBlob(b)(); }));
     else input.addEventListener('change', () => input.files[0] && useBlob(input.files[0])());
     return tile;
   };
   const front = photoTile('FRONT', 'Front of the ID'), back = photoTile('BACK', 'Back of the ID');
+  const selfie = photoTile('SELFIE', t('Your face, now'), true);
   const types = h('div', { class: 'idtypes' }, Object.entries(st.id_types).map(([k, label]) => h('button', { type: 'button', class: 'idt', onclick: (e) => {
     idType = k; types.querySelectorAll('.idt').forEach((b) => b.classList.toggle('on', b === e.currentTarget)); paint();
   } }, h('span', {}, { NATIONAL_ID: '🪪', PASSPORT: '🛂', DRIVER_LICENSE: '🚗' }[k]), label)));
@@ -1644,7 +1651,7 @@ async function idCheckCard() {
         onDone: async (blob, faces, secs) => {
           try {
             vBox.classList.remove('hidden'); vBox.replaceChildren(h('video', { src: URL.createObjectURL(blob), controls: true, playsinline: true }));
-            if (secs < 10) throw new Error('Too short. Follow the steps on the screen and say the whole sentence.');
+            if (secs < 5) throw new Error('Too short. Follow the steps on the screen and say the whole sentence.');
             await uploadVideo(blob);
             const all = Object.keys(faces).length >= 3 ? faces : await framesFromVideo(blob, faces);
             for (const kind of ['FACE1', 'FACE2', 'FACE3']) if (all[kind]) await sendFile(kind, all[kind]).catch(() => {});
@@ -1665,14 +1672,15 @@ async function idCheckCard() {
     const needBack = idType && idType !== 'PASSPORT';
     back.classList.toggle('hidden', !needBack);
     const miss = [];
-    if (!idType) miss.push('ID type'); if (!have.has('FRONT')) miss.push('front photo'); if (needBack && !have.has('BACK')) miss.push('back photo'); if (!have.has('VIDEO')) miss.push('video');
+    if (!idType) miss.push('ID type'); if (!have.has('FRONT')) miss.push('front photo'); if (needBack && !have.has('BACK')) miss.push('back photo'); if (!have.has('SELFIE')) miss.push('live photo'); if (!have.has('VIDEO')) miss.push('video');
     checklist.textContent = miss.length ? 'Still needed: ' + miss.join(', ') + '.' : 'All ready. Press Send.';
     send.disabled = miss.length > 0;
-    card.querySelectorAll('[data-k]').forEach((el) => el.classList.toggle('ok', { type: !!idType, photos: have.has('FRONT') && (!needBack || have.has('BACK')), video: have.has('VIDEO') }[el.dataset.k]));
+    card.querySelectorAll('[data-k]').forEach((el) => el.classList.toggle('ok', { type: !!idType, photos: have.has('FRONT') && (!needBack || have.has('BACK')), selfie: have.has('SELFIE'), video: have.has('VIDEO') }[el.dataset.k]));
   }
   const s2 = step(2, 'Choose your ID', 'Use a real, valid ID with your photo.', types); s2.dataset.k = 'type';
   const s3 = step(3, 'Take photos of your ID', 'With the camera in the app. Put the ID on a table: all 4 corners visible, no light reflection, text easy to read. Passport: one photo of the page with your picture.', h('div', { class: 'ptiles' }, front, back)); s3.dataset.k = 'photos';
-  const s5 = step(5, 'Record a short video', canRecord ? t('The screen checks your light and your face. Turn your head to one side, then the other. Then hold your ID next to your face and read this sentence out loud:') : 'Look at the camera. Hold your ID next to your face. Read this sentence out loud:',
+  const sSelf = step(5, t('Take a live photo'), t('With the front camera, now. Look at the camera, good light.'), h('div', { class: 'ptiles' }, selfie)); sSelf.dataset.k = 'selfie';
+  const s5 = step(6, 'Record a short video', canRecord ? t('About 10 seconds. Turn your head to one side, then the other. Then say this out loud:') : 'Look at the camera. Hold your ID next to your face. Read this sentence out loud:',
     h('div', {}, h('div', { class: 'script' }, '"' + st.script + '"'),
       h('div', { class: 'gactions' }, canRecord ? h('button', { class: 'btn', type: 'button', onclick: record }, '🎥 Record now') : h('label', { class: 'btn filebtn' }, vFile, '🎥 Record a video')),
       vBox, vStatus)); s5.dataset.k = 'video';
@@ -1683,6 +1691,7 @@ async function idCheckCard() {
     step(1, 'Account confirmed', `${st.phone} — you confirmed your account with a code when you signed up.`, null, true),
     s2, s3,
     step(4, 'Your name and ID number', 'Exactly as written on the ID.', h('div', {}, nameIn.el, h('label', {}, 'ID number'), numIn)),
+    sSelf,
     s5,
     h('div', { class: 'kfoot' }, checklist, send),
     h('p', { class: 'mute center' }, '🔒 Only our staff can see your ID and video. We never show them to other users.')].filter(Boolean));
@@ -1849,7 +1858,8 @@ async function profileView(app, part) {
           h('button', { class: 'mrow', onclick: () => go('legal/terms') }, icon('doc'), h('b', {}, t('Legal')), h('span', { class: 'mute' }, '›')),
           h('button', { class: 'mrow', onclick: logout }, icon('logout'), h('b', {}, t('Log out')), h('span', {}, '')))));
   }
-  if (part === 'business') app.append(commercialCard(u), await businessCard(u));
+  // Entrepreneur account first (free); then, for Entrepreneurs, the business profile and the checked-business badge.
+  if (part === 'business') app.append(bizCard(), ...(u.entrepreneur ? [await businessCard(u), commercialCard(u)] : []));
   if (part === 'pay') app.append(payCard(u));
   if (part === 'password') app.append(passwordCard(u));
 }

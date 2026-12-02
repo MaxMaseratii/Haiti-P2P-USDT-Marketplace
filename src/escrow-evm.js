@@ -466,3 +466,17 @@ export async function reconcile() {
   }
   return out;
 }
+
+// One small gift of gas: a checked person's wallet with no gas coin gets a tiny amount (GAS_DRIP_BNB) from the app wallet,
+// so the Deposit (allow + send) works the first time. It costs the app a fraction of a cent on BNB Chain.
+export async function dripGas(addr, amount) {
+  const { provider, operator } = get();
+  const want = ethers.parseEther(String(amount));
+  const have = await provider.getBalance(addr);
+  if (have >= want) return { sent: false, reason: 'HAS_GAS' };
+  const mine = await provider.getBalance(operator.address);
+  if (mine < ethers.parseEther('0.003')) return { sent: false, reason: 'APP_LOW' }; // keep enough for locks and releases
+  const tx = await operator.sendTransaction({ to: addr, value: want - have });
+  await tx.wait(1);
+  return { sent: true, tx: tx.hash };
+}

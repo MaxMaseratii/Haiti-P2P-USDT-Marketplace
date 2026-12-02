@@ -55,14 +55,35 @@ export const publicUser = (u) => ({
   ad_alerts: u.ad_alerts !== false,
   addr_country: u.addr_country || null, addr_city: u.addr_city || null, birth_date: u.birth_date ? new Date(u.birth_date).toISOString().slice(0, 10) : null,
   about_ok: aboutOk(u),
+  survey_ok: !!(u.survey_at || u.role === 'ADMIN' || u.role === 'STAFF'),
+  sent_before: u.sent_before ?? null, sent_with: u.sent_with || null, sent_fee_100: u.sent_fee_100 ?? null,
+  entrepreneur: u.book === 'ENTREPRENEUR' || u.business_status === 'APPROVED', entrepreneur_at: u.entrepreneur_at || null,
   away_from: u.away_from || null, away_until: u.away_until || null,
 });
 
+// Open or close the Entrepreneur account. Opening is free and instant; the first month is free.
 export async function setBook(user, book) {
-  if (!['DIASPORA', 'PUBLIC', 'ENTREPRENEUR'].includes(book)) throw bad('Pick Diaspora, Entrepreneur or Public.');
-  if (book === 'DIASPORA' && user.business_status === 'APPROVED') throw bad(`A Commercial Seller sells on the public prices, ${publicMin} to ${publicMax}. Use another account to send as diaspora.`);
-  await q('UPDATE users SET book=$2 WHERE id=$1', [user.id, book]);
-  return { book };
+  if (!['DIASPORA', 'PUBLIC', 'ENTREPRENEUR'].includes(book)) throw bad('Pick Entrepreneur or personal.');
+  if (book === 'ENTREPRENEUR' && user.tier < 1) throw bad('Finish your ID check first. Then you can open an Entrepreneur account.', 'TIER');
+  const next = book === 'ENTREPRENEUR' ? 'ENTREPRENEUR' : (user.addr_country ? (isHaiti(user.addr_country) ? 'PUBLIC' : 'DIASPORA') : (String(user.phone).startsWith('+509') ? 'PUBLIC' : 'DIASPORA'));
+  await q(`UPDATE users SET book=$2, entrepreneur_at = CASE WHEN $2='ENTREPRENEUR' THEN COALESCE(entrepreneur_at, now()) ELSE entrepreneur_at END WHERE id=$1`, [user.id, next]);
+  return { book: next };
+}
+
+// The quick questions right after signup: where you live, and how you sent money to Haiti before.
+export const SEND_COMPANIES = ['Western Union', 'MoneyGram', 'CAM', 'Unitransfer', 'Remitly', 'Ria', 'Sendwave', 'Boss Revolution', 'Other'];
+export async function setSurvey(user, { country, city, sent_before, sent_with, sent_fee_100 }) {
+  const co = String(country || '').trim(), ci = String(city || '').trim();
+  if (co.length < 2 || co.length > 60) throw bad('Write your country.', 'SURVEY');
+  if (ci.length < 2 || ci.length > 60) throw bad('Write your city.', 'SURVEY');
+  if (typeof sent_before !== 'boolean') throw bad('Did you send money to Haiti before? Yes or no.', 'SURVEY');
+  const w = sent_before && sent_with ? String(sent_with).trim().slice(0, 40) : null;
+  const f = sent_before && sent_fee_100 !== undefined && sent_fee_100 !== null && String(sent_fee_100).trim() !== '' ? Number(sent_fee_100) : null;
+  if (f !== null && !(f >= 0 && f <= 100)) throw bad('The fee for 100 dollars: a number from 0 to 100.', 'SURVEY');
+  const book = user.book === 'ENTREPRENEUR' ? 'ENTREPRENEUR' : (isHaiti(co) ? 'PUBLIC' : 'DIASPORA');
+  await q(`UPDATE users SET addr_country=$2, addr_city=$3, sent_before=$4, sent_with=$5, sent_fee_100=$6, survey_at=now(), book=$7 WHERE id=$1`,
+    [user.id, co, ci, sent_before, w, f, book]);
+  return { ok: true, book };
 }
 
 export async function acceptTerms(user) {
@@ -338,7 +359,7 @@ export async function claimWallet(c, user, addr, proven) {
 // ---- ID check: ID photos + a short video where the person says their name, phone and a code ----
 export const ID_TYPES = { NATIONAL_ID: 'National ID card (CIN)', PASSPORT: 'Passport', DRIVER_LICENSE: "Driver's license" };
 // FACE1-3: three pictures the app takes by itself during the live video (straight, head left, head right).
-const KYC_MAX = { FRONT: 8 * 1024 * 1024, BACK: 8 * 1024 * 1024, VIDEO: 25 * 1024 * 1024, FACE1: 2 * 1024 * 1024, FACE2: 2 * 1024 * 1024, FACE3: 2 * 1024 * 1024 };
+const KYC_MAX = { FRONT: 8 * 1024 * 1024, BACK: 8 * 1024 * 1024, VIDEO: 25 * 1024 * 1024, FACE1: 2 * 1024 * 1024, FACE2: 2 * 1024 * 1024, FACE3: 2 * 1024 * 1024, SELFIE: 4 * 1024 * 1024 };
 
 // What kind of file is this, from its first bytes (never trust the name).
 function sniff(buf) {
@@ -359,11 +380,11 @@ export async function kycState(user) {
   const last = (await q('SELECT id, status, auto_status, id_type, name_on_id, created_at, reviewed_at FROM kyc WHERE user_id=$1 ORDER BY created_at DESC LIMIT 1', [user.id])).rows[0] || null;
   const drafts = (await q('SELECT kind, mime, size FROM kyc_files WHERE user_id=$1 AND kyc_id IS NULL', [user.id])).rows;
   return { challenge: ch, phone: user.phone, full_name: user.full_name, last, drafts, id_types: ID_TYPES,
-    script: `My name is ${user.full_name}. My phone number is ${user.phone}. My code is ${ch}.` };
+    script: `My name is ${user.full_name}. My code is ${ch}.` };
 }
 
 export async function addKycFile(user, kind, buf) {
-  if (!KYC_MAX[kind]) throw bad('Kind must be FRONT, BACK, VIDEO or FACE1-3.');
+  if (!KYC_MAX[kind]) throw bad('Kind must be FRONT, BACK, SELFIE, VIDEO or FACE1-3.');
   if (!Buffer.isBuffer(buf) || buf.length < 100) throw bad('The file is empty.');
   if (buf.length > KYC_MAX[kind]) throw bad(kind === 'VIDEO' ? 'Video is too big (max 25 MB). Keep it short, about 10 seconds.' : 'Photo is too big (max 8 MB).');
   const mime = sniff(buf);

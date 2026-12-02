@@ -40,6 +40,11 @@ for (const sql of [
   'ALTER TABLE referral_rewards ADD COLUMN IF NOT EXISTS requested_at timestamptz',
   'ALTER TABLE referral_rewards DROP CONSTRAINT IF EXISTS referral_rewards_status_check',
   "ALTER TABLE referral_rewards ADD CONSTRAINT referral_rewards_status_check CHECK (status IN ('EARNED','REQUESTED','PAID','CREDITED'))",
+  'ALTER TABLE ads ADD COLUMN IF NOT EXISTS public_at timestamptz NOT NULL DEFAULT now()', 'ALTER TABLE ads ADD COLUMN IF NOT EXISTS sender boolean NOT NULL DEFAULT false',
+  'ALTER TABLE users ADD COLUMN IF NOT EXISTS entrepreneur_at timestamptz', 'ALTER TABLE users ADD COLUMN IF NOT EXISTS last_seen_at timestamptz',
+  'ALTER TABLE users ADD COLUMN IF NOT EXISTS sent_before boolean', 'ALTER TABLE users ADD COLUMN IF NOT EXISTS sent_with text',
+  'ALTER TABLE users ADD COLUMN IF NOT EXISTS sent_fee_100 numeric(10,2)', 'ALTER TABLE users ADD COLUMN IF NOT EXISTS survey_at timestamptz',
+  'ALTER TABLE users ADD COLUMN IF NOT EXISTS gas_sent_at timestamptz',
   'ALTER TABLE users ADD COLUMN IF NOT EXISTS addr_country text', 'ALTER TABLE users ADD COLUMN IF NOT EXISTS addr_city text', 'ALTER TABLE users ADD COLUMN IF NOT EXISTS birth_date date',
   'ALTER TABLE users ADD COLUMN IF NOT EXISTS fee_credit numeric(18,6) NOT NULL DEFAULT 0', 'ALTER TABLE users ADD COLUMN IF NOT EXISTS fee_credit_used numeric(18,6) NOT NULL DEFAULT 0',
   // Rewards earned before this change and not yet asked for become fee credit (rewards already REQUESTED or PAID stay as they are).
@@ -124,7 +129,12 @@ for (const sql of [
      body text NOT NULL, link text, created_at timestamptz NOT NULL DEFAULT now())`,
   'CREATE INDEX IF NOT EXISTS notifications_user ON notifications (user_id, created_at DESC)',
   // Users who joined before alerts existed: start their alerts from now, not from the day they joined.
-  'UPDATE users SET alerts_sent_at = now() WHERE alerts_sent_at IS NULL AND created_at < now() - interval \'1 day\'']) await client.query(sql);
+  'UPDATE users SET alerts_sent_at = now() WHERE alerts_sent_at IS NULL AND created_at < now() - interval \'1 day\'',
+  // The live photo (SELFIE) taken in the app before the short video.
+  'ALTER TABLE kyc_files DROP CONSTRAINT IF EXISTS kyc_files_kind_check',
+  "ALTER TABLE kyc_files ADD CONSTRAINT kyc_files_kind_check CHECK (kind IN ('FRONT','BACK','VIDEO','FACE1','FACE2','FACE3','SELFIE'))",
+  // Entrepreneurs who were here before: their free first month starts from when they became one.
+  "UPDATE users SET entrepreneur_at = COALESCE(business_at, now()) WHERE entrepreneur_at IS NULL AND (book='ENTREPRENEUR' OR business_status='APPROVED')"]) await client.query(sql);
 // Login tokens are signed with TOKEN_SECRET. A missing or weak one would let anyone fake a login,
 // so make a strong random one and keep it in the database (logins survive restarts).
 await client.query('CREATE TABLE IF NOT EXISTS app_secrets (name text PRIMARY KEY, value text NOT NULL)');

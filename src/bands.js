@@ -1,4 +1,5 @@
 import { bad } from './errors.js';
+import { config } from './config.js';
 import * as rates from './services/rates.js';
 
 // Three places to stand, so the USDT price cannot climb until the market breaks.
@@ -38,7 +39,8 @@ export function snapshot() {
     publicMax,
     diaspora: [liveMin, diasporaMax],
     public: [publicMin, publicMax],
-    swap: diasporaSwap,
+    swap: senderPrice(),
+    sender: senderPrice(),
   };
 }
 
@@ -53,6 +55,11 @@ export async function refreshBands() {
   return snapshot();
 }
 
+// Resevwa Goud price for 1 USDT: 135 (SENDER_PRICE_HTG). If the daily bank rate needs more so the family gets
+// the full dollars, it goes up with the bank rate. It never follows the street.
+export const senderPrice = () => Math.max(config.senderPrice, Math.ceil(liveBank * COVER - 1e-9));
+export const bankRate = () => liveBank;
+
 export const bandFor = (user) => (user?.book === 'DIASPORA'
   ? { name: 'DIASPORA', min: liveMin, max: diasporaMax }
   : { name: 'PUBLIC', min: publicMin, max: publicMax });
@@ -61,6 +68,12 @@ export const isHaiti = (country) => /^(haiti|ha[iï]ti|ayiti)$/i.test(String(cou
 
 export const seesWholesale = (user) => !!(user && user.business_status === 'APPROVED'
   && user.business_paid_until && new Date(user.business_paid_until) > new Date());
+
+// Entrepreneurs post on the public prices. A SELL ad: 137 to 145. A BUY ad: from the Resevwa Goud price to 145.
+export function checkEntrepreneurPrice(side, price) {
+  const n = Number(price), min = side === 'BUY' ? senderPrice() : publicMin;
+  if (n < min || n > publicMax) throw bad(`An Entrepreneur ${side === 'BUY' ? 'buy' : 'sell'} ad must be between ${min} and ${publicMax} gourdes for 1 USDT.`, 'PRICE_BAND');
+}
 
 export function checkPrice(user, price) {
   const b = bandFor(user);

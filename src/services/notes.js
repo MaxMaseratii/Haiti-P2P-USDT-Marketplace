@@ -26,11 +26,13 @@ export async function urgent(userId, kind, body, link) {
 const ADS_SINCE = `a.status='ACTIVE' AND a.remaining > 0 AND a.user_id <> $1 AND a.created_at > COALESCE($2, now() - interval '3 days')`;
 
 export async function list(user) {
+  const { state } = await import('./entrepreneur.js');
+  const first = (await state(user)).active; // new Resevwa Goud offers: Entrepreneurs first
   const [notes, ads, count] = await Promise.all([
     q('SELECT id, kind, body, link, created_at FROM notifications WHERE user_id=$1 ORDER BY created_at DESC LIMIT 30', [user.id]),
     q(`SELECT a.id, a.side, a.asset, a.price_htg, a.remaining, a.lock_mode, a.pay_types, a.created_at, COALESCE(u.display_name, u.full_name) AS owner_name
          FROM ads a JOIN users u ON u.id=a.user_id
-        WHERE a.status='ACTIVE' AND a.remaining > 0 AND a.user_id <> $1 AND NOT u.banned ORDER BY a.created_at DESC LIMIT 10`, [user.id]),
+        WHERE a.status='ACTIVE' AND a.remaining > 0 AND a.user_id <> $1 AND NOT u.banned AND (a.public_at <= now() OR $2) ORDER BY a.created_at DESC LIMIT 10`, [user.id, first]),
     unread(user),
   ]);
   return {
@@ -90,14 +92,14 @@ export async function sendAdAlerts() {
         AND (u.alerts_sent_at IS NULL OR u.alerts_sent_at < now() - make_interval(mins => $1))
         AND EXISTS (SELECT 1 FROM ads a JOIN users o ON o.id=a.user_id
                      WHERE a.status='ACTIVE' AND a.remaining > 0 AND a.user_id <> u.id AND NOT o.banned
-                       AND a.created_at > GREATEST(COALESCE(u.alerts_sent_at, u.created_at), now() - interval '1 day'))
+                       AND a.public_at <= now() AND a.public_at > GREATEST(COALESCE(u.alerts_sent_at, u.created_at), now() - interval '1 day'))
       ORDER BY u.alerts_sent_at NULLS FIRST LIMIT $2`, [config.alertCooldownMin, config.alertEmailsPerTick])).rows;
   let sent = 0;
   for (const p of people) {
     const ads = (await q(
       `SELECT a.id, a.side, a.asset, a.price_htg, a.remaining, a.pay_types, a.lock_mode, COALESCE(o.display_name, o.full_name) AS owner_name
          FROM ads a JOIN users o ON o.id=a.user_id
-        WHERE a.status='ACTIVE' AND a.remaining > 0 AND a.user_id <> $1 AND NOT o.banned AND a.created_at > GREATEST($2::timestamptz, now() - interval '1 day')
+        WHERE a.status='ACTIVE' AND a.remaining > 0 AND a.user_id <> $1 AND NOT o.banned AND a.public_at <= now() AND a.public_at > GREATEST($2::timestamptz, now() - interval '1 day')
         ORDER BY a.created_at DESC LIMIT 10`, [p.id, p.since])).rows;
     // Mark first: a failing email must not be sent again every round.
     let key = p.alert_key;

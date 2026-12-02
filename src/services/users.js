@@ -212,6 +212,7 @@ export async function setProfile(user, { display_name, bio, avatar, cover, depar
   }
   const dep = department ? String(department) : null;
   if (dep && !DEPARTMENTS.includes(dep)) throw bad('Pick your department from the list.');
+  if (dep === 'Diaspora' && ar.length < 2) throw bad('Write your city and country, for example: London, UK.');
   const rm = response_min == null || response_min === '' ? null : Number(response_min);
   if (rm != null && !RESPONSE_MINS.includes(rm)) throw bad('Pick a response time from the list.');
   let buf = null, mime = null;

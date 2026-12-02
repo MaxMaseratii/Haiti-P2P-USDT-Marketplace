@@ -63,6 +63,14 @@ export function buildApp() {
   app.use('/api', geoGuard, api);
   // Share links: ayitip2p.com/a/<ad id> -> preview card for social apps, then the ad in the app.
   app.get('/a/:id', (req, res, next) => shareLinkPage(req, res).catch(next));
+  // The films are large. This link saves the file instead of playing it in the browser.
+  const films = new Set(['ayiti-win-win.mp4', 'ayiti-win-win-fr.mp4']);
+  const publicDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
+  app.get('/download/:name', (req, res, next) => {
+    const name = path.basename(req.params.name);
+    if (!films.has(name)) return next();
+    res.download(path.join(publicDir, 'films', name), name, (err) => { if (err) next(err); });
+  });
   // Pages, scripts and styles: the browser must check for a new version every time (cheap: 304 if unchanged).
   // Without this, phones keep an old copy for days and new features do not show after an update.
   app.use(express.static(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public'), {

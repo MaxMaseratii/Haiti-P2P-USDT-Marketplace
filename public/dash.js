@@ -74,7 +74,7 @@ async function accountHome(app) {
     olist.replaceChildren(...(rows.length ? rows.slice(0, 6).map(orderLine)
       : [u.entrepreneur ? empty('receipt', tab === 'open' ? 'No order in progress.' : 'No orders yet. Press Buy or Sell to start.',
         h('button', { class: 'btn sm', onclick: () => { marketSide = 'SELL'; go('market'); } }, 'Buy'), h('button', { class: 'btn alt sm', onclick: () => { marketSide = 'BUY'; go('market'); } }, 'Sell'))
-        : empty('receipt', tab === 'open' ? 'No order in progress.' : 'No send yet.', h('button', { class: 'btn sm', onclick: () => go('send') }, icon('send'), ' ', h('span', {}, 'Get gourdes in Haiti')))]));
+        : empty('receipt', tab === 'open' ? 'No order in progress.' : 'No exchange yet.', h('button', { class: 'btn sm', onclick: () => go('send') }, icon('send'), ' ', h('span', {}, 'Get gourdes in Haiti')))]));
   };
   paintOrders();
   const ordersCard = dcard('My orders', open.filter(isTurn).length ? null : 'Your purchases and sales, the newest first.',
@@ -288,8 +288,8 @@ async function adsView(app) {
     const mine = await api('GET', '/my/ads').catch(() => []);
     window.__adForm = false;
     return app.append(
-      pageHead('My sends', 'Each send to Haiti, the newest first.', h('button', { class: 'btn sm', onclick: () => go('send') }, icon('send'), ' ', h('span', {}, 'New send'))),
-      mine.length ? adsHub(mine) : h('div', { class: 'card dcard' }, empty('send', 'No send yet.', h('button', { class: 'btn', onclick: () => go('send') }, icon('send'), ' ', h('span', {}, 'Get gourdes in Haiti')))));
+      pageHead('My exchanges', 'Each exchange, the newest first.', h('button', { class: 'btn sm', onclick: () => go('send') }, icon('send'), ' ', h('span', {}, 'New exchange'))),
+      mine.length ? adsHub(mine) : h('div', { class: 'card dcard' }, empty('send', 'No exchange yet.', h('button', { class: 'btn', onclick: () => go('send') }, icon('send'), ' ', h('span', {}, 'Get gourdes in Haiti')))));
   }
   let loadErr = null;
   const band = cfg.bands || { diaspora: [134, 136], public: [140, 145], bank: null };
@@ -431,7 +431,7 @@ async function adsView(app) {
       h('div', { class: sendOnly ? 'hidden' : '' }, h('label', {}, 'Amount'), inp('amount', '100'))),
     worth,
     sendOnly ? null : h('div', { class: 'feebox' },
-        h('p', { class: 'mute small' }, tf('Sends from abroad come in at {s}. You see them first, then everyone. You sell at {plo} to {phi}.', { s: (cfg.bands && cfg.bands.sender) || 135, plo: pLo, phi: pHi }))),
+        h('p', { class: 'mute small' }, tf('Offers from abroad come in at {s}. You see them first, then everyone. You sell at {plo} to {phi}.', { s: (cfg.bands && cfg.bands.sender) || 135, plo: pLo, phi: pHi }))),
     h('div', { class: 'gactions' },
       sendOnly ? h('button', { type: 'button', class: 'btn alt sm', onclick: act(async () => { await api('POST', '/me/book', { book: 'ENTREPRENEUR' }); me = await api('GET', '/me'); toast(t('Entrepreneur: you can buy and sell.')); route(); }) }, t('I am an entrepreneur')) : null,
       me.user.book === 'ENTREPRENEUR' ? h('button', { type: 'button', class: 'btn alt sm', onclick: act(async () => { await api('POST', '/me/book', { book: 'DIASPORA' }); me = await api('GET', '/me'); toast(t('You only send to your family.')); route(); }) }, t('I only send to my family')) : null),
@@ -1110,12 +1110,12 @@ function fourTiles() {
   if (u.entrepreneur) return h('div', { class: 'ftiles' },
     tile('t3', 'megaphone', 'Sell USDT', 'Post your ad at your price, 140 to 145.', postAd('SELL')),
     tile('t4', 'plus', 'Buy USDT', 'Post your ad to buy at your price.', postAd('BUY')),
-    tile('t1', 'arrow-d', 'Buy on the MarketPlace', 'New sends from abroad show to you first.', () => { marketSide = 'SELL'; go('market'); }),
-    tile('t2', 'send', 'Get gourdes in Haiti', 'Send your USDT as gourdes to NatCash, MonCash or bank.', () => go('send')));
+    tile('t1', 'arrow-d', 'Buy on the MarketPlace', 'New offers from abroad show to you first.', () => { marketSide = 'SELL'; go('market'); }),
+    tile('t2', 'send', 'Get gourdes in Haiti', 'Exchange your USDT for gourdes on NatCash, MonCash or bank.', () => go('send')));
   return h('div', { class: 'ftiles' },
-    tile('t1 big', 'send', 'Get gourdes in Haiti', 'Type the dollars. We set the price. The gourdes arrive on NatCash, MonCash or the bank.', () => go('send')),
+    tile('t1 big', 'send', 'Get gourdes in Haiti', 'Enter the amount you need in Haiti. One total, all fees included. It arrives on NatCash, MonCash or the bank.', () => go('send')),
     u.book === 'DIASPORA' ? null : tile('t2', 'arrow-d', 'Buy USDT', 'Pay with NatCash, MonCash or bank.', () => { marketSide = 'SELL'; go('market'); }),
-    tile('t3', 'id', u.tier >= 1 ? 'ID checked' : 'Check my ID', u.tier >= 1 ? 'You can send.' : 'Once, 2 minutes. Then you can send.', () => go('profile')),
+    tile('t3', 'id', u.tier >= 1 ? 'ID checked' : 'Check my ID', u.tier >= 1 ? 'You can exchange.' : 'Once, 2 minutes. Then you can exchange.', () => go('profile')),
     tile('t4', 'building', 'Entrepreneur account', 'Buy and sell USDT for a living. Free to open.', () => go('profile/business')));
 }
 

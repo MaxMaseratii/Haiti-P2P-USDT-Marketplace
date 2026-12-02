@@ -108,8 +108,8 @@ export async function createOrder(user, { ad_id, amount, payment_method_id, pay_
       throw bad(buyer.id === user.id ? 'Connect your wallet first: the USDT goes to your own wallet. Binance Wallet works. It takes one minute.' : 'This buyer cannot trade right now. Try another ad.', buyer.id === user.id ? 'BUYER_WALLET' : 'AD_GONE');
     if (!isMock() && !seller.wallet_addr && !matchAd)
       throw bad(seller.id === user.id ? 'Connect your wallet first (Deposit page).' : 'This seller cannot trade right now. Try another ad.', seller.id === user.id ? 'WALLET' : 'AD_GONE');
-    await checkUserCanTrade(c, buyer, Number(total), { asSeller: false });
-    await checkUserCanTrade(c, seller, Number(total), { asSeller: true });
+    await checkUserCanTrade(c, buyer, Number(total), { asSeller: false, amount: amt });
+    await checkUserCanTrade(c, seller, Number(total), { asSeller: true, amount: amt });
 
     // Fee comes from the seller, in USDT/USDC. The last order of an ad takes the leftover reserve.
     const isLast = amt === ad.remaining || Number(amt) === Number(ad.remaining);

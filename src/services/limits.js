@@ -20,7 +20,7 @@ export function requireAbout(user) {
 }
 
 // Throws if this user may not take an order of this size right now.
-export async function checkUserCanTrade(c, user, totalHtg, { asSeller }) {
+export async function checkUserCanTrade(c, user, totalHtg, { asSeller, amount }) {
   if (user.tier < 1) throw forbidden('Finish the ID check first.');
   if (!asSeller) requireAbout(user);
   const lim = await limitsFor(c, user);
@@ -40,7 +40,10 @@ export async function checkUserCanTrade(c, user, totalHtg, { asSeller }) {
 
   if (asSeller) {
     const done = await c.query(`SELECT COUNT(*)::int AS n FROM orders WHERE seller_id=$1 AND state='COMPLETED'`, [user.id]);
-    if (done.rows[0].n < 5 && totalHtg > config.newSellerCapHtg)
+    // The first 5 exchanges: up to 100 USDT each time (NEW_SELLER_CAP_USDT). Then more.
+    if (done.rows[0].n < 5 && amount != null && Number(amount) > config.newSellerCapUsdt + 1e-9)
+      throw forbidden(`Your first 5 exchanges: up to ${config.newSellerCapUsdt} USDT each time.`);
+    if (done.rows[0].n < 5 && amount == null && totalHtg > config.newSellerCapHtg)
       throw forbidden(`New sellers can only sell up to ${config.newSellerCapHtg} HTG per order until 5 sales are done.`);
   }
 

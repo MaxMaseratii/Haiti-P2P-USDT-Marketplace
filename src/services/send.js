@@ -9,6 +9,8 @@ import { CHAIN_INFO } from '../networks.js';
 import * as wallet from './wallet.js';
 
 const up2 = (x) => Math.ceil(x * 100 - 1e-9) / 100;
+// A card purchase in Binance: about 196.25 USDT for 200 dollars (BINANCE_CARD_RATE).
+const CARD = Number(process.env.BINANCE_CARD_RATE || 0.98125);
 
 export async function quote(usdIn, user) {
   const usd = Number(usdIn);
@@ -20,20 +22,23 @@ export async function quote(usdIn, user) {
   const feeRate = Number(config.feeRate), flat = Number(config.diasporaFlat);
   const hold = up2(post + Math.floor(post * feeRate * 1e6) / 1e6 + flat); // what the offer holds in the account
   const binanceFee = Number(CHAIN_INFO[config.escrowNetwork]?.binance_fee ?? 0.3);
-  let have = 0, maxHtg = null;
+  let have = 0, maxPost = null;
   if (user?.id) {
     have = Number(await wallet.available({ query: q }, user.id, 'USDT')) || 0;
-    // The biggest send this person can make now: their ID level limit, and the new-seller limit until 5 sends are done.
+    // The biggest exchange this person can make now: their ID level limit, and 100 USDT until 5 exchanges are done.
     const lim = (await q('SELECT max_order_htg FROM tier_limits WHERE tier=$1', [Math.max(1, user.tier || 0)])).rows[0];
     const done = (await q(`SELECT COUNT(*)::int AS n FROM orders WHERE seller_id=$1 AND state='COMPLETED'`, [user.id])).rows[0].n;
-    maxHtg = Math.min(Number(lim?.max_order_htg || Infinity), done < 5 ? config.newSellerCapHtg : Infinity);
+    maxPost = Math.min(Number(lim?.max_order_htg || Infinity) / price, done < 5 ? config.newSellerCapUsdt : Infinity);
   }
   const need = Math.max(0, hold - have);
-  const buy = need > 0 ? Math.ceil(need + binanceFee - 1e-9) : 0;   // whole USDT to buy in Binance (covers its withdrawal fee)
+  const buy = need > 0 ? up2(need + binanceFee) : 0;     // USDT to have in Binance (covers its withdrawal fee)
+  const card = buy > 0 ? up2(buy / CARD) : 0;           // dollars on the card in Binance, all fees included
+  const maxUsd = maxPost != null && Number.isFinite(maxPost) ? Math.floor((Math.floor(maxPost * 100) / 100) * price / bank) : null;
   return {
     usd, bank: Number(bank.toFixed(4)), price, family_htg: familyHtg,
     post_usdt: post.toFixed(2), hold_usdt: hold.toFixed(2), fee_usdt: flat.toFixed(2),
-    have_usdt: have.toFixed(2), max_usd: maxHtg != null && Number.isFinite(maxHtg) ? Math.floor(maxHtg / bank) : null, over_limit: maxHtg != null && familyHtg > maxHtg, buy_usdt: buy, binance_fee: binanceFee, network: CHAIN_INFO[config.escrowNetwork]?.binance || config.escrowNetwork,
+    have_usdt: have.toFixed(2), max_usd: maxUsd, over_limit: maxPost != null && post > maxPost + 1e-9,
+    buy_usdt: buy.toFixed(2), card_usd: card.toFixed(2), total_usd: (buy > 0 ? card : 0).toFixed(2), binance_fee: binanceFee, network: CHAIN_INFO[config.escrowNetwork]?.binance || config.escrowNetwork,
   };
 }
 

@@ -1,7 +1,7 @@
 /* Resevwa Goud Ayiti: the guided path for anyone who wants gourdes in Haiti (people abroad and people in Haiti
    without an Entrepreneur account). One step at a time:
      1. ID check  2. Where the gourdes go  3. How many dollars  4. Binance (create or open, buy USDT with a card)
-     5. Bring the USDT here  6. Send (the app sets the price)  -> live: Entrepreneurs see it first, then everyone.
+     5. Bring the USDT here  6. Publish the ad (the app sets the price)  -> live: Entrepreneurs see it first, then everyone.
    The page remembers the step (this phone), so coming back from Binance lands on the same step.
    Text in English, French and Kreyòl (tx3 from home.js). Uses the helpers from app.js and dash.js. */
 
@@ -30,10 +30,10 @@ function sendResumeCard() {
   const s = sGet();
   if (!s.step || s.step === 'live' || Date.now() - (s.at || 0) > 7 * 864e5) return null;
   const names = { where: T3('Where the gourdes go', 'Ki kote goud yo ale', 'Où vont les gourdes'), amount: T3('How many dollars', 'Konbyen dola', 'Combien de dollars'),
-    binance: T3('Buy the USDT in Binance', 'Achte USDT nan Binance', 'Acheter les USDT sur Binance'), deposit: T3('Bring the USDT here', 'Mete USDT a isit', 'Mettre les USDT ici'), post: T3('Send', 'Voye', 'Envoyer') };
+    binance: T3('Buy the USDT in Binance', 'Achte USDT nan Binance', 'Acheter les USDT sur Binance'), deposit: T3('Bring the USDT here', 'Mete USDT a isit', 'Mettre les USDT ici'), post: T3('Publish', 'Pibliye', 'Publier') };
   return h('button', { type: 'button', class: 'card sresume', onclick: () => go('send') },
     h('span', { class: 'sr-ic' }, icon('send')),
-    h('span', { class: 'sr-t' }, h('b', {}, T3('Continue your send', 'Kontinye voye lajan an', 'Continuez votre envoi') + (s.usd ? ' · $' + s.usd : '')),
+    h('span', { class: 'sr-t' }, h('b', {}, T3('Continue your exchange', 'Kontinye echanj ou', 'Continuez votre échange') + (s.usd ? ' · $' + s.usd : '')),
       h('small', {}, T3('Next step: ', 'Pwochen etap: ', 'Étape suivante : ') + (names[s.step] || ''))),
     h('span', { class: 'ftgo' }, '›'));
 }
@@ -45,14 +45,14 @@ async function sendView(app) {
   let quote = null;
   const steps = [
     ['id', T3('ID', 'ID', 'ID')], ['where', T3('Account', 'Kont', 'Compte')], ['amount', T3('Amount', 'Kantite', 'Montant')],
-    ['binance', 'Binance'], ['deposit', T3('Deposit', 'Depo', 'Dépôt')], ['post', T3('Send', 'Voye', 'Envoyer')]];
+    ['binance', 'Binance'], ['deposit', T3('Deposit', 'Depo', 'Dépôt')], ['post', T3('Publish', 'Pibliye', 'Publier')]];
   const order = steps.map((s) => s[0]);
   const body = h('div', { class: 'swiz' });
   const bar = h('div', { class: 'ssteps' });
   const head = pageHead(T3('Get gourdes in Haiti', 'Resevwa Goud Ayiti', 'Recevoir des gourdes en Haïti'),
-    T3('Type the dollars. We tell you how much USDT to buy and set the price. The gourdes arrive on NatCash, MonCash or the bank.',
-      'Ekri kantite dola a. Nou di w konbyen USDT pou w achte epi nou fikse pri a. Goud yo rive sou NatCash, MonCash oswa labank.',
-      'Écrivez les dollars. Nous disons combien d\'USDT acheter et fixons le prix. Les gourdes arrivent sur NatCash, MonCash ou la banque.'), backHome());
+    T3('Enter the amount you need to receive in Haiti. You get one total, all fees included. Then follow the steps.',
+      'Antre kantite ou bezwen resevwa Ayiti. Ou jwenn yon sèl total, tout frè enkli. Apre sa swiv etap yo.',
+      'Entrez le montant à recevoir en Haïti. Vous avez un seul total, tous frais compris. Puis suivez les étapes.'), backHome());
   app.append(head, bar, body);
 
   const firstStep = () => {
@@ -107,9 +107,9 @@ async function sendView(app) {
         if (pm.verified === false) toast(T3('Saved. The name must match your ID.', 'Anrejistre. Non an dwe menm ak ID ou.', 'Enregistré. Le nom doit correspondre à votre identité.'));
         st.pm = pm.id; st.pmType = type.v; sSet({ pm: pm.id, pmType: type.v }); route();
       }) }, T3('Add this account', 'Ajoute kont sa a', 'Ajouter ce compte'));
-      body.append(card(h('h2', {}, T3('Where should the gourdes arrive?', 'Ki kote goud yo dwe rive?', 'Où doivent arriver les gourdes ?')),
-        pms.length ? list : h('p', { class: 'mute' }, T3('Add the account that receives the gourdes.', 'Ajoute kont ki pou resevwa goud yo.', 'Ajoutez le compte qui reçoit les gourdes.')),
-        h('div', { class: 'sadd' }, h('b', {}, T3('Add my account', 'Ajoute kont mwen', 'Ajouter mon compte')), chips,
+      body.append(card(h('h2', {}, T3('Add the account that receives the gourdes', 'Ajoute kont pou resevwa goud la', 'Ajoutez le compte qui reçoit les gourdes')),
+        pms.length ? h('div', {}, h('p', { class: 'mute small' }, T3('Or pick one you already have:', 'Oswa chwazi youn ou genyen deja:', 'Ou choisissez-en un que vous avez déjà :')), list) : null,
+        h('div', { class: 'sadd' }, chips,
           h('label', {}, T3('Phone number of the account (in your name)', 'Nimewo kont lan (nan non w)', 'Numéro du compte (à votre nom)')), num, add),
         h('p', { class: 'mute small' }, T3('For a family member\'s account: ', 'Pou kont yon moun nan fanmi w: ', 'Pour le compte d\'un proche : '),
           h('a', { href: '#linked' }, T3('add an extra account', 'ajoute yon lòt kont', 'ajoutez un compte en plus')), '.')));
@@ -125,28 +125,25 @@ async function sendView(app) {
         try {
           const q = await api('GET', '/send/quote?usd=' + v); quote = q;
           const line = (a, b, cls) => h('div', { class: 'sq-line ' + (cls || '') }, h('span', {}, a), h('b', {}, b));
-          out.replaceChildren(
-            q.buy_usdt > 0
-              ? h('div', { class: 'sq-hero' }, h('small', {}, T3('Buy in Binance', 'Achte nan Binance', 'Achetez sur Binance')), h('b', {}, q.buy_usdt + ' USDT'),
-                // Binance card purchases cost about 1.9% (200 dollars bring about 196.25 USDT).
-                h('small', {}, T3('about ', 'apeprè ', 'environ ') + '$' + money(Math.ceil(q.buy_usdt * 200 / 196.25 * 100) / 100, 2) + T3(' on your card', ' sou kat ou', ' sur votre carte')))
+          const acc = PAY_NAME[st.pmType] || 'NatCash';
+          out.replaceChildren(...[
+            Number(q.buy_usdt) > 0
+              ? h('div', { class: 'sq-hero' }, h('small', {}, T3('You need to exchange', 'Ou bezwen echanje', 'Vous devez échanger')), h('b', {}, '$' + money(q.total_usd, 2)),
+                h('small', {}, T3(`into USDT on Binance · all fees included ($${q.fee_usdt} fee inside)`, `an USDT sou Binance · tout frè enkli (frè $${q.fee_usdt} a ladan l)`, `en USDT sur Binance · tous frais compris (frais de ${q.fee_usdt} $ inclus)`)))
               : h('div', { class: 'sq-hero ok' }, h('small', {}, T3('You already have the USDT here', 'Ou gen USDT a deja isit', 'Vous avez déjà les USDT ici')), h('b', {}, q.have_usdt + ' USDT')),
-            line(T3('We send', 'Nou voye', 'Nous envoyons'), q.post_usdt + ' USDT · ' + q.price + ' HTG'),
-            line(T3('Arrives on ', 'Rive sou ', 'Arrive sur ') + (PAY_NAME[st.pmType] || 'NatCash'), money(q.family_htg, 0) + ' ' + T3('gourdes', 'goud', 'gourdes'), 'sq-pos'),
-            line(T3('That is', 'Sa fè', 'Soit'), '$' + money(v, 2), 'sq-pos'),
-            line(T3('Fee', 'Frè', 'Frais'), '$' + q.fee_usdt),
-            h('p', { class: 'mute small' }, T3(`Bank rate today: 1 dollar = ${q.bank} gourdes. It changes every day.`, `To labank jodi a: 1 dola = ${q.bank} goud. Li chanje chak jou.`, `Taux de la banque aujourd'hui : 1 dollar = ${q.bank} gourdes. Il change chaque jour.`)),
-            q.over_limit ? h('p', { class: 'warn-note' }, T3(`Your first sends: up to $${q.max_usd} each. The limit goes up after 5 sends.`, `Premye fwa w voye: jiska $${q.max_usd} chak fwa. Limit la monte apre 5 voye.`, `Vos premiers envois : jusqu'à ${q.max_usd} $ chacun. La limite augmente après 5 envois.`)) : null);
+            line(T3('Amount arriving on ', 'Montan k ap rive sou ', 'Montant qui arrive sur ') + acc, '$' + money(v, 2) + ' (' + money(q.family_htg, 0) + ' ' + T3('gourdes', 'goud', 'gourdes') + ')', 'sq-pos'),
+            line(T3('Central bank rate', 'To Bank Santral', 'Taux de la Banque centrale'), T3('1 dollar = ', '1 dola = ', '1 dollar = ') + q.bank + ' ' + T3('gourdes', 'goud', 'gourdes')),
+            q.over_limit ? h('p', { class: 'warn-note' }, T3(`Your first 5 exchanges: up to $${q.max_usd} each time. After that you can do more.`, `5 premye echanj ou yo: jiska $${q.max_usd} chak fwa. Apre sa ou ka fè plis.`, `Vos 5 premiers échanges : jusqu'à ${q.max_usd} $ à chaque fois. Ensuite vous pouvez faire plus.`)) : null].filter(Boolean));
         } catch (e) { out.replaceChildren(h('p', { class: 'warn-note' }, e.message)); }
       };
       inp.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(paint, 350); });
       const quick = h('div', { class: 'schips' }, ...[50, 100, 200, 500].map((n) => h('button', { type: 'button', class: 'schip', onclick: () => { inp.value = n; paint(); } }, '$' + n)));
-      body.append(card(h('h2', {}, T3('How many dollars should arrive in Haiti?', 'Konbyen dola ou vle resevwa Ayiti?', 'Combien de dollars doivent arriver en Haïti ?')),
+      body.append(card(h('h2', {}, T3('Enter the amount you need to receive in Haiti', 'Antre kantite ou bezwen resevwa Ayiti', 'Entrez le montant à recevoir en Haïti')),
         h('div', { class: 'susd' }, h('span', {}, '$'), inp), quick, out,
         h('button', { type: 'button', class: 'btn big-btn', onclick: act(async () => {
           if (!quote || quote.over_limit) throw new Error(quote && quote.over_limit ? T3('Lower the amount to your limit.', 'Bese kantite a jiska limit ou.', 'Baissez le montant jusqu\'à votre limite.') : T3('Write the dollars.', 'Ekri kantite dola a.', 'Écrivez les dollars.'));
           st.usd = Number(inp.value); sSet({ usd: st.usd });
-          show(quote.buy_usdt > 0 ? 'binance' : 'post');
+          show(Number(quote.buy_usdt) > 0 ? 'binance' : 'post');
         }) }, T3('Continue', 'Kontinye', 'Continuer'), ' →')));
       paint();
     },
@@ -157,13 +154,13 @@ async function sendView(app) {
         h('a', { class: 'btn big-btn', href: BINANCE_REF, target: '_blank', rel: 'noopener', onclick: () => sSet({ binance: 'new' }) }, T3('Create my Binance account', 'Kreye kont Binance mwen', 'Créer mon compte Binance')),
         h('a', { class: 'btn alt big-btn', href: 'https://www.binance.com/en/buy-sell-crypto', target: '_blank', rel: 'noopener', onclick: () => sSet({ binance: 'have' }) }, T3('I have Binance: open it', 'Mwen gen Binance: louvri l', 'J\'ai Binance : l\'ouvrir')));
       const li = (en, ht, fr) => h('li', {}, T3(en, ht, fr));
-      body.append(card(h('h2', {}, T3(`Buy ${q.buy_usdt} USDT in Binance`, `Achte ${q.buy_usdt} USDT nan Binance`, `Achetez ${q.buy_usdt} USDT sur Binance`)),
+      body.append(card(h('h2', {}, T3(`Exchange $${money(q.total_usd, 2)} into USDT on Binance`, `Echanje $${money(q.total_usd, 2)} an USDT sou Binance`, `Échangez ${money(q.total_usd, 2)} $ en USDT sur Binance`)),
         h('p', { class: 'mute' }, T3('Binance is the cheapest way to change your dollars into USDT with a card.', 'Binance se fason ki pi bon mache pou chanje dola w an USDT ak yon kat.', 'Binance est le moyen le moins cher de changer vos dollars en USDT avec une carte.')),
         choice,
         h('ol', { class: 'wsteps' },
           li('New on Binance: sign up and check your ID there (Binance asks for it).', 'Nouvo sou Binance: enskri epi verifye ID ou la (Binance mande l).', 'Nouveau sur Binance : inscrivez-vous et vérifiez votre identité (Binance le demande).'),
           h('li', {}, T3('In Binance, press ', 'Nan Binance, peze ', 'Dans Binance, appuyez sur '), h('b', {}, 'Buy Crypto → Credit/Debit Card'), '.'),
-          h('li', {}, T3('Choose ', 'Chwazi ', 'Choisissez '), h('b', {}, 'USDT'), T3(' and buy ', ' epi achte ', ' et achetez '), h('b', {}, q.buy_usdt + ' USDT'), '.'),
+          h('li', {}, T3('Choose ', 'Chwazi ', 'Choisissez '), h('b', {}, 'USDT'), T3(', type ', ', antre ', ', entrez '), h('b', {}, '$' + money(q.total_usd, 2)), T3(` (you get about ${q.buy_usdt} USDT).`, ` (ou jwenn apeprè ${q.buy_usdt} USDT).`, ` (vous recevez environ ${q.buy_usdt} USDT).`)),
           li('Pay with your card. The USDT shows in Binance in a few minutes.', 'Peye ak kat ou. USDT a parèt nan Binance nan kèk minit.', 'Payez avec votre carte. Les USDT arrivent sur Binance en quelques minutes.'),
           li('Come back here. This page remembers where you stopped.', 'Tounen isit. Paj sa a sonje kote w te rive.', 'Revenez ici. Cette page se souvient de votre étape.')),
         h('button', { type: 'button', class: 'btn big-btn good', onclick: () => show('deposit') }, T3('I have the USDT in Binance', 'Mwen gen USDT a nan Binance', 'J\'ai les USDT sur Binance'), ' →')));
@@ -218,9 +215,9 @@ async function sendView(app) {
           h('li', {}, T3('Address: your wallet ', 'Adrès: wallet ou ', 'Adresse : votre wallet '), h('span', { class: 'addr sm' }, h('code', {}, addr), copyBtn(addr))),
           h('li', {}, T3('Amount: ', 'Kantite: ', 'Montant : '), h('b', {}, q.buy_usdt + ' USDT'), '. ' + T3('Confirm.', 'Konfime.', 'Confirmez.'))),
         status, go2,
-        h('p', { class: 'mute small' }, T3('Your wallet asks you to confirm two times: allow, then send. We give your wallet a tiny bit of gas the first time.',
-          'Wallet ou ap mande w konfime de fwa: otorize, epi voye. Premye fwa a, nou ba wallet ou yon ti gaz.',
-          'Votre wallet demande deux confirmations : autoriser, puis envoyer. La première fois, nous donnons un peu de gaz à votre wallet.'))));
+        h('p', { class: 'mute small' }, T3('Your wallet asks you to confirm two times: allow, then confirm. The first time, your wallet gets a tiny bit of gas from us.',
+          'Wallet ou ap mande w konfime de fwa: otorize, epi konfime. Premye fwa a, wallet ou jwenn yon ti gaz nan men nou.',
+          'Votre wallet demande deux confirmations : autoriser, puis confirmer. La première fois, votre wallet reçoit un peu de gaz de notre part.'))));
       check();
     },
     // ---- 6. Send ----
@@ -228,38 +225,36 @@ async function sendView(app) {
       const q = await getQuote();
       const pm = pms.find((p) => p.id === st.pm);
       if (!pm) return show('where');
-      if (q.buy_usdt > 0) {
+      if (Number(q.buy_usdt) > 0) {
         body.append(card(h('h2', {}, T3('The USDT is not in your account yet', 'USDT a poko nan kont ou', 'Les USDT ne sont pas encore sur votre compte')),
           h('p', {}, T3(`You have ${q.have_usdt} USDT. You need ${q.hold_usdt}.`, `Ou gen ${q.have_usdt} USDT. Ou bezwen ${q.hold_usdt}.`, `Vous avez ${q.have_usdt} USDT. Il faut ${q.hold_usdt}.`)), next('binance')));
         return;
       }
       const line = (a, b, cls) => h('div', { class: 'sq-line ' + (cls || '') }, h('span', {}, a), h('b', {}, b));
-      body.append(card(h('h2', {}, T3('Check and send', 'Verifye epi voye', 'Vérifiez et envoyez')),
-        line(T3('Arrives on', 'Rive sou', 'Arrive sur'), (PAY_NAME[pm.type] || pm.type) + ' · ' + pm.account_ref),
+      const acc = PAY_NAME[pm.type] || pm.type;
+      body.append(card(h('h2', {}, T3('Check and publish', 'Verifye epi pibliye', 'Vérifiez et publiez')),
+        line(T3('Receiving account', 'Kont ki ap resevwa', 'Compte qui reçoit'), acc + ' · ' + pm.account_ref),
         line(T3('Name', 'Non', 'Nom'), pm.account_name),
-        line(T3('Gourdes', 'Goud', 'Gourdes'), money(q.family_htg, 0) + ' HTG', 'sq-pos'),
-        line(T3('That is', 'Sa fè', 'Soit'), '$' + money(q.usd, 2), 'sq-pos'),
-        line(T3('Price', 'Pri', 'Prix'), q.price + ' HTG / USDT'),
-        line(T3('Fee', 'Frè', 'Frais'), '$' + q.fee_usdt),
+        line(acc + T3(' receives', ' ap resevwa', ' reçoit'), '$' + money(q.usd, 2) + ' (' + money(q.family_htg, 0) + ' ' + T3('gourdes', 'goud', 'gourdes') + ')', 'sq-pos'),
         h('button', { type: 'button', class: 'btn big-btn good', onclick: act(async () => {
           const ad = await api('POST', '/ads', { side: 'SELL', asset: 'USDT', amount: q.post_usdt, payment_method_id: pm.id, pay_type: pm.type });
           sSet({ step: 'live', ad: ad.id, look: ad.first_look_min || 0 });
           st.ad = ad.id; st.look = ad.first_look_min || 0; show('live');
-        }) }, icon('send'), ' ', T3('Send to Haiti now', 'Voye l Ayiti kounye a', 'Envoyer en Haïti maintenant'))));
+        }) }, icon('megaphone'), ' ', T3('Publish my ad', 'Pibliye anons mwen', 'Publier mon annonce'))));
     },
     // ---- live ----
     live: async () => {
       const s = sGet();
       body.append(card(h('div', { class: 'sdone' }, h('div', { class: 'kicon' }, '✓'),
-        h('h2', {}, T3('Your send is live', 'Voye w la an liy', 'Votre envoi est en ligne')),
+        h('h2', {}, T3('Your ad is live', 'Anons ou an liy', 'Votre annonce est en ligne')),
         h('p', {}, s.look ? T3(`Entrepreneurs see it first for ${s.look} minutes, then everyone.`, `Antreprenè yo wè l an premye pandan ${s.look} minit, apre sa tout moun.`, `Les entrepreneurs le voient d'abord pendant ${s.look} minutes, puis tout le monde.`)
           : T3('Everyone can see it now.', 'Tout moun ka wè l kounye a.', 'Tout le monde peut le voir maintenant.')),
-        h('p', {}, T3('When someone takes it, you get a message. They send the gourdes. When the gourdes arrive, press "I received" in the order. That is all.',
-          'Lè yon moun pran l, ou resevwa yon mesaj. Li voye goud yo. Lè goud yo rive, peze "Mwen resevwa" nan lòd la. Se tout.',
-          'Quand quelqu\'un le prend, vous recevez un message. Il envoie les gourdes. Quand elles arrivent, appuyez sur « J\'ai reçu » dans la commande.')),
+        h('p', {}, T3('When someone takes your ad, you get a message. They pay the gourdes to your account. When the gourdes arrive, confirm it in the order. That is all.',
+          'Lè yon moun pran anons ou, ou resevwa yon mesaj. Li peye goud yo sou kont ou. Lè goud yo rive, konfime sa nan lòd la. Se tout.',
+          'Quand quelqu\'un prend votre annonce, vous recevez un message. Il paie les gourdes sur votre compte. Quand elles arrivent, confirmez-le dans la commande.')),
         h('div', { class: 'sbtns' },
-          h('button', { type: 'button', class: 'btn', onclick: () => go('ads') }, T3('See my send', 'Wè voye mwen an', 'Voir mon envoi')),
-          h('button', { type: 'button', class: 'btn alt', onclick: () => { sClear(); route(); } }, T3('Send again', 'Voye ankò', 'Envoyer encore'))))));
+          h('button', { type: 'button', class: 'btn', onclick: () => go('ads') }, T3('See my ad', 'Wè anons mwen', 'Voir mon annonce')),
+          h('button', { type: 'button', class: 'btn alt', onclick: () => { sClear(); route(); } }, T3('New exchange', 'Nouvo echanj', 'Nouvel échange'))))));
     },
   };
   paintBar();
@@ -301,16 +296,16 @@ function bizCard() {
   const until = (d) => new Date(d).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' });
   if (!b.is) return h('div', { class: 'card bizcard' },
     h('div', { class: 'bz-h' }, h('span', { class: 'bz-ic' }, icon('building')), h('div', {}, h('h2', {}, T3('Entrepreneur account', 'Kont Antreprenè', 'Compte Entrepreneur')),
-      h('p', {}, T3('Buy and sell USDT for a living. You see new sends from abroad first, at the best price, and post your own Vann and Achte ads.',
-        'Achte ak vann USDT pou w fè lavi w. Ou wè nouvo voye ki soti aletranje an premye, nan pi bon pri, epi ou poste pwòp anons Vann ak Achte ou.',
-        'Achetez et vendez des USDT pour en vivre. Vous voyez d\'abord les nouveaux envois de l\'étranger, au meilleur prix, et publiez vos annonces.')))),
+      h('p', {}, T3('Buy and sell USDT for a living. You see new offers from abroad first, at the best price, and post your own Vann and Achte ads.',
+        'Achte ak vann USDT pou w fè lavi w. Ou wè nouvo òf ki soti aletranje an premye, nan pi bon pri, epi ou poste pwòp anons Vann ak Achte ou.',
+        'Achetez et vendez des USDT pour en vivre. Vous voyez d\'abord les nouvelles offres de l\'étranger, au meilleur prix, et publiez vos annonces.')))),
     h('ul', { class: 'affsteps' }, h('li', {}, T3('Free to open. First month free.', 'Gratis pou louvri. Premye mwa a gratis.', 'Gratuit à l\'ouverture. Premier mois gratuit.')),
       h('li', {}, T3(`Then ${b.fee || '2.5'} USDT a month, only after your first deal.`, `Apre sa ${b.fee || '2.5'} USDT pa mwa, sèlman apre premye zafè w.`, `Ensuite ${b.fee || '2,5'} USDT par mois, seulement après votre première affaire.`))),
     h('button', { type: 'button', class: 'btn good', onclick: act(async () => {
       if (u.tier < 1) { toast(T3('Check your ID first.', 'Verifye ID ou anvan.', 'Vérifiez d\'abord votre identité.'), true); return go('profile'); }
       await api('POST', '/me/book', { book: 'ENTREPRENEUR' }); me = await api('GET', '/me'); toast(T3('Your Entrepreneur account is open.', 'Kont Antreprenè w la louvri.', 'Votre compte Entrepreneur est ouvert.')); route();
     }) }, icon('building'), ' ', T3('Open my Entrepreneur account', 'Louvri kont Antreprenè mwen', 'Ouvrir mon compte Entrepreneur')));
-  const state = b.owes ? h('p', { class: 'warn-note' }, T3(`Your free month is over. Pay ${b.fee} USDT for the next 30 days to keep seeing sends first and posting ads.`, `Mwa gratis ou fini. Peye ${b.fee} USDT pou 30 pwochen jou yo pou w kontinye wè voye yo an premye epi poste anons.`, `Votre mois gratuit est fini. Payez ${b.fee} USDT pour les 30 prochains jours.`))
+  const state = b.owes ? h('p', { class: 'warn-note' }, T3(`Your free month is over. Pay ${b.fee} USDT for the next 30 days to keep seeing new offers first and posting ads.`, `Mwa gratis ou fini. Peye ${b.fee} USDT pou 30 pwochen jou yo pou w kontinye wè nouvo òf yo an premye epi poste anons.`, `Votre mois gratuit est fini. Payez ${b.fee} USDT pour les 30 prochains jours.`))
     : b.paid_until && new Date(b.paid_until) > new Date() ? h('p', { class: 'mute' }, T3('Paid until ', 'Peye jiska ', 'Payé jusqu\'au ') + until(b.paid_until))
       : h('p', { class: 'mute' }, T3('Free until ', 'Gratis jiska ', 'Gratuit jusqu\'au ') + until(b.free_until) + (b.deals ? '' : T3(' (and until your first deal)', ' (epi jiskaske w fè premye zafè w)', ' (et jusqu\'à votre première affaire)')));
   return h('div', { class: 'card bizcard on' },

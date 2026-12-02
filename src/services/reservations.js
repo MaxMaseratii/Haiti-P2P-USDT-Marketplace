@@ -80,7 +80,7 @@ export async function reserve(user, adId, { amount, want_at }) {
     const total = amt * Number(ad.price_htg), takesAll = Math.abs(amt - Number(ad.remaining)) < 1e-9;
     if (ad.allow_split === false) { if (!takesAll) throw bad(`This ad is sold all at once. Reserve all ${Number(ad.remaining)} ${ad.asset}.`, 'NO_SPLIT'); }
     else if ((total < Number(ad.min_order_htg) && !takesAll) || total > Number(ad.max_order_htg)) throw bad(`Reserve between ${ad.min_order_htg} and ${ad.max_order_htg} HTG.`, 'RANGE');
-    await checkUserCanTrade(c, user, total, { asSeller: ad.side === 'BUY' });
+    await checkUserCanTrade(c, user, total, { asSeller: ad.side === 'BUY', amount });
     let want = null;
     if (want_at) { want = when(want_at, 'The time'); if (want <= new Date() || want - Date.now() > MAX_DAYS * 864e5) throw bad('Pick a time in the next 14 days.'); }
     const n = (await c.query(`SELECT COUNT(*)::int n FROM reservations WHERE user_id=$1 AND state IN ('WAITING','NOTIFIED') AND ad_id<>$2`, [user.id, ad.id])).rows[0].n;

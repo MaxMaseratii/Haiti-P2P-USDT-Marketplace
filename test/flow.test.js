@@ -45,6 +45,8 @@ before(async () => {
   await admin.end();
   pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
   await pool.query(fs.readFileSync(new URL('../db/schema.sql', import.meta.url), 'utf8'));
+  // These tests were written for the older first-level limits (10,000 / 25,000 HTG); keep them so the limit checks stay meaningful.
+  await pool.query('UPDATE tier_limits SET max_order_htg=10000, max_daily_htg=25000 WHERE tier=1');
 
   const { buildApp } = await import('../src/app.js');
   server = buildApp().listen(0);
@@ -1066,11 +1068,12 @@ test('Resevwa Goud: the app sets the price, one flat fee, Entrepreneurs see it f
   const meS = await ok('GET', '/me', null, tk('snd'));
   assert.equal(meS.user.survey_ok, true); assert.equal(meS.user.sent_with, 'Western Union'); assert.equal(meS.biz.is, false);
   const q = await ok('GET', '/send/quote?usd=50', null, tk('snd'));
-  assert.equal(q.over_limit, false); assert.ok((await ok('GET', '/send/quote?usd=100', null, tk('snd'))).over_limit, 'first sends: the new-seller limit');
+  assert.equal(q.over_limit, false); assert.ok((await ok('GET', '/send/quote?usd=150', null, tk('snd'))).over_limit, 'first 5 exchanges: up to 100 USDT each');
   assert.equal(q.price, 135); assert.equal(q.fee_usdt, '0.50');
   assert.equal(q.family_htg, Math.round(50 * q.bank));
   assert.ok(Number(q.post_usdt) * q.price >= q.family_htg, 'the offer covers the gourdes');
-  assert.ok(q.buy_usdt >= Math.ceil(Number(q.hold_usdt)), 'buy enough to hold the offer');
+  assert.ok(Number(q.buy_usdt) >= Number(q.hold_usdt), 'buy enough to hold the offer');
+  assert.ok(Number(q.total_usd) > Number(q.buy_usdt), 'the card total covers the Binance card cost');
   assert.equal((await call('GET', '/quote?usd=2')).status, 400);
   await ok('POST', '/wallet/dev-deposit', { asset: 'USDT', amount: '200' }, tk('snd'));
   const pm = await ok('POST', '/payment-methods', { type: 'NATCASH', account_name: 'Sender Abroad', account_ref: '37950001' }, tk('snd'));
@@ -1088,7 +1091,8 @@ test('Resevwa Goud: the app sets the price, one flat fee, Entrepreneurs see it f
   assert.ok((await ok('GET', '/notes', null, tk('ent1'))).notes.some((n) => n.kind === 'FIRST_LOOK'), 'Entrepreneurs are told');
   // a person without an Entrepreneur account does not see it yet and cannot take it
   await signup('pub', '+50937000963', 'Public Buyer'); await kyc('pub', { plain: true });
-  await pool.query('UPDATE users SET tier=2 WHERE id = ANY($1)', [[U.pub.id, U.snd.id]]); // limits: a 100 dollar send is above the first-level limit
+  await pool.query('UPDATE users SET tier=2 WHERE id = ANY($1)', [[U.pub.id, U.snd.id]]);
+  assert.equal((await ok('GET', '/send/quote?usd=100', null, tk('snd'))).over_limit, false, 'a 100 dollar exchange fits the first 5 (100 USDT)'); // limits: a 100 dollar send is above the first-level limit
   await ok('POST', '/payment-methods', { type: 'NATCASH', account_name: 'Public Buyer', account_ref: '37950003' }, tk('pub'));
   assert.ok(!(await ok('GET', '/ads?side=SELL', null, tk('pub'))).some((x) => x.id === ad.id));
   assert.equal((await call('POST', '/orders', { ad_id: ad.id, amount: ad.remaining }, tk('pub'))).body.code, 'FIRST_LOOK');

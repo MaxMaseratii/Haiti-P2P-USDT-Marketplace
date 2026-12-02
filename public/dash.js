@@ -281,6 +281,9 @@ async function withdrawView(app) {
 // ---------- Anons: post an ad, see my ads ----------
 async function adsView(app) {
   let loadErr = null;
+  const band = cfg.bands || { diaspora: [134, 136], public: [137, 145], bank: null };
+  const dLo = band.diaspora[0], dHi = band.diaspora[1], pLo = band.public[0], pHi = band.public[1];
+  const commercial = me.user.business_status === 'APPROVED';
   const mine = await api('GET', '/my/ads').catch((e) => { loadErr = e; console.error('my ads', e); return []; });
   const f = {};
   const pms = (me.payment_methods || []).filter((p) => p.verified && p.active !== false);
@@ -403,13 +406,19 @@ async function adsView(app) {
     sideSeg,
     h('div', { class: 'row' },
       h('div', {}, h('label', {}, 'Asset'), assetSel),
-      h('div', {}, h('label', {}, 'Price (HTG for 1)'), inp('price_htg', me.user.book === 'DIASPORA' ? '134' : '140'),
-        h('p', { class: 'mute small' }, me.user.book === 'DIASPORA' ? t('Diaspora: 133 to 136 gourdes. That covers the fees and the exact dollars.') : t('Public: 137 to 145 gourdes. The cheap diaspora prices are for Commercial Sellers.'))),
+      h('div', {}, h('label', {}, 'Price (HTG for 1)'), inp('price_htg', me.user.book === 'DIASPORA' ? String(dLo) : '140'),
+        h('p', { class: 'mute small' }, me.user.book === 'DIASPORA'
+          ? tf('Diaspora: {lo} to {hi} gourdes. Today’s bank rate is {bank}. This covers the fees and the exact dollars.', { lo: dLo, hi: dHi, bank: band.bank ? nfmt(band.bank) : '—' })
+          : tf('Public: {lo} to {hi} gourdes. The cheap diaspora prices are for Commercial Sellers.', { lo: pLo, hi: pHi }))),
       h('div', {}, h('label', {}, 'Amount'), inp('amount', '100'))),
     worth,
+    h('div', { class: 'feebox' },
+      h('p', {}, t('Three prices, so the market cannot inflate.')),
+      h('p', { class: 'mute small' }, tf('Diaspora posts from {lo} to {hi}. The low number follows the bank rate each day, so the family receives the exact dollars. It cannot go above {hi}.', { lo: dLo, hi: dHi })),
+      h('p', { class: 'mute small' }, tf('A Commercial Seller pays {fee} USDT a month and sees those low prices first. Everyone else only sees {plo} to {phi}.', { fee: (cfg.bands && cfg.bands.business_month) || 5, plo: pLo, phi: pHi }))),
     h('div', { class: 'gactions' },
-      h('button', { type: 'button', class: 'btn alt sm' + (me.user.book === 'DIASPORA' ? ' on' : ''), onclick: act(async () => { await api('POST', '/me/book', { book: 'DIASPORA' }); me = await api('GET', '/me'); toast(t('Diaspora prices: 133 to 136.')); route(); }) }, t('I am diaspora')),
-      h('button', { type: 'button', class: 'btn alt sm' + (me.user.book !== 'DIASPORA' ? ' on' : ''), onclick: act(async () => { await api('POST', '/me/book', { book: 'PUBLIC' }); me = await api('GET', '/me'); toast(t('Public prices: 137 to 145.')); route(); }) }, t('I sell to the public'))),
+      commercial ? h('p', { class: 'mute small' }, t('A Commercial Seller posts on the public prices. Use another account to send as diaspora.')) : h('button', { type: 'button', class: 'btn alt sm' + (me.user.book === 'DIASPORA' ? ' on' : ''), onclick: act(async () => { await api('POST', '/me/book', { book: 'DIASPORA' }); me = await api('GET', '/me'); toast(tf('Diaspora prices: {lo} to {hi}.', { lo: dLo, hi: dHi })); route(); }) }, t('I am diaspora')),
+      h('button', { type: 'button', class: 'btn alt sm' + (me.user.book !== 'DIASPORA' ? ' on' : ''), onclick: act(async () => { await api('POST', '/me/book', { book: 'PUBLIC' }); me = await api('GET', '/me'); toast(tf('Public prices: {lo} to {hi}.', { lo: pLo, hi: pHi })); route(); }) }, t('I sell to the public'))),
     sellBox, buyBox, lockSeg, splitRow,
     h('details', { class: 'dmore' }, h('summary', {}, h('span', {}, 'Smallest and biggest order'), ' ', h('em', {}, 'Optional')),
       h('p', { class: 'mute small' }, 'Leave empty: people can take from 500 HTG up to the whole ad.'),

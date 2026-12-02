@@ -33,13 +33,16 @@ import * as biz from './services/business.js';
 import * as rates from './services/rates.js';
 import * as referrals from './services/referrals.js';
 import * as reservations from './services/reservations.js';
+import * as bands from './bands.js';
 import { readToken } from './auth.js';
 
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res)).then((v) => { if (v !== undefined) res.json(v); }).catch(next);
 
 export const api = express.Router();
 
-api.get('/config', wrap(async () => ({
+api.get('/config', wrap(async () => {
+  const live = await bands.refreshBands();
+  return {
   escrow_mode: config.escrowMode,
   pay_window_min: config.payWindowMin,
   pay_grace_min: config.payGraceMin,
@@ -53,7 +56,7 @@ api.get('/config', wrap(async () => ({
   networks: Object.entries(NETWORKS).map(([k, v]) => ({ id: k, label: v.label, fee: v.fee, auto: k === config.escrowNetwork })),
   withdraw_fee: config.withdrawFee,
   lock_fee: config.lockFee,
-  bands: { diaspora: [133, 136], public: [137, 145], business_month: config.businessMonth },
+  bands: { diaspora: live.diaspora, public: live.public, bank: live.bank, business_month: config.businessMonth },
   match_lock_min: config.matchLockMin,
   site_url: config.siteUrl,
   onramp: onramp.ready() ? { provider: 'transak', test: config.transakEnv === 'STAGING' } : null,
@@ -64,9 +67,14 @@ api.get('/config', wrap(async () => ({
   departments: users.DEPARTMENTS,
   response_mins: users.RESPONSE_MINS,
   provider_alerts: await providers.alerts(),
-})));
+  };
+}));
 
-api.get('/rates', wrap(async () => rates.board()));
+api.get('/rates', wrap(async () => {
+  const b = await rates.board();
+  const live = await bands.refreshBands();
+  return { ...b, diaspora: live.diaspora, public: live.public };
+}));
 
 // ---------- auth ----------
 // Ask for a code. Sign up: phone + email. Log in: phone OR email (whichever the person remembers).

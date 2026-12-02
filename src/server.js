@@ -1,6 +1,7 @@
 import { buildApp } from './app.js';
 import { config } from './config.js';
 import { startWorker } from './worker.js';
+import { refreshBands } from './bands.js';
 
 if (!['MOCK', 'EVM'].includes(config.escrowMode)) {
   console.error('ESCROW_MODE must be EVM.');
@@ -30,3 +31,4 @@ if (config.tokenSecret === 'dev-only-secret') console.warn('Warning: using the d
 
 buildApp().listen(config.port, () => console.log(`Ayiti P2P marketplace on http://localhost:${config.port} (${config.escrowMode} escrow)`));
 startWorker();
+refreshBands().catch(() => {});

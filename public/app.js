@@ -4,6 +4,7 @@ const $ = (s) => document.querySelector(s);
 try { const r = new URLSearchParams(location.search).get('ref'); if (r) localStorage.setItem('ref', r.replace(/[^A-Za-z0-9]/g, '').slice(0, 12)); } catch {} // invited by a friend
 let lang = (() => { try { return localStorage.getItem('lang'); } catch { return null; } })() || 'ht'; // Kreyòl first: this is for Haiti
 const t = (s) => (window.I18N[lang] && window.I18N[lang][s]) || s;
+const tf = (s, map) => Object.entries(map || {}).reduce((a, [k, v]) => a.split('{' + k + '}').join(String(v)), t(s));
 function h(tag, attrs = {}, ...kids) {
   const el = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs || {})) {
@@ -554,7 +555,9 @@ function marketCalc(getBest) {
     const ayiti = Math.round((arrived - sellable) * 1e6) / 1e6;
     const targetHtg = target * bankRate;
     const need = targetHtg / sellable;
-    const lo = 133, hi = 136;
+    const dBand = (cfg.bands && cfg.bands.diaspora) || [134, 136];
+    const pBand = (cfg.bands && cfg.bands.public) || [137, 145];
+    const lo = dBand[0], hi = dBand[1], plo = pBand[0], phi = pBand[1];
     const post = Math.min(hi, Math.max(lo, need));
     const family = Math.round(sellable * post);
     const lines = [
@@ -569,11 +572,11 @@ function marketCalc(getBest) {
     ];
     if (need > hi) {
       const needWallet = Math.ceil(((targetHtg / hi) * (1 + fee) + net.fee) * 100) / 100;
-      lines.push(h('p', { class: 'mute small' }, t('A diaspora ad stops at 136.') + ' ' + t('Send at least') + ' ' + nfmt(needWallet, 2) + ' USDT.'));
+      lines.push(h('p', { class: 'mute small' }, tf('A diaspora ad stops at {hi}.', { hi }) + ' ' + t('Send at least') + ' ' + nfmt(needWallet, 2) + ' USDT.'));
     } else if (need < lo) {
-      lines.push(h('p', { class: 'mute small' }, t('The lowest diaspora price is 133, so the family receives a little more.')));
+      lines.push(h('p', { class: 'mute small' }, tf('The lowest diaspora price today is {lo}, so the family receives a little more.', { lo })));
     }
-    lines.push(h('p', { class: 'mute small' }, t('Diaspora prices stay between 133 and 136. The public sees 137 to 145.') + ' ' + t('The lock fee does not reduce the gourdes.') + (netId !== 'ARBITRUM' ? ' ' + t('The app settles on Arbitrum today.') : '')));
+    lines.push(h('p', { class: 'mute small' }, tf('Diaspora prices stay between {lo} and {hi}. The public sees {plo} to {phi}.', { lo, hi, plo, phi }) + ' ' + t('The lock fee does not reduce the gourdes.') + (netId !== 'ARBITRUM' ? ' ' + t('The app settles on Arbitrum today.') : '')));
     out.replaceChildren(...lines);
   }
   function paintTrade() {
@@ -616,7 +619,7 @@ function marketCalc(getBest) {
   const el = h('div', { class: 'card mk-calc' },
     h('div', { class: 'mk-ch' }, icon('calc'), h('h3', {}, t('Send calculator'))), seg, fields, quick, out);
   paint();
-  return { el, repaint: paint, setRates: (b) => { bank = b.usd; band = b.usdt_band || band; paint(); } };
+  return { el, repaint: paint, setRates: (b) => { bank = b.usd; band = b.usdt_band || band; if (b.diaspora) cfg.bands = { ...(cfg.bands || {}), diaspora: b.diaspora, public: b.public || (cfg.bands && cfg.bands.public), bank: b.usd }; paint(); } };
 }
 
 // Rates: the bank dollar, the USDT street price (a plus for people sending money), and other countries against the dollar.
@@ -1819,7 +1822,7 @@ async function businessCard(u) {
       me = await api('GET', '/me'); toast('Profile saved.'); route();
     }) }, 'Save my profile'),
     u.business_status === 'APPROVED' ? h('div', { class: 'feebox' },
-      h('p', {}, t('Pay 5 USDT a month to see the diaspora prices, 133 to 136, before everyone else.')),
+      h('p', {}, tf('Pay {fee} USDT a month to see the diaspora prices, {lo} to {hi}, before everyone else.', { fee: (cfg.bands && cfg.bands.business_month) || 5, lo: (cfg.bands && cfg.bands.diaspora && cfg.bands.diaspora[0]) || 134, hi: (cfg.bands && cfg.bands.diaspora && cfg.bands.diaspora[1]) || 136 })),
       h('p', { class: 'mute small' }, u.wholesale ? t('Paid until') + ' ' + new Date(u.business_paid_until).toLocaleDateString() : t('Not paid this month.')),
       h('button', { class: 'btn', type: 'button', onclick: act(async () => { await api('POST', '/me/business/fee', {}); me = await api('GET', '/me'); toast(t('Paid. You can see the diaspora prices.')); route(); }) }, t('Pay 5 USDT for 30 days'))) : null);
 }

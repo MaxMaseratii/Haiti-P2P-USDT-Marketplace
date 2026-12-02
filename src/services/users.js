@@ -9,6 +9,7 @@ import { isBlocked, screenUser, addBlock } from './screening.js';
 import { namesMatch } from './names.js';
 import { isMock, config } from '../config.js';
 import * as evm from '../escrow-evm.js';
+import { publicMin, publicMax } from '../bands.js';
 
 export async function signup({ phone, full_name, email = null, accept_terms = false, ref = null }) {
   checkPhone(phone);
@@ -56,7 +57,7 @@ export const publicUser = (u) => ({
 
 export async function setBook(user, book) {
   if (!['DIASPORA', 'PUBLIC'].includes(book)) throw bad('Pick Diaspora or Public.');
-  if (book === 'DIASPORA' && user.business_status === 'APPROVED') throw bad('A Commercial Seller sells on the public prices, 137 to 145. Use another account to send as diaspora.');
+  if (book === 'DIASPORA' && user.business_status === 'APPROVED') throw bad(`A Commercial Seller sells on the public prices, ${publicMin} to ${publicMax}. Use another account to send as diaspora.`);
   await q('UPDATE users SET book=$2 WHERE id=$1', [user.id, book]);
   return { book };
 }

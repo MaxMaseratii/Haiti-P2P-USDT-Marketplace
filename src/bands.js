@@ -1,16 +1,57 @@
 import { bad } from './errors.js';
+import * as rates from './services/rates.js';
 
-// Two books, so the cheap diaspora price cannot climb into the street price.
-// Diaspora (people sending): 133 to 136. That covers the fees and the exact dollars at the bank rate.
-// Everyone else, selling on to the public: 137 to 145.
-// A Commercial Seller who pays 5 USDT for the month sees the diaspora book first.
-export const diasporaMin = 133;
+// Three places to stand, so the USDT price cannot climb until the market breaks.
+// Diaspora (people who already hold USDT): from today's fee-cover price up to 136.
+// That floor follows the bank rate each day, so the family receives the exact dollars.
+// The ceiling stays at 136. It does not follow the street.
+// Commercial Sellers pay 5 USDT for 30 days and see that low book first. They resell higher.
+// Everyone else posts and sees only 137 to 145.
 export const diasporaMax = 136;
 export const publicMin = 137;
 export const publicMax = 145;
 
+// Binance convert is about 1.725%. The Ayiti fee is 0.5%. Both sit inside the dollars.
+// 1.01725 * 1.005 = 1.02233625. Round the bank rate up so the family is not short.
+export const COVER = 1.01725 * 1.005;
+
+const FALLBACK_BANK = 130.8406;
+
+export function floorFromBank(bank) {
+  const b = Number(bank);
+  const rate = b >= 100 && b <= 170 ? b : FALLBACK_BANK;
+  const n = Math.ceil(rate * COVER - 1e-9);
+  return Math.min(diasporaMax, n);
+}
+
+let liveBank = FALLBACK_BANK;
+let liveMin = floorFromBank(liveBank);
+
+export function snapshot() {
+  return {
+    bank: liveBank,
+    diasporaMin: liveMin,
+    diasporaMax,
+    publicMin,
+    publicMax,
+    diaspora: [liveMin, diasporaMax],
+    public: [publicMin, publicMax],
+  };
+}
+
+export async function refreshBands() {
+  try {
+    const b = await rates.board();
+    if (b && Number(b.usd) > 0) {
+      liveBank = Number(b.usd);
+      liveMin = floorFromBank(liveBank);
+    }
+  } catch { /* keep the last rate */ }
+  return snapshot();
+}
+
 export const bandFor = (user) => (user?.book === 'DIASPORA'
-  ? { name: 'DIASPORA', min: diasporaMin, max: diasporaMax }
+  ? { name: 'DIASPORA', min: liveMin, max: diasporaMax }
   : { name: 'PUBLIC', min: publicMin, max: publicMax });
 
 export const seesWholesale = (user) => !!(user && user.business_status === 'APPROVED'

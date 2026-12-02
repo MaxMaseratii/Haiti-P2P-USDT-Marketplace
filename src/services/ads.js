@@ -100,7 +100,14 @@ export async function listAds({ side, asset, pay_type, min_htg, business } = {},
   if (pay_type && ['MONCASH', 'NATCASH', 'BANK'].includes(pay_type)) add('? = ANY(a.pay_types)', pay_type);
   if (min_htg && /^\d{1,12}(\.\d{1,2})?$/.test(String(min_htg))) add('a.max_order_htg >= ?', min_htg);
   if (business) where.push("u.business_status = 'APPROVED'"); // Commercial Sellers only
-  if (!seesWholesale(viewer)) add('a.price_htg >= ?', publicMin); // the public book starts at 137
+  if (!seesWholesale(viewer)) {
+    args.push(publicMin);
+    const p = '$' + args.length;
+    if (viewer?.id) {
+      args.push(viewer.id);
+      where.push(`(a.price_htg >= ${p} OR a.user_id = $${args.length})`);
+    } else where.push(`a.price_htg >= ${p}`);
+  }
   // Best price first: buyers want the lowest SELL price, sellers want the highest BUY price.
   const order = side === 'BUY' ? 'a.price_htg DESC' : 'a.price_htg ASC';
   const r = await q(

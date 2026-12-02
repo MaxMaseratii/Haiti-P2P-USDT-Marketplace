@@ -667,6 +667,11 @@ async function marketView(app) {
 }
 
 // Trust badges for a trader. Real numbers only: a new trader is shown as new, never with a made-up score.
+// Where the seller is. Outside Haiti shows the city and country they wrote (London, UK), not "Diaspora".
+function placeText(a) {
+  if (a.department === 'Diaspora') return a.area || L3({ en: 'Outside Haiti', fr: 'Hors d\'Haïti', ht: 'Andeyò Ayiti' });
+  return (a.area ? a.area + ', ' : '') + a.department;
+}
 function repBadges(a, noLoc) {
   const out = [];
   const trades = a.trades || 0, pct = a.completion_pct;
@@ -679,7 +684,7 @@ function repBadges(a, noLoc) {
   if (trades > 0 && pct != null) out.push(b('', null, pct + '% completed'));
   if (a.avg_release_min != null) out.push(b('', 'clock', 'releases in ~' + (a.avg_release_min < 1 ? '1' : a.avg_release_min) + ' min'));
   else if (a.response_min) out.push(b('', 'clock', (({ ht: 'reponn nan ~', fr: 'répond en ~' })[lang] || 'replies in ~') + a.response_min + ' min'));
-  if (a.department && !noLoc) out.push(b('loc', 'pin', (a.area ? a.area + ', ' : '') + a.department));
+  if (a.department && !noLoc) out.push(b('loc', 'pin', placeText(a)));
   if (!trades) out.push(h('span', { class: 'badge new' }, 'New trader'));
   if (a.no_locks > 0) out.push(b('warnb', 'warn', a.no_locks + ' ' + t(a.no_locks === 1 ? 'missed lock' : 'missed locks')));
   return h('div', { class: 'badges' }, out);
@@ -734,7 +739,7 @@ async function publicProfileView(app, id) {
         p.name.includes(' · ') ? h('div', { class: 'pp-role' }, p.name.split(' · ').slice(1).join(' · ')) : null,
         repBadges(p, true),
         h('div', { class: 'pp-meta' },
-          p.department ? h('span', {}, '📍 ' + (p.area ? p.area + ', ' : '') + p.department) : null,
+          p.department ? h('span', {}, (p.department === 'Diaspora' ? '🌍 ' : '📍 ') + placeText(p)) : null,
           p.response_min ? h('span', {}, '⏱ ' + t('Replies in about') + ' ' + SLA(p.response_min)) : null,
           h('span', {}, '📅 ' + t('Member since') + ' ' + since)),
         p.bio ? h('p', { class: 'pp-bio' }, p.bio) : null,
@@ -1743,8 +1748,14 @@ async function businessCard(u) {
   role.addEventListener('change', () => paintName());
   pub.addEventListener('input', () => paintName());
   const bio = h('textarea', { rows: 3, maxlength: 300, placeholder: 'Tell buyers why to trade with you: your hours, how fast you answer, your experience. No phone numbers or links.' }, u.bio || '');
-  const dep = h('select', {}, h('option', { value: '' }, '—'), (cfg.departments || []).map((d) => h('option', { value: d, selected: d === u.department }, d)));
-  const area = h('input', { value: u.area || '', maxlength: 60, placeholder: 'City or area, e.g. Delmas, Cap-Haïtien, Miami' });
+  const OUT = L3({ en: '🌍 Outside Haiti', fr: '🌍 Hors d\'Haïti', ht: '🌍 Andeyò Ayiti' });
+  const dep = h('select', {}, h('option', { value: '' }, '—'), (cfg.departments || []).map((d) => h('option', { value: d, selected: d === u.department }, d === 'Diaspora' ? OUT : d)));
+  const area = h('input', { value: u.area || '', maxlength: 60 });
+  const areaLbl = h('label', {});
+  const paintArea = () => { const out = dep.value === 'Diaspora';
+    areaLbl.textContent = out ? L3({ en: 'City and country', fr: 'Ville et pays', ht: 'Vil ak peyi' }) : t('City or area');
+    area.placeholder = out ? L3({ en: 'e.g. London, UK · Miami, USA · Paris, France', fr: 'ex. Londres, Royaume-Uni · Miami, USA · Paris, France', ht: 'egzanp London, UK · Miami, USA · Pari, Frans' }) : t('City or area, e.g. Delmas, Cap-Haïtien, Miami'); };
+  dep.addEventListener('change', paintArea); paintArea();
   const face = h('div', { class: 'avwrap' }, avatarEl(u.id, u.display_name || u.full_name, u.has_avatar, 'xl'));
   let cover; // undefined = no change, data URL = new, null = remove
   const coverBox = h('div', { class: 'coverbox' + (u.has_cover ? ' has' : '') }, u.has_cover ? h('img', { src: '/api/cover/' + u.id + '?v=' + Date.now(), alt: '' }) : h('span', {}, t('Your cover photo: your shop, your logo, your city')));
@@ -1780,7 +1791,7 @@ async function businessCard(u) {
       h('div', { class: 'gactions' }, h('label', { class: 'btn sm filebtn' }, pick(true), 'Take a selfie'), h('label', { class: 'btn alt sm filebtn' }, pick(false), 'Choose a photo')))),
     h('label', {}, t('Name people see')), nameChips, pub, roleRow, namePrev,
     h('label', {}, 'About you'), bio,
-    h('div', { class: 'row' }, h('div', {}, h('label', {}, 'Department'), dep), h('div', {}, h('label', {}, 'City or area'), area)),
+    h('div', { class: 'row' }, h('div', {}, h('label', {}, L3({ en: 'Department or country', fr: 'Département ou pays', ht: 'Depatman oswa peyi' })), dep), h('div', {}, areaLbl, area)),
     h('label', {}, 'How fast do you usually answer an order?'), chips,
     h('button', { class: 'btn big-btn', onclick: act(async () => {
       await api('PUT', '/me/profile', { display_name: shownName(), bio: bio.value, avatar: photo, ...(cover !== undefined ? { cover } : {}), department: dep.value || null, area: area.value, response_min: rmin });

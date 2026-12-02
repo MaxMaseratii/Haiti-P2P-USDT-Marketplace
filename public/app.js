@@ -209,8 +209,14 @@ function renderNav() {
     chip, menu);
 
   // ---- the side menu (computer) ----
-  const item = (key, ic, label, fn) => h('button', { type: 'button', class: curKey === key ? 'on' : '', onclick: fn || (() => go(key)) }, icon(ic), h('span', {}, t(label)));
+  const item = (key, ic, label, fn) => h('button', { type: 'button', class: curKey === key ? 'on' : '', title: t(label), onclick: fn || (() => go(key)) }, icon(ic), h('span', {}, t(label)));
+  // The menu can shrink to icons. Staff and admin start with it open; your choice is remembered.
+  let mini = null; try { mini = localStorage.getItem('sideMini'); } catch {}
+  const isMini = mini == null ? !(staff || u.role === 'ADMIN') : mini === '1';
+  document.body.classList.toggle('side-mini', isMini);
   side.append(
+    h('button', { type: 'button', class: 'stoggle', title: t(isMini ? 'Open the menu' : 'Shrink the menu'), 'aria-label': t(isMini ? 'Open the menu' : 'Shrink the menu'),
+      onclick: () => { try { localStorage.setItem('sideMini', isMini ? '0' : '1'); } catch {} route(); } }, isMini ? '»' : '«'),
     h('a', { class: 'sbrand', href: '#welcome', title: t('Home page') }, h('span', { class: 'logo' }, h('svg', {})), h('span', {}, 'Ayiti P2P', h('small', {}, 'P2P · USDT · USDC'))),
     h('div', { class: 'slabel' }, t('Menu')),
     h('nav', { class: 'snav' },

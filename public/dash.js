@@ -55,11 +55,28 @@ async function accountHome(app) {
       h('div', {}, h('span', {}, icon('lock'), ' ', h('span', {}, 'Locked (kadnase)')), h('b', {}, mask(money(locked)))),
       h('div', {}, h('span', {}, 'Available'), h('b', {}, mask(money(avail))))));
 
-  const qa = (ic, label, fn, cls = '') => h('button', { type: 'button', class: 'dqa ' + cls, onclick: fn }, h('span', { class: 'dqi' }, icon(ic)), h('span', {}, label));
-  const quick = h('div', { class: 'dqas' },
+  // One row of equal buttons: money in and out, then the market. Same size, same line.
+  const postAd = (side) => () => { window.__adForm = true; window.__adSide = side; go('ads'); };
+  const qa = (ic, label, fn) => h('button', { type: 'button', class: 'dqa', onclick: fn }, h('span', { class: 'dqi' }, icon(ic)), h('span', { class: 'dql' }, label));
+  const quick = h('div', { class: 'dqas' }, ...(u.entrepreneur ? [
     qa('download', 'Deposit', () => go('deposit')),
     qa('inbox', 'Receive', () => go('receive')),
-    qa('upload', 'Withdraw', () => go('withdraw')));
+    qa('upload', 'Withdraw', () => go('withdraw')),
+    qa('coins', t('Sell USDT'), postAd('SELL')),
+    qa('plus', t('Buy USDT'), postAd('BUY')),
+    qa('megaphone', t('Ads'), () => go('ads')),
+    qa('chart', 'MarketPlace', () => { window.__mkAll = true; go('market'); }),
+    qa('users', t('Affiliate'), () => go('invite')),
+  ] : [
+    qa('send', t('Get gourdes'), () => go('send')),
+    qa('download', 'Deposit', () => go('deposit')),
+    qa('upload', 'Withdraw', () => go('withdraw')),
+    qa('bank', t('Payment accounts'), () => go('receive')),
+    u.book === 'DIASPORA' ? qa('receipt', t('My exchanges'), () => go('ads')) : qa('plus', t('Buy USDT'), () => { marketSide = 'SELL'; go('market'); }),
+    qa('chart', 'MarketPlace', () => go('market')),
+    qa('building', t('Entrepreneur'), () => go('profile/business')),
+    qa('users', t('Affiliate'), () => go('invite')),
+  ]));
 
   // My orders, right on the dashboard: the ones waiting for me first.
   const isTurn = (o) => (o.buyer_id === u.id && o.state === 'AWAITING_PAYMENT') || (o.seller_id === u.id && o.state === 'PAID_CLAIMED');
@@ -90,32 +107,34 @@ async function accountHome(app) {
       h('span', { class: 'pill ' + (a.status === 'ACTIVE' ? 'good' : 'warn') }, a.status === 'ACTIVE' ? 'Active' : 'Paused')))) : null,
     live.length ? null : h('p', { class: 'mute small' }, t('Use "Sell USDT/USDC" or "Buy USDT/USDC" above to post one.')));
 
-  // Account safety at a glance.
   const pms = me.payment_methods.filter((p) => !p.linked && p.verified);
-  const extra = (links.mine || []).filter((l) => l.status === 'ACTIVE').length;
-  const sitem = (ic, title, text, ok, fn, todo) => h('button', { type: 'button', class: 'sitem', onclick: fn },
-    h('span', { class: 'sic ' + (ok ? 'ok' : 'warn') }, icon(ic)), h('span', { class: 'om' }, h('b', {}, title), h('small', {}, text)),
-    ok ? h('span', { class: 'dstat ok' }, h('i'), 'Done') : h('span', { class: 'dstat warn' }, h('i'), todo || 'To do'));
-  const sec = dcard('Account security', null, null,
-    sitem('id', 'ID check', u.tier >= 1 ? 'Your identity is verified.' : 'Needed before your first swap. Takes 3 minutes.', u.tier >= 1, () => go('profile')),
-    sitem('lock', 'Password', u.has_password ? 'You can log in with your password.' : 'Add a password to log in faster.', !!u.has_password, () => go('profile/password'), 'Add'),
-    sitem('wallet', 'My wallet', u.wallet_addr ? short(u.wallet_addr) : 'Only if you sell. Buyers receive at any address they write. No wallet needed.', !!u.wallet_addr, () => go('deposit'), 'Connect'),
-    sitem('bank', 'Payment accounts', pms.length ? pms.length + ' MonCash / NatCash / Bank' : 'Add where you receive gourdes.', pms.length > 0, () => go('receive'), 'Add'),
-    sitem('link', 'Extra accounts', extra ? String(extra) : 'Receive gourdes into more accounts.', true, () => go('linked')));
+  // What is left to do: only the steps not done yet. When all is done, the card goes away.
+  const todo = [
+    [u.tier >= 1, 'id', t('Check my ID'), t('Once, 2 minutes.'), () => go('profile')],
+    [!!u.about_ok, 'user', t('About you'), t('Country, city, date of birth.'), () => aboutModal(() => route())],
+    [pms.length > 0, 'bank', t('Add where you receive gourdes'), 'MonCash / NatCash / ' + t('Bank'), () => go('receive')],
+    [!!u.wallet_addr, 'wallet', t('Connect my wallet'), t('Binance Wallet is the easiest.'), () => go('deposit')],
+    [!!u.has_password, 'lock', t('Add a password'), t('Log in faster.'), () => go('profile/password')],
+    [!!u.has_avatar, 'camera', t('Add my photo'), t('People trust a real face.'), () => go('profile')],
+    ...(u.entrepreneur ? [[!!u.display_name && !!u.bio, 'building', t('Finish my business profile'), t('Buyers check it before they exchange.'), () => go('profile/business')]] : []),
+  ];
+  const left = todo.filter((x) => !x[0]);
+  const todoCard = left.length ? h('div', { class: 'card dtodo' },
+    h('div', { class: 'dtodo-h' }, h('b', {}, t('Left to do')), h('span', { class: 'dtodo-n' }, (todo.length - left.length) + ' / ' + todo.length),
+      h('div', { class: 'meter-bar' }, h('i', { style: 'width:' + Math.round(100 * (todo.length - left.length) / todo.length) + '%' }))),
+    h('div', { class: 'dtodo-l' }, left.map(([, ic, title, sub, fn]) => h('button', { type: 'button', class: 'dtask', onclick: fn },
+      h('span', { class: 'dtask-i' }, icon(ic)), h('span', { class: 'om' }, h('b', {}, title), h('small', {}, sub)), h('span', { class: 'ftgo' }, '›'))))) : null;
 
-  const allSafe = u.tier >= 1 && !!u.has_password && pms.length > 0;
-  // Tablo: the calculator first, then what is waiting, then the account. Nothing twice.
-  const affLine = h('button', { type: 'button', class: 'card dline', onclick: () => go('invite') }, h('span', { class: 'dl-ic' }, icon('users')),
-    h('span', { class: 'om' }, h('b', {}, t('Affiliate')), h('small', {}, t('Invite friends. You earn on their first order. It pays your fee.'))), h('span', { class: 'ftgo' }, '›'));
+  // Tablo: balance, one row of buttons, what is left to do, then orders, ads and the calculator.
+  const resume = sendResumeCard();
   app.append(
     Object.assign(pageHead(h('span', {}, h('span', {}, 'Hello'), ', ' + first)), { className: 'phead home' }),
-    u.entrepreneur ? bizCard() : sendCalcCard(),
-    ...(sendResumeCard() ? [sendResumeCard()] : []),
     ...(check ? [check] : []),
-    fourTiles(),
-    h('div', { class: 'dgrid' },
-      h('div', { class: 'dcol' }, ordersCard, ...(u.entrepreneur ? [adsCard] : [])),
-      h('div', { class: 'dcol' }, bal, quick, affLine, ...(allSafe ? [] : [sec]))));
+    bal, quick,
+    ...(resume ? [resume] : []),
+    ...(todoCard ? [todoCard] : []),
+    u.entrepreneur ? h('div', { class: 'dgrid' }, h('div', { class: 'dcol' }, ordersCard, adsCard), h('div', { class: 'dcol' }, bizCard()))
+      : h('div', { class: 'dgrid even' }, h('div', { class: 'dcol' }, sendCalcCard()), h('div', { class: 'dcol' }, ordersCard)));
 }
 
 // ---------- all my orders ----------

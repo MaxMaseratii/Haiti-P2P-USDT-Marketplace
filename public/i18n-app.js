@@ -962,8 +962,8 @@
     "Buy the USDT in Binance with your card, deposit it, then post. Your family receives the exact dollars.": ["Achte USDT nan Binance ak kat ou, depoze l, epi poste. Fanmi ou resevwa dola egzak yo.", "Achetez les USDT sur Binance avec votre carte, déposez-les, puis publiez. Votre famille reçoit le montant exact en dollars."],
     "I am an entrepreneur": ["Mwen se yon antreprenè", "Je suis entrepreneur"],
     "Entrepreneur: you can buy and sell.": ["Antreprenè: ou ka achte epi vann.", "Entrepreneur : vous pouvez acheter et vendre."],
-    "I only send to my family": ["Mwen voye sèlman bay fanmi mwen", "J’envoie seulement à ma famille"],
-    "You only send to your family.": ["Ou voye sèlman bay fanmi ou.", "Vous envoyez seulement à votre famille."],
+    "I only send to my family": ["Se pou fanmi mwen sèlman", "Seulement pour ma famille"],
+    "You only send to your family.": ["Se pou fanmi ou sèlman.", "Seulement pour votre famille."],
     "Buy USDT in Binance with your card, then deposit it here.": ["Achte USDT nan Binance ak kat ou, epi depoze l isit.", "Achetez des USDT sur Binance avec votre carte, puis déposez-les ici."],
     "Only Arbitrum is open today. Do not send on another network: the USDT can be lost.": ["Se Arbitrum sèlman ki ouvri jodi a. Pa voye sou yon lòt rezo: USDT a ka pèdi.", "Seul Arbitrum est ouvert aujourd’hui. N’envoyez pas sur un autre réseau : les USDT peuvent être perdus."],
     "Send to your family": ["Voye bay fanmi ou", "Envoyez à votre famille"],
@@ -1310,6 +1310,8 @@
 
   // Text that has numbers or names inside. [English pattern, Kreyòl, Français]. $1, $2 … are the parts that change.
   const P = [
+    ['^Sell ads: your price, up to (.+) gourdes\\. Buy ads: from (.+) to (.+)\\.$', 'Anons vann: pri pa w, jiska $1 goud. Anons achte: $2 rive $3.', 'Annonces de vente : votre prix, jusqu\'à $1 gourdes. Annonces d\'achat : de $2 à $3.'],
+    ['^Offers from abroad come in at (.+)\\. You see them first, then everyone\\. You sell at your price, up to (.+)\\.$', 'Òf ki soti aletranje yo rive a $1. Ou wè yo an premye, apre sa tout moun. Ou vann nan pri pa w, jiska $2.', 'Les offres de l\'étranger arrivent à $1. Vous les voyez d\'abord, puis tout le monde. Vous vendez à votre prix, jusqu\'à $2.'],
     ['^(.+) is online\\. Start your reserved order: (.+)$', '$1 konekte. Kòmanse lòd ou rezève a: $2', '$1 est en ligne. Démarrez votre commande réservée : $2'],
     ['^(.+) reserved on your ad\\. We tell them when you are online\\.$', '$1 rezève sou anons ou. N ap di yo lè ou konekte.', '$1 réservé sur votre annonce. Nous les prévenons quand vous êtes en ligne.'],
     ['^You are going to (.+)$', 'W ap ale sou $1', 'Vous allez sur $1'],

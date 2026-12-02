@@ -71,8 +71,41 @@ window.addEventListener('hashchange', route);
 $('#lang').value = lang;
 $('#lang').addEventListener('change', (e) => { lang = e.target.value; localStorage.setItem('lang', lang); window.HelpBot && HelpBot.reset(); route(); });
 
+// ---------- page events for the owner insights (page shown, time on it, a few clicks) ----------
+// A random visitor id, the page name, and the logged-in person. Sent in small batches; never blocks the app.
+const TK = { q: [], page: null, since: 0, timer: null };
+const tkAnon = (() => { try { let a = localStorage.getItem('tkA'); if (!a) { a = Math.random().toString(36).slice(2) + Date.now().toString(36); localStorage.setItem('tkA', a); } return a; } catch { return 'x'; } })();
+function tkFlush(beacon) {
+  if (!TK.q.length) return;
+  const body = JSON.stringify({ a: tkAnon, e: TK.q.splice(0, 25) });
+  try {
+    if (beacon && navigator.sendBeacon && !token) { navigator.sendBeacon('/api/t', new Blob([body], { type: 'application/json' })); return; }
+    fetch('/api/t', { method: 'POST', keepalive: true, headers: { 'content-type': 'application/json', ...(token ? { authorization: 'Bearer ' + token } : {}) }, body }).catch(() => {});
+  } catch {}
+}
+function track(k, p, d, ms) { TK.q.push({ k, p, d, ms }); clearTimeout(TK.timer); if (TK.q.length >= 10) tkFlush(); else TK.timer = setTimeout(tkFlush, 8000); }
+window.track = track;
+function tkPage(name) {
+  const now = Date.now();
+  if (TK.page && TK.page !== name && !document.hidden) track('time', TK.page, null, now - TK.since);
+  if (TK.page !== name) { TK.page = name; TK.since = now; track('view', name); }
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { if (TK.page) track('time', TK.page, null, Date.now() - TK.since); tkFlush(true); }
+  else TK.since = Date.now();
+});
+// Where the visitor came from: once per browser session.
+try {
+  if (!sessionStorage.getItem('tkL')) {
+    sessionStorage.setItem('tkL', '1');
+    const qs = new URLSearchParams(location.search), r = document.referrer ? new URL(document.referrer).hostname : '';
+    track('land', 'site', { src: qs.get('utm_source') || (r && r !== location.hostname ? r : ''), ref: qs.get('ref') ? 'affiliate' : '', camp: qs.get('utm_campaign') || '' });
+  }
+} catch {}
+
 async function route() {
   stopTimer();
+  tkPage((location.hash || '#home').slice(1).split('/')[0] || 'home');
   // Each draw gets its own box. If a newer draw starts, the old one writes into a box nobody sees.
   const app = h('div', { class: 'view' }); $('#app').replaceChildren(app);
   if (!cfg.escrow_mode) cfg = await fetch('/api/config').then((r) => r.json()).catch(() => ({}));
@@ -594,7 +627,7 @@ async function marketView(app) {
   let kind = marketSide === 'BUY' || noBuy ? 'BUY' : (window.__mkAll ? '' : 'SELL'); window.__mkAll = false;
   const seg = h('div', { class: 'mk-kinds' });
   const paintSeg = () => seg.replaceChildren(...[['', 'All ads'], ['SELL', 'Sellers'], ['BUY', 'Buyers']].map(([k, label]) =>
-    h('button', { type: 'button', class: 'schip' + (k === kind ? ' on' : ''), onclick: () => { kind = k; if (k) marketSide = k; paintSeg(); load(); } }, t(label))));
+    h('button', { type: 'button', class: 'schip' + (k === kind ? ' on' : ''), onclick: () => { kind = k; if (k) marketSide = k; track('act', 'market', { a: 'mk_filter', v: k || 'ALL' }); paintSeg(); load(); } }, t(label))));
   const adRow = (a) => {
     const sell = a.side === 'SELL';
     const act1 = a.owner_id === u.id ? h('span', { class: 'mute' }, t('your ad'))
@@ -2111,7 +2144,95 @@ async function referralsCard() {
         h('td', {}, h('button', { class: 'btn good', onclick: act(async () => { await api('POST', `/admin/referrals/${x.referrer_id}/paid`); route(); }) }, 'Sent')))))) : h('p', { class: 'mute' }, 'Nobody is waiting.'));
 }
 
-async function adminView(app) {
+// ---------- Owner insights: who uses the app, where they spend time, what they look for, who to nudge ----------
+async function adminView(app, part) {
+  part = ['insights', 'nudge', 'settings'].includes(part) ? part : 'insights';
+  app.append(h('div', { class: 'ins-head' },
+    h('div', {}, h('h1', {}, 'Owner dashboard'), h('p', { class: 'mute' }, 'Live numbers from Ayiti P2P. Use them to decide your next ads.')),
+    h('div', { class: 'ins-tabs' }, [['insights', 'chart', 'Insights'], ['nudge', 'bell', 'Nudge people'], ['settings', 'gear', 'Settings']].map(([k, ic, l]) =>
+      h('button', { type: 'button', class: k === part ? 'on' : '', onclick: () => go('admin/' + k) }, icon(ic), h('span', {}, l))))));
+  if (part === 'settings') return adminSettings(app);
+  const d = await api('GET', '/admin/insights');
+  if (part === 'nudge') return app.append(nudgeCards(d));
+  return app.append(insightsBody(d));
+}
+const nf0 = (n) => Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 0 });
+const nf2 = (n) => Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 2 });
+// A small bar chart drawn with plain boxes (works on any phone).
+function bars(rows, { key = 'k', val = 'n', color = '#0F6B4F', fmt = nf0, vertical = false } = {}) {
+  const max = Math.max(1, ...rows.map((r) => Number(r[val]) || 0));
+  if (vertical) return h('div', { class: 'vbars' }, rows.map((r) => h('div', { class: 'vb', title: r[key] + ': ' + fmt(r[val]) },
+    h('i', { style: `height:${Math.max(2, (100 * (Number(r[val]) || 0)) / max)}%;background:${color}` }), h('small', {}, r[key]))));
+  return h('div', { class: 'hbars' }, rows.length ? rows.map((r) => h('div', { class: 'hb' },
+    h('span', { class: 'hb-k' }, r[key]), h('span', { class: 'hb-t' }, h('i', { style: `width:${(100 * (Number(r[val]) || 0)) / max}%;background:${color}` })), h('b', {}, fmt(r[val]))))
+    : [h('p', { class: 'mute small' }, 'No data yet.')]);
+}
+function kpi(label, value, sub, tone) {
+  return h('div', { class: 'kpi ' + (tone || '') }, h('span', {}, label), h('b', {}, value), sub ? h('small', {}, sub) : null);
+}
+function insightsBody(d) {
+  const u = d.users, m = d.money, a = d.ads, f = d.funnel;
+  const trend = u.prev7 ? Math.round((100 * (u.last7 - u.prev7)) / u.prev7) : null;
+  const sec = (title, sub, ...kids) => h('div', { class: 'card ins-card' }, h('div', { class: 'ins-ch' }, h('h3', {}, title), sub ? h('p', { class: 'mute small' }, sub) : null), ...kids);
+  const steps = [['Signed up', f.signed], ['Answered "About you"', f.about], ['ID checked', f.id_ok], ['Payment account', f.pay], ['Wallet connected', f.wallet], ['Posted or ordered', f.started], ['Finished an exchange', f.done]];
+  const funnel = h('div', { class: 'funnel' }, steps.map(([l, n], i) => h('div', { class: 'fn' },
+    h('div', { class: 'fn-l' }, h('span', {}, l), h('b', {}, nf0(n)), i ? h('small', {}, f.signed ? Math.round((100 * n) / f.signed) + '%' : '') : null),
+    h('div', { class: 'fn-t' }, h('i', { style: `width:${f.signed ? (100 * n) / f.signed : 0}%` })))));
+  const pages = h('div', { class: 'scroll' }, h('table', { class: 'ins-t' }, h('thead', {}, h('tr', {}, ['Page', 'Views', 'People', 'Avg time', 'Total time'].map((x) => h('th', {}, x)))),
+    h('tbody', {}, d.pages.length ? d.pages.map((p) => h('tr', {}, h('td', {}, h('b', {}, PAGE_NAMES[p.k] || p.k)), h('td', {}, nf0(p.views)), h('td', {}, nf0(p.people)),
+      h('td', {}, p.avg_s ? (p.avg_s >= 60 ? Math.floor(p.avg_s / 60) + ' min ' + (p.avg_s % 60) + ' s' : p.avg_s + ' s') : '—'), h('td', {}, p.total_min ? nf0(p.total_min) + ' min' : '—'))) : [h('tr', {}, h('td', { colspan: 5, class: 'mute' }, 'Page data starts now. Come back tomorrow.'))])));
+  return h('div', { class: 'ins' },
+    d.ideas.length ? h('div', { class: 'card ins-ideas' }, h('div', { class: 'ins-ch' }, h('h3', {}, icon('bolt'), ' Ideas for your next ads'), h('p', { class: 'mute small' }, 'Written from today\'s numbers.')),
+      h('ul', {}, d.ideas.map((x) => h('li', {}, x)))) : null,
+    h('div', { class: 'kpis' },
+      kpi('Users', nf0(u.total), nf0(u.verified) + ' ID checked'),
+      kpi('New today', nf0(u.d_today), nf0(u.d_week) + ' this week · ' + nf0(u.d_month) + ' this month', 'good'),
+      kpi('Last 7 days', nf0(u.last7), trend == null ? 'new users' : (trend >= 0 ? '▲ ' : '▼ ') + Math.abs(trend) + '% vs week before', trend != null && trend < 0 ? 'bad' : 'good'),
+      kpi('Online now', nf0(u.online), nf0(u.active_1d) + ' today · ' + nf0(u.active_7d) + ' this week'),
+      kpi('Exchanges done', nf0(m.n_30d) + ' / 30 d', nf0(m.n_today) + ' today · ' + nf0(m.n_7d) + ' in 7 d'),
+      kpi('Volume 30 d', nf2(m.usd_30d) + ' USDT', nf0(m.htg_30d) + ' HTG · avg ' + nf2(m.avg_usd) + ' USDT'),
+      kpi('Fees earned 30 d', nf2(m.fees_30d) + ' USDT', 'all time volume ' + nf2(m.usd_all) + ' USDT', 'good'),
+      kpi('Live ads', nf0(a.sell) + ' sell · ' + nf0(a.buy) + ' buy', (a.best_sell ? 'best sell ' + a.best_sell : 'no seller') + (a.best_buy ? ' · best buy ' + a.best_buy : ''), a.sell ? '' : 'bad'),
+      kpi('Who they are', nf0(u.diaspora) + ' diaspora', nf0(u.entrepreneurs) + ' Entrepreneurs · ' + nf0(u.agents) + ' agents'),
+      kpi('Affiliates', nf0(u.referred) + ' joined by a link', d.refTop[0] ? 'top: ' + d.refTop[0].who + ' (' + d.refTop[0].joined + ')' : '')),
+    h('div', { class: 'ins-grid' },
+      sec('New users, last 30 days', nf0(d.signups.reduce((x, r) => x + r.n, 0)) + ' in all', bars(d.signups.map((r) => ({ k: r.day.slice(3), n: r.n })), { vertical: true })),
+      sec('People using the app each day', 'Visitors and members, last 30 days', bars(d.activity.map((r) => ({ k: r.day.slice(3), n: r.n })), { vertical: true, color: '#5FD4A0' }))),
+    sec('Where people get stuck', 'From sign-up to a finished exchange. The biggest drop is where to help first.', funnel),
+    h('div', { class: 'ins-grid' },
+      sec('Where they live', 'Country they gave', bars(d.countries)),
+      sec('Top cities', null, bars(d.cities, { color: '#00209F' }))),
+    sec('Where they spend time', 'Last 30 days', pages),
+    h('div', { class: 'ins-grid' },
+      sec('What they look for', 'Amounts checked in the Resevwa Goud calculator, 30 days', bars(d.calcs, { color: '#D21034' })),
+      sec('Busiest hours', 'Haiti time, page views over 30 days', bars(Array.from({ length: 24 }, (_, i) => ({ k: String(i), n: (d.hours.find((x) => x.h === i) || {}).n || 0 })), { vertical: true, color: '#0F6B4F' }))),
+    h('div', { class: 'ins-grid' },
+      sec('How they sent money before', (d.survey.yes || 0) + ' yes · ' + (d.survey.no || 0) + ' no' + (d.survey.avg_fee ? ' · they paid about $' + d.survey.avg_fee + ' per $100' : ''),
+        bars(d.companies.map((c) => ({ k: c.k + (c.fee ? ' · $' + c.fee : ''), n: c.n })), { color: '#7a5cff' })),
+      sec('Where visitors come from', 'First visit, 30 days', bars(d.sources))),
+    h('div', { class: 'ins-grid' },
+      sec('Best affiliates', null, bars(d.refTop.map((r) => ({ k: r.who + ' · ' + r.clicks + ' clicks', n: r.joined })), { color: '#0F6B4F' })),
+      sec('MarketPlace filters used', null, bars(d.filters.map((r) => ({ k: ({ ALL: 'All ads', SELL: 'Sellers', BUY: 'Buyers' })[r.k] || r.k, n: r.n })), { color: '#5FD4A0' }))),
+    h('p', { class: 'mute small' }, 'Updated ' + new Date(d.at).toLocaleString() + '. Page data counts from the day this dashboard went live.'));
+}
+const PAGE_NAMES = { home: 'Tablo (dashboard)', market: 'MarketPlace', send: 'Resevwa Goud', ads: 'Ads', orders: 'Orders', order: 'One order', profile: 'Profile', invite: 'Affiliate', deposit: 'Deposit', withdraw: 'Withdraw', receive: 'Payment accounts', welcome: 'Home page (public)', notes: 'Notifications', u: 'Public profile', ad: 'Shared ad', legal: 'Legal', safety: 'Safety', admin: 'Admin', staff: 'Staff', linked: 'Extra accounts', bw: 'Binance connect' };
+function nudgeCards(d) {
+  return h('div', { class: 'ins' },
+    h('div', { class: 'card ins-ideas' }, h('div', { class: 'ins-ch' }, h('h3', {}, icon('bell'), ' Nudge people'),
+      h('p', { class: 'mute small' }, 'Each group gets a note in the app bell. Change the words if you want. Nobody gets more than one reminder every 3 days.'))),
+    ...d.groups.map((g) => {
+      const msg = h('textarea', { rows: 3, maxlength: 300 }, g.msg);
+      return h('div', { class: 'card ins-card ng' },
+        h('div', { class: 'ng-h' }, h('div', {}, h('h3', {}, g.title), h('p', { class: 'mute small' }, g.hint)), h('b', { class: 'ng-n' }, nf0(g.n))),
+        g.sample.length ? h('div', { class: 'ng-s' }, g.sample.map((x) => h('span', { class: 'pill' }, x.who + (x.country ? ' · ' + x.country : '')))) : null,
+        g.n ? h('div', {}, h('label', {}, 'Message (Kreyòl)'), msg,
+          h('div', { class: 'gactions' }, h('button', { type: 'button', class: 'btn good', disabled: !g.ready, onclick: act(async () => {
+            const r = await api('POST', '/admin/nudge', { group: g.id, message: msg.value }); toast('Sent to ' + r.sent + ' people.'); route(); }) }, icon('bell'), ' ', h('span', {}, 'Send to ' + nf0(g.ready) + ' people')),
+          g.ready < g.n ? h('small', { class: 'mute' }, (g.n - g.ready) + ' got a reminder in the last 3 days') : null)) : h('p', { class: 'mute small' }, 'Nobody in this group. 👍'));
+    }));
+}
+
+async function adminSettings(app) {
   const [limits, block, provs, reps] = await Promise.all([api('GET', '/admin/limits'), api('GET', '/admin/blocklist'), api('GET', '/admin/providers'), api('GET', '/admin/reports')]);
   app.append(providersCard(provs), reportsCard(reps), await referralsCard());
   const rows = limits.map((l) => {

@@ -1210,3 +1210,18 @@ test('anyone can add a profile photo; a lock-on-match ad shows when the money is
   await ok('POST', '/wallet/dev-deposit', { asset: 'USDT', amount: '40' }, tk('fnd'));
   assert.equal((await find()).funded, true, 'the USDT is there: ready to lock');
 });
+
+test('owner insights: page events are saved, the dashboard adds them up, nudges reach the right people once', async () => {
+  await ok('POST', '/t', { a: 'visitor1', e: [{ k: 'land', p: 'site', d: { src: 'facebook.com' } }, { k: 'view', p: 'market' }, { k: 'time', p: 'market', ms: 42000 }, { k: 'bad', p: 'x' }] });
+  await ok('GET', '/quote?usd=100');
+  await signup('ins1', '+50937055501', 'Nudge Person');
+  const d = await ok('GET', '/admin/insights', null, tk('admin'));
+  assert.ok(d.users.total >= 1); assert.ok(d.pages.some((p) => p.k === 'market' && p.views >= 1));
+  assert.ok(d.sources.some((s) => s.k === 'facebook.com')); assert.ok(d.calcs.some((c) => c.k === '$100–199'));
+  assert.ok(Array.isArray(d.groups) && d.groups.length >= 5); assert.ok(Array.isArray(d.ideas));
+  assert.equal((await call('GET', '/admin/insights', null, tk('ins1'))).status, 403, 'owner only');
+  const g = d.groups.find((x) => x.id === 'asleep');
+  await ok('POST', '/admin/nudge', { group: 'no_id', message: 'Test reminder' }, tk('admin'));
+  const again = await ok('POST', '/admin/nudge', { group: 'no_id' }, tk('admin'));
+  assert.equal(again.sent, 0, 'not twice in 3 days'); assert.ok(g);
+});

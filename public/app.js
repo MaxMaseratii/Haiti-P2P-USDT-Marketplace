@@ -41,6 +41,8 @@ async function api(method, path, body) {
   }
   return j;
 }
+// What a buyer pays for the whole ad. No range: one clear number.
+const adTotal = (a) => money(Number(a.remaining) * Number(a.price_htg), 0) + ' HTG' + (a.allow_split === false ? ' · ' + t('All at once') : '');
 const act = (fn) => async () => { try { await fn(); } catch (e) { if (e && e.code === 'ABOUT_MISSING') aboutModal(); else toast(e.message, true); } };
 
 // Every buyer gives country, city and date of birth once, before the first order.
@@ -452,7 +454,7 @@ async function publicAds(app) {
         h('div', {}, h('strong', {}, a.owner), h('div', { class: 'mute' }, whoLine(a)), repBadges(a))),
       h('div', {}, h('div', { class: 'lab' }, 'Price'), h('div', { class: 'price' }, money(a.price_htg), h('small', {}, ' HTG'))),
       h('div', {}, h('div', { class: 'lab' }, 'Available · Limits'), h('div', {}, usd(a.remaining) + ' ' + a.asset),
-        h('div', { class: 'mute' }, a.allow_split === false ? t('All at once') : `Per order: ${money(a.min_order_htg, 0)} – ${money(a.max_order_htg, 0)} HTG`), payChips(a), lockBadge(a)),
+        h('div', { class: 'mute' }, adTotal(a)), payChips(a), lockBadge(a)),
       h('button', { class: 'btn sm ' + cls, onclick: need }, verb)))) : h('p', { class: 'mute' }, 'No ads yet.'));
   try {
     const [sell, buy] = await Promise.all([api('GET', '/public/ads?side=SELL'), api('GET', '/public/ads?side=BUY')]);
@@ -542,7 +544,7 @@ async function sharedAdView(app, id) {
         h('a', { href: '#u/' + a.owner_id, class: 'plink' }, t('See full profile and reviews ›')))),
     h('div', { class: 'sadprice' }, h('div', { class: 'lab' }, t('Price')), h('div', { class: 'price' }, money(P), h('small', {}, ' HTG')), h('div', { class: 'mute' }, h('span', {}, t('for 1')), ' ' + a.asset)),
     h('div', { class: 'kv' }, kv([[t('Available'), `${usd2(a.remaining)} ${a.asset}  (≈ ${money(Number(a.remaining) * P, 0)} HTG)`],
-      [t('Per order'), a.allow_split === false ? t('All at once') : `${money(a.min_order_htg, 0)} – ${money(a.max_order_htg, 0)} HTG`], [sell ? t('Seller accepts') : t('Buyer pays with'), pays.map((x) => PAY_NAME[x] || x).join(', ')]])),
+      [t('For all of it'), adTotal(a)], [sell ? t('Seller accepts') : t('Buyer pays with'), pays.map((x) => PAY_NAME[x] || x).join(', ')]])),
     payChips(a), lockBadge(a),
     gone ? h('p', { class: 'mute' }, t('This ad is closed or sold out. See the other ads on the MarketPlace.')) : scamRule(true),
     h('div', { class: 'gactions' },
@@ -604,8 +606,7 @@ async function marketView(app) {
         h('div', {}, h('strong', {}, a.owner_name, a.id_verified ? h('span', { class: 'vtick', title: 'ID verified' }, '✓') : null), h('div', { class: 'mute small' }, whoLine(a)), repBadges(a))),
       h('div', { class: 'mk-price' }, h('span', { class: 'mk-tag ' + (sell ? 'sell' : 'buy') }, sell ? t('Sells USDT') : t('Buys USDT')), h('b', {}, money(a.price_htg), h('i', {}, ' HTG'))),
       h('div', { class: 'mk-avail' }, h('small', {}, t('Available')),
-        h('b', {}, usd(a.remaining) + ' ' + a.asset), h('span', { class: 'mute small' }, ` ≈ ${money(Number(a.remaining) * Number(a.price_htg), 0)} HTG`),
-        h('div', { class: 'mute small' }, a.allow_split === false ? t('All at once') : `${money(a.min_order_htg, 0)} – ${money(a.max_order_htg, 0)} HTG`)),
+        h('b', {}, usd(a.remaining) + ' ' + a.asset), h('span', { class: 'mute small' }, ' = ' + adTotal(a))),
       h('div', { class: 'mk-pay' }, payChips(a), lockBadge(a), offlineBadge(a)),
       h('div', { class: 'mk-act' }, act1,
         h('button', { type: 'button', class: 'ibtn sm', title: t('Share this ad'), 'aria-label': t('Share this ad'), onclick: () => shareAd(a) }, icon('share'))));
@@ -685,7 +686,7 @@ async function publicProfileView(app, id) {
       completion_pct: p.completion_pct, avg_release_min: p.avg_release_min, id_verified: p.id_verified, is_business: p.is_business, department: p.department, area: p.area, response_min: p.response_min };
     return h('div', { class: 'pad' },
       h('div', {}, h('div', { class: 'lab' }, ad.side === 'SELL' ? t('Sells') : t('Buys')), h('div', { class: 'price' }, money(ad.price_htg), h('small', {}, ' HTG'))),
-      h('div', {}, h('div', {}, usd(ad.remaining) + ' ' + ad.asset), h('div', { class: 'mute' }, ad.allow_split === false ? t('All at once') : `${money(ad.min_order_htg, 0)} – ${money(ad.max_order_htg, 0)} HTG`), payChips(ad)),
+      h('div', {}, h('div', {}, usd(ad.remaining) + ' ' + ad.asset), h('div', { class: 'mute' }, adTotal(ad)), payChips(ad)),
       mine ? h('span', { class: 'mute' }, 'your ad') : token && me ? h('button', { class: 'btn sm ' + (ad.side === 'SELL' ? 'good' : 'danger'), onclick: () => takeAd(full) }, ad.side === 'SELL' ? t('Buy USDT') : t('Sell USDT'))
         : h('button', { class: 'btn sm good', onclick: () => go('welcome') }, t('Create my free account')));
   };
@@ -800,7 +801,7 @@ async function reserveView(a) {
     h('h2', {}, `${a.side === 'SELL' ? t('Buy USDT') : t('Sell USDT')} @ ${money(a.price_htg)} HTG`),
     h('div', { class: 'alertbar info' }, icon('moon'), ' ', h('b', {}, a.owner_name), ' ', h('span', {}, 'is offline until'), ' ', h('b', { class: 'nt' }, backAt(a.owner_back_at)), '. ',
       h('span', {}, 'You can reserve an amount now. When the seller is online we send you a notification and you start the order.')),
-    h('div', { class: 'kv' }, kv([['Available', `${usd(a.remaining)} ${a.asset}`], ['Per order', a.allow_split === false ? t('All at once') : `${money(a.min_order_htg, 0)} – ${money(a.max_order_htg, 0)} HTG`]])),
+    h('div', { class: 'kv' }, kv([['Available', `${usd(a.remaining)} ${a.asset}`], [t('For all of it'), adTotal(a)]])),
     cur ? h('div', { class: 'alertbar good' }, icon('check'), ' ', h('span', {}, 'You reserved'), ' ', h('b', { class: 'nt' }, `${usd(cur.amount)} ${a.asset}`), cur.want_at ? [' · ', backAt(cur.want_at)] : null, ' ',
       h('button', { class: 'linkbtn', onclick: act(async () => { await api('DELETE', '/reservations/' + cur.id); toast(t('Reservation cancelled')); reserveView(a); }) }, t('Cancel reservation'))) : null,
     h('label', {}, t('How much do you want to reserve?')), amount, sum,
@@ -884,7 +885,7 @@ function takeAd(a) {
     a.side === 'SELL' && a.lock_mode === 'MATCH' ? h('div', { class: 'alertbar info' }, '⏳ ', h('b', {}, t('The USDT is not on hold yet.')),
       ' ', t('You do not both need to be here. You choose how long the seller has to transfer it. Do not pay until this page says it is on hold.')) : null,
     h('div', { class: 'kv' }, kv([['Available', `${usd(a.remaining)} ${a.asset}  (≈ ${money(Number(a.remaining) * P, 0)} HTG)`],
-      ['Per order', noSplit ? t('All at once') : `${money(minH, 0)} – ${money(Number(a.max_order_htg), 0)} HTG  (≈ ${usd2(minH / P)} – ${usd2(Number(a.max_order_htg) / P)} ${a.asset})`], [a.side === 'SELL' ? 'Seller accepts' : 'Buyer pays with', types.map((x) => PAY_NAME[x]).join(', ')]])),
+      [t('For all of it'), adTotal(a)], [a.side === 'SELL' ? 'Seller accepts' : 'Buyer pays with', types.map((x) => PAY_NAME[x]).join(', ')]])),
     h('label', {}, 'How much?'), unitSeg, amount,
     noSplit ? h('div', { class: 'alertbar info' }, h('b', {}, t('All at once.')), ' ', t('This ad is not split. You take all of it:'), ' ', h('b', { class: 'nt' }, `${usd(a.remaining)} ${a.asset}`)) :
     tail ? h('div', { class: 'mute' }, `Only ${usd(a.remaining)} ${a.asset} is left. You take all of it.`) : h('div', { class: 'mute' }, `From ${money(minH, 0)} to ${money(maxH, 0)} HTG.`),

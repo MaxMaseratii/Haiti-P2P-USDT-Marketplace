@@ -1311,3 +1311,10 @@ body.lv-open{overflow:hidden}
 @media (max-width:1050px){.mk-grid{grid-template-columns:1fr}.mk-side{position:static;order:-1}.mk-stats{grid-template-columns:repeat(2,1fr)}}
 @media (max-width:760px){.mk-th{display:none}.mk-row{grid-template-columns:1fr auto;gap:8px}.mk-who{grid-column:1/-1}.mk-price small,.mk-avail small{display:block;font-size:11px;color:#7b8794}.mk-pay{grid-column:1/-1}.mk-act{grid-column:1/-1}.mk-act .btn{flex:1}}
 .adstats{margin:16px 0}
+
+.lv-done{position:absolute;left:50%;top:10px;transform:translateX(-50%);background:#2ecc71;color:#06281c;border:0;border-radius:999px;padding:12px 22px;font-size:16px;font-weight:700;cursor:pointer;box-shadow:0 4px 16px rgba(0,0,0,.4)}
+.lv-done.hidden{display:none}
+
+.invstats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin:8px 0 14px}
+.invstat{background:var(--card2,#f4f7f6);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:2px}
+.invstat b{font-size:20px}.invstat span{font-size:12px;opacity:.7}

@@ -8,6 +8,7 @@ import { bad, conflict, forbidden, notFound } from '../errors.js';
 import * as wallet from './wallet.js';
 import { checkUserCanTrade } from './limits.js';
 import { banAndBlock } from './users.js';
+import * as referrals from './referrals.js';
 import * as evm from '../escrow-evm.js';
 import * as notes from './notes.js';
 import { matchBan } from './ads.js';
@@ -353,6 +354,7 @@ export async function confirmRelease(orderId) {
     await c.query(`UPDATE escrow_txs SET status='CONFIRMED', tx_hash=$2, confirmed_at=now() WHERE order_id=$1 AND kind='RELEASE'`, [orderId, txHash]);
     const dest = o.payout_where ? ' It goes to: ' + o.payout_where + '.' : '';
     await setState(c, orderId, 'RELEASING', 'COMPLETED', { note: 'USDT released to the buyer.' + dest });
+    await referrals.rewardFirstOrder(c, o); // inviter reward on a first finished order (a ledger row only; never blocks the release)
     await notes.add(c, o.buyer_id, 'LOCKED', `The USDT is in your Ayiti P2P account.${o.payout_where ? ' Open the order and press "Send" to move it to: ' + o.payout_where + '.' : ''}`, 'order/' + o.id);
   });
 }

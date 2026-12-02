@@ -18,12 +18,13 @@ function livenessCapture(opt) {
   msg.append(msgMain, msgSub);
   const script = el('div', 'lv-script hidden', '"' + (opt.script || '') + '"');
   const timer = el('div', 'lv-time', '');
+  const doneBtn = el('button', 'lv-done hidden', T('I finished reading')); doneBtn.type = 'button';
   const close = el('button', 'lv-x', '✕'); close.type = 'button'; close.setAttribute('aria-label', T('Cancel'));
   const side = el('div', 'lv-side');
   const ITEMS = [['light', 'Light'], ['face', 'Face in the oval'], ['left', 'Turn to one side'], ['right', 'Turn to the other side'], ['read', 'Read the sentence']];
   const dots = {};
   ITEMS.forEach(([k, label]) => { const row = el('div', 'lv-item'), dot = el('i', 'lv-dot'), tx = el('span', '', T(label)); row.append(dot, tx); side.append(row); dots[k] = { row, dot }; });
-  const stage = el('div', 'lv-stage'); stage.append(video, shade, ring, side, msg, script, timer, close);
+  const stage = el('div', 'lv-stage'); stage.append(video, shade, ring, side, msg, script, doneBtn, timer, close);
   root.append(stage);
   document.body.append(root); document.body.classList.add('lv-open');
 
@@ -105,7 +106,7 @@ function livenessCapture(opt) {
     if (stopped) return;
     const l = look(); if (!l) return; detect();
     // A phone that cannot judge the picture must not trap the person: after 14 s start anyway (the staff still review the video).
-    if (step === 'check' && Date.now() - stepAt > 14000) { startRecording(); next('left'); return; }
+    if (step === 'check' && Date.now() - stepAt > 30000) { startRecording(); next('left'); return; }
     const ls = lightState(l);
     if (ls === 'ok') { if (!done.light) mark('light'); }
     else if (step === 'check' || !done.light) { dots.light.row.classList.remove('ok'); delete done.light; }
@@ -136,21 +137,24 @@ function livenessCapture(opt) {
       const dx = base ? l.cx - base.cx : 0, spent = Date.now() - stepAt;
       if (step === 'left') {
         say('Turn your head slowly to ONE side', 'Then look back at the camera.');
-        if ((base && Math.abs(dx) > 0.045 && spent > 700) || spent > 9000) { firstSide = Math.sign(dx) || 1; mark('left'); try { grab('FACE2'); } catch (e) {} next('back'); }
+        if ((base && Math.abs(dx) > 0.045 && spent > 700) || spent > 20000) { firstSide = Math.sign(dx) || 1; mark('left'); try { grab('FACE2'); } catch (e) {} next('back'); }
       } else {
         say('Now turn to the OTHER side', '');
         const opposite = firstSide ? Math.sign(dx) === -firstSide : true;
-        if ((base && Math.abs(dx) > 0.045 && opposite && spent > 700) || spent > 9000) { mark('right'); try { grab('FACE3'); } catch (e) {} next('read'); script.classList.remove('hidden'); }
+        if ((base && Math.abs(dx) > 0.045 && opposite && spent > 700) || spent > 20000) { mark('right'); try { grab('FACE3'); } catch (e) {} next('read'); script.classList.remove('hidden'); }
       }
     } else if (step === 'back') {
       say('Good. Look at the camera.', '');
       if (Date.now() - stepAt > 900) next('right');
     } else if (step === 'read') {
       const spent = (Date.now() - stepAt) / 1000;
-      say('Hold your ID next to your face and read the sentence out loud.', '');
-      if (spent > 8) { mark('read'); say('Done. Sending…', ''); setOval('good'); finish(); }
+      say('Hold your ID next to your face and read the sentence out loud.', spent < 12 ? 'Take your time. Read slowly.' : 'Press the green button when you finish.');
+      if (spent > 12) doneBtn.classList.remove('hidden');
+      if (spent > 45) finishReading();
     }
   }
+  function finishReading() { if (done.read) return; mark('read'); say('Done. Sending…', ''); setOval('good'); doneBtn.classList.add('hidden'); finish(); }
+  doneBtn.onclick = finishReading;
 
   (async () => {
     try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } }, audio: true }); }
@@ -159,7 +163,7 @@ function livenessCapture(opt) {
       where = 'camera'; video.srcObject = stream; try { await video.play(); } catch (e) { /* autoplay is on */ }
       say('Put your face in the oval', 'Good light on your face.'); where = 'check';
       loop = setInterval(frame, 220);
-      tick = setInterval(() => { try { if (!recording) return; const s = Math.round((Date.now() - started) / 1000); timer.textContent = '● ' + s + 's'; if (s >= 40) finish(); } catch (e) { fail(e); } }, 1000);
+      tick = setInterval(() => { try { if (!recording) return; const s = Math.round((Date.now() - started) / 1000); timer.textContent = '● ' + s + 's'; if (s >= 120) finish(); } catch (e) { fail(e); } }, 1000);
     } catch (e) { fail(e); }
   })().catch((e) => fail(e));
   return { close: () => { cleanup(); } };

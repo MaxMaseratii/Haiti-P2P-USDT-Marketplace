@@ -3,13 +3,14 @@ import { NETWORKS, validAddress, validBinanceUid } from '../networks.js';
 import { tx, q } from '../db.js';
 import { bad, conflict, forbidden, notFound, HttpError } from '../errors.js';
 import * as notes from './notes.js';
+import * as referrals from './referrals.js';
 import { checkPhone } from '../auth.js';
 import { isBlocked, screenUser, addBlock } from './screening.js';
 import { namesMatch } from './names.js';
 import { isMock, config } from '../config.js';
 import * as evm from '../escrow-evm.js';
 
-export async function signup({ phone, full_name, email = null, accept_terms = false }) {
+export async function signup({ phone, full_name, email = null, accept_terms = false, ref = null }) {
   checkPhone(phone);
   if (accept_terms !== true) throw bad('You must read and accept the Terms and Conditions to create an account.', 'TERMS');
   if (!full_name || full_name.trim().length < 3) throw bad('Enter your full name as on your ID.', 'NAME');
@@ -26,6 +27,7 @@ export async function signup({ phone, full_name, email = null, accept_terms = fa
     if (isAdmin) // owner accounts skip the ID queue: their ID check is approved right away
       await c.query(`INSERT INTO kyc (user_id, status, id_doc_ref, name_on_id, reviewed_at) VALUES ($1,'APPROVED','owner',$2,now())`, [r.rows[0].id, full_name.trim()]);
     await screenUser(c, r.rows[0].id, full_name);
+    if (ref && !isAdmin) await referrals.attach(c, r.rows[0].id, ref); // invited by a friend (a wrong code is ignored)
     return (await c.query('SELECT * FROM users WHERE id=$1', [r.rows[0].id])).rows[0];
   });
 }

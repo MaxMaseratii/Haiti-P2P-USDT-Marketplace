@@ -1,6 +1,7 @@
 'use strict';
 // ---------- tiny helpers ----------
 const $ = (s) => document.querySelector(s);
+try { const r = new URLSearchParams(location.search).get('ref'); if (r) localStorage.setItem('ref', r.replace(/[^A-Za-z0-9]/g, '').slice(0, 12)); } catch {} // invited by a friend
 let lang = (() => { try { return localStorage.getItem('lang'); } catch { return null; } })() || 'ht'; // Kreyòl first: this is for Haiti
 const t = (s) => (window.I18N[lang] && window.I18N[lang][s]) || s;
 function h(tag, attrs = {}, ...kids) {
@@ -80,7 +81,7 @@ async function route() {
   renderNav();
   if (me.user.terms_ok === false && !document.querySelector('.terms-gate')) termsGate();
   const [view, arg] = (location.hash.slice(1) || 'home').split('/');
-  const views = { market: marketView, ads: adsView, orders: ordersView, order: orderView, wallet: depositView, deposit: depositView, receive: receiveView, withdraw: withdrawView, profile: profileView, staff: staffView, admin: adminView, dispute: disputeView, safety: safetyView, linked: linkedView, home: accountHome, notes: notesView };
+  const views = { market: marketView, ads: adsView, orders: ordersView, order: orderView, wallet: depositView, deposit: depositView, receive: receiveView, withdraw: withdrawView, profile: profileView, staff: staffView, admin: adminView, dispute: disputeView, safety: safetyView, linked: linkedView, home: accountHome, notes: notesView, invite: inviteView };
   try { await (views[view] || marketView)(app, arg); } catch (e) { toast(e.message, true); }
 }
 
@@ -92,7 +93,7 @@ const PAGES = {
   profile: ['profile', 'user', 'My account'], 'profile/account': ['profile', 'user', 'My account'], 'profile/business': ['profile/business', 'building', 'Business profile'],
   'profile/pay': ['profile/pay', 'bank', 'Payment accounts'], 'profile/password': ['profile/password', 'lock', 'Password'],
   linked: ['linked', 'link', 'Add extra accounts to receive'], safety: ['safety', 'shield', 'Safety'], notes: ['notes', 'bell', 'Notifications'], ad: ['market', 'chart', 'MarketPlace'],
-  staff: ['staff', 'scale', 'Staff'], admin: ['admin', 'gear', 'Admin'], dispute: ['staff', 'scale', 'Dispute'],
+  invite: ['invite', 'users', 'Invite friends'], staff: ['staff', 'scale', 'Staff'], admin: ['admin', 'gear', 'Admin'], dispute: ['staff', 'scale', 'Dispute'],
 };
 const isPublicHash = () => { const x = location.hash; return x === '#welcome' || x === '#login' || x.startsWith('#u/') || (!token && x.startsWith('#ad/')) || (!token && x.startsWith('#legal')); };
 // The Live MarketPlace: logged in = the real market page. Not logged in = the live market on the home page.
@@ -141,6 +142,7 @@ function renderNav() {
     row('user', 'My account', () => go('profile')),
     row('bank', 'Payment accounts', () => go('profile/pay')),
     row('lock', 'Password', () => go('profile/password')),
+    row('users', 'Invite friends', () => go('invite')),
     row('globe', 'Home page', () => go('welcome')),
     h('div', { class: 'amsep' }),
     row('logout', 'Log out', logout));
@@ -178,6 +180,7 @@ function renderNav() {
       item('profile/business', 'building', 'Business profile'),
       item('profile/pay', 'bank', 'Payment accounts'),
       item('linked', 'link', 'Add extra accounts to receive'),
+      item('invite', 'users', 'Invite friends'),
       item('profile/password', 'lock', 'Password')),
     h('div', { class: 'slabel' }, t('Help')),
     h('nav', { class: 'snav' },
@@ -317,7 +320,7 @@ function authCard(startMode = 'signup') {
         if (!agree.checked) throw new Error('Tick the box to accept the Terms and Conditions first.');
         if (!nm2.ready()) throw new Error(t('Write your family name and your given names, like on your ID.'));
         if (pwNew.value().length < 8) throw new Error(t('Choose a password: at least 8 characters, with letters and numbers.'));
-        done(await api('POST', '/auth/signup', { phone: phoneF.value(), full_name: nm2.value(), email: byEmail ? email.value.trim() : undefined, code: code.value.trim() || undefined, accept_terms: true, password: pwNew.value() }));
+        done(await api('POST', '/auth/signup', { phone: phoneF.value(), full_name: nm2.value(), email: byEmail ? email.value.trim() : undefined, code: code.value.trim() || undefined, accept_terms: true, password: pwNew.value(), ref: (() => { try { return localStorage.getItem('ref') || undefined; } catch { return undefined; } })() }));
       } else if (how === 'pw' || how === 'pw2') done(await api('POST', '/auth/login', { login: loginIn.value.trim(), password: pwIn.value(), code: how === 'pw2' ? code.value.trim() : undefined }));
       else if (how === 'code') done(await api('POST', '/auth/login', { login: loginIn.value.trim(), code: code.value.trim() }));
       else done(await api('POST', '/auth/reset-password', { login: loginIn.value.trim(), code: code.value.trim(), password: pwReset.value() }));
@@ -1933,9 +1936,46 @@ function reportsCard(rows) {
       h('td', {}, x.note), h('td', {}, x.status === 'OPEN' ? h('button', { class: 'btn alt sm', onclick: act(async () => { await api('POST', `/admin/reports/${x.id}/close`); route(); }) }, 'Close') : 'closed'))))) : h('p', { class: 'mute' }, 'No reports.'));
 }
 
+
+// Invite friends (affiliate): a personal link. When a friend joins with it and finishes a first order, the inviter earns a small reward.
+async function inviteView(app) {
+  const r = await api('GET', '/referral');
+  const url = location.origin + '/?ref=' + r.code, enc = encodeURIComponent;
+  const text = ({ ht: 'Vin jwenn mwen sou Ayiti P2P: achte ak vann USDT an sekirite ak MonCash ak NatCash.', fr: 'Rejoignez-moi sur Ayiti P2P : achetez et vendez des USDT en toute sécurité avec MonCash et NatCash.' })[lang] || 'Join me on Ayiti P2P: buy and sell USDT safely with MonCash and NatCash.';
+  const copy = async (txt, ok) => { try { await navigator.clipboard.writeText(txt); toast(ok); } catch { toast(txt); } };
+  const stat = (n, label) => h('div', { class: 'invstat' }, h('b', {}, n), h('span', {}, t(label)));
+  app.append(
+    h('div', { class: 'card' }, h('h2', {}, t('Invite friends, earn USDT')),
+      h('p', {}, h('span', {}, 'Share your link. When a friend joins and finishes their first order, you earn'), ' ', h('b', {}, r.reward + ' USDT'), '.'),
+      h('div', { class: 'sharelink' }, h('input', { value: url, readonly: true, onclick: (e) => e.target.select() }),
+        h('button', { type: 'button', class: 'btn sm', onclick: () => copy(url, t('Link copied.')) }, icon('copy'), ' ', h('span', {}, t('Copy link')))),
+      h('div', { class: 'shareapps' },
+        h('a', { class: 'shareapp wa', href: 'https://wa.me/?text=' + enc(text + ' ' + url), target: '_blank', rel: 'noopener' }, h('span', { class: 'sdot' }), h('span', {}, 'WhatsApp')),
+        h('a', { class: 'shareapp fb', href: 'https://www.facebook.com/sharer/sharer.php?u=' + enc(url), target: '_blank', rel: 'noopener' }, h('span', { class: 'sdot' }), h('span', {}, 'Facebook')),
+        h('a', { class: 'shareapp tg', href: 'https://t.me/share/url?url=' + enc(url) + '&text=' + enc(text), target: '_blank', rel: 'noopener' }, h('span', { class: 'sdot' }), h('span', {}, 'Telegram')),
+        navigator.share ? h('button', { type: 'button', class: 'shareapp more', onclick: () => navigator.share({ title: 'Ayiti P2P', text, url }).catch(() => {}) }, icon('share'), h('span', {}, t('More'))) : null),
+      h('p', { class: 'mute small' }, h('span', {}, 'Your code'), ': ' + r.code)),
+    h('div', { class: 'card' }, h('h3', { class: 'ct' }, t('Your invites')),
+      h('div', { class: 'invstats' }, stat(String(r.joined), 'Friends joined'), stat(String(r.first_orders), 'First orders done'), stat(r.earned_total + ' USDT', 'You earned'), stat(r.earned_unpaid + ' USDT', 'Waiting to be sent')),
+      r.rewards.length ? h('table', {}, h('tbody', {}, r.rewards.map((x) => h('tr', {}, h('td', {}, x.who), h('td', {}, new Date(x.created_at).toLocaleDateString()), h('td', {}, x.amount + ' ' + x.asset), h('td', {}, t(x.status === 'PAID' ? 'Sent' : 'Earned')))))) : h('p', { class: 'mute' }, t('No reward yet. Share your link!')),
+      h('p', { class: 'mute small' }, h('span', {}, 'The reward counts when your friend has a checked ID and finishes a first order of at least'), ' ' + r.min_order + ' USDT. ', h('span', {}, 'We send it to your payout wallet.'))));
+}
+
+// Owner: invite rewards waiting to be sent.
+async function referralsCard() {
+  const rows = await api('GET', '/admin/referrals');
+  const total = rows.reduce((a, x) => a + Number(x.amount), 0).toFixed(2);
+  return h('div', { class: 'card scroll' }, h('h2', {}, 'Invite rewards to send (' + rows.length + ' · ' + total + ' USDT)'),
+    h('p', { class: 'mute small' }, 'Send each one from the Fees wallet, then press Sent. Nothing moves by itself.'),
+    rows.length ? h('table', {}, h('thead', {}, h('tr', {}, ['Who invited', 'Friend', 'Amount', 'Send to', ''].map((x) => h('th', {}, x)))),
+      h('tbody', {}, rows.map((x) => h('tr', {}, h('td', {}, x.referrer, h('div', { class: 'mute small' }, x.referrer_phone)), h('td', {}, x.referred), h('td', {}, x.amount + ' ' + x.asset),
+        h('td', { class: 'small' }, x.payout_addr ? (x.payout_network || '') + ' ' + x.payout_addr : x.binance_uid ? 'Binance UID ' + x.binance_uid : x.wallet_addr || 'No wallet yet'),
+        h('td', {}, h('button', { class: 'btn good', onclick: act(async () => { await api('POST', `/admin/referrals/${x.id}/paid`); route(); }) }, 'Sent')))))) : h('p', { class: 'mute' }, 'Nothing to send.'));
+}
+
 async function adminView(app) {
   const [limits, block, provs, reps] = await Promise.all([api('GET', '/admin/limits'), api('GET', '/admin/blocklist'), api('GET', '/admin/providers'), api('GET', '/admin/reports')]);
-  app.append(providersCard(provs), reportsCard(reps));
+  app.append(providersCard(provs), reportsCard(reps), await referralsCard());
   const rows = limits.map((l) => {
     const a = h('input', { value: l.max_order_htg }), b = h('input', { value: l.max_daily_htg }), c = h('input', { value: l.max_open_orders });
     return h('tr', {}, h('td', {}, 'Tier ' + l.tier), h('td', {}, a), h('td', {}, b), h('td', {}, c),

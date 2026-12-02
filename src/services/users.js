@@ -46,6 +46,8 @@ export const publicUser = (u) => ({
   department: u.department || null, area: u.area || null, response_min: u.response_min || null,
   terms_ok: u.terms_version === config.termsVersion,
   ad_alerts: u.ad_alerts !== false,
+  addr_country: u.addr_country || null, addr_city: u.addr_city || null, birth_date: u.birth_date ? new Date(u.birth_date).toISOString().slice(0, 10) : null,
+  about_ok: aboutOk(u),
   away_from: u.away_from || null, away_until: u.away_until || null,
 });
 
@@ -124,6 +126,22 @@ export async function publicProfile(id) {
 
 const NO_CONTACT = /(https?:|www\.|@|\+?\d[\d\s().-]{6,}\d)/i;
 export const hasContact = (s) => NO_CONTACT.test(String(s || ''));
+// Country, city and date of birth of the person. Every buyer gives them before the first order.
+export const aboutOk = (u) => !!(u && u.addr_country && u.addr_city && u.birth_date);
+export async function setAbout(user, { country, city, birth_date }) {
+  const co = String(country || '').trim(), ci = String(city || '').trim(), bd = String(birth_date || '').trim();
+  if (co.length < 2 || co.length > 60) throw bad('Write your country.', 'ABOUT');
+  if (ci.length < 2 || ci.length > 60) throw bad('Write your city.', 'ABOUT');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(bd) || Number.isNaN(Date.parse(bd + 'T00:00:00Z'))) throw bad('Write your date of birth.', 'ABOUT');
+  const d = new Date(bd + 'T00:00:00Z'), now = new Date();
+  let age = now.getUTCFullYear() - d.getUTCFullYear();
+  if (now.getUTCMonth() < d.getUTCMonth() || (now.getUTCMonth() === d.getUTCMonth() && now.getUTCDate() < d.getUTCDate())) age--;
+  if (age < 18) throw bad('You must be 18 or older.', 'ABOUT');
+  if (age > 110) throw bad('Check your date of birth.', 'ABOUT');
+  await q('UPDATE users SET addr_country=$2, addr_city=$3, birth_date=$4 WHERE id=$1', [user.id, co, ci, bd]);
+  return { ok: true, addr_country: co, addr_city: ci, birth_date: bd };
+}
+
 export async function setProfile(user, { display_name, bio, avatar, cover, department, area, response_min }) {
   const dn = String(display_name ?? '').trim(), b = String(bio ?? '').trim(), ar = String(area ?? '').trim();
   if (dn && (dn.length < 2 || dn.length > 40)) throw bad('Public name must be 2 to 40 letters.');

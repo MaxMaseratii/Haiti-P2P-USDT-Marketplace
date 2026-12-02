@@ -218,7 +218,6 @@ api.post('/ads/:id/reserve', wrap(async (req) => reservations.reserve(req.user, 
 api.delete('/reservations/:id', wrap(async (req) => reservations.cancel(req.user, req.params.id)));
 api.get('/referral', wrap(async (req) => referrals.mine(req.user)));
 api.post('/referral/join', wrap(async (req) => referrals.join(req.user)));
-api.post('/referral/withdraw', wrap(async (req) => referrals.withdraw(req.user)));
 api.get('/me', wrap(async (req) => ({
   user: users.publicUser(req.user),
   wallet: await wallet.balances({ query: q }, req.user.id),
@@ -272,6 +271,7 @@ api.post('/me/password', wrap(async (req) => pw.change(req.user, req.body || {})
 // Commercial Sellers (businesses): apply, see the status, go back to a personal account.
 api.post('/me/business', wrap(async (req) => biz.apply(req.user, req.body || {})));
 api.delete('/me/business', wrap(async (req) => biz.leave(req.user)));
+api.put('/me/about', wrap(async (req) => users.setAbout(req.user, req.body || {})));
 api.put('/me/profile', wrap(async (req) => users.setProfile(req.user, req.body || {})));
 api.post('/me/accept-terms', wrap(async (req) => users.acceptTerms(req.user)));
 api.post('/me/posters', wrap(async (req) => users.addPoster(req.user, req.body || {})));

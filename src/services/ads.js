@@ -6,6 +6,7 @@ import { escrow } from '../escrow.js';
 import { bad, forbidden, notFound, conflict, HttpError } from '../errors.js';
 import * as wallet from './wallet.js';
 import { AWAY_COLS } from './reservations.js';
+import { requireAbout } from './limits.js';
 
 const num = (v, name, dec = 2, max = 1e9) => {
   if (typeof v !== 'string' && typeof v !== 'number') throw bad(`${name} is missing.`);
@@ -17,6 +18,7 @@ const num = (v, name, dec = 2, max = 1e9) => {
 
 export async function createAd(user, b) {
   if (user.tier < 1) throw forbidden('Finish the ID check first.');
+  if (b.side === 'BUY') requireAbout(user);
   const side = b.side;
   if (!['SELL', 'BUY'].includes(side)) throw bad('Side must be SELL or BUY.');
   const asset = b.asset || 'USDT';

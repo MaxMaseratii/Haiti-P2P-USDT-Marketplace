@@ -240,11 +240,19 @@ async function sendView(app) {
         }
         toast(T3('Still on the way. Open this page again in a minute.', 'Li toujou sou wout. Louvri paj la ankò nan yon minit.', 'Toujours en route. Rouvrez la page dans une minute.'));
       });
+      // A code to scan: Binance fills the address by itself. No typing, no mistake.
+      let qrBox = null;
+      try { const qr = qrcode(0, 'M'); qr.addData(addr); qr.make();
+        qrBox = h('div', { class: 'sqr' }, h('img', { src: qr.createDataURL(6, 12), alt: 'QR' }),
+          h('small', {}, T3('Your wallet · ', 'Wallet ou · ', 'Votre wallet · '), h('b', { class: 'nt' }, net)));
+      } catch (e) { /* no code: the address below still works */ }
       body.append(card(h('h2', {}, T3('Bring the USDT here', 'Mete USDT a isit', 'Mettez les USDT ici')),
         h('ol', { class: 'wsteps' },
           h('li', {}, T3('In Binance, press ', 'Nan Binance, peze ', 'Dans Binance, appuyez sur '), h('b', {}, 'Assets → USDT → Withdraw'), '.'),
+          h('li', {}, T3('Press the scan icon and scan this code. The address fills by itself.', 'Peze ikòn eskane a epi eskane kòd sa a. Adrès la antre poukont li.', 'Appuyez sur l\'icône scanner et scannez ce code. L\'adresse se remplit toute seule.'),
+            qrBox,
+            h('span', { class: 'mute small' }, T3('On one phone only? Copy it: ', 'Yon sèl telefòn? Kopye l: ', 'Un seul téléphone ? Copiez-la : ')), h('span', { class: 'addr sm' }, h('code', {}, addr), copyBtn(addr))),
           h('li', {}, T3('Network: ', 'Rezo: ', 'Réseau : '), h('b', { class: 'nt' }, net), '. ', h('span', { class: 'warn-txt' }, T3('Only this one.', 'Sèlman sa a.', 'Seulement celui-ci.'))),
-          h('li', {}, T3('Address: your wallet ', 'Adrès: wallet ou ', 'Adresse : votre wallet '), h('span', { class: 'addr sm' }, h('code', {}, addr), copyBtn(addr))),
           h('li', {}, T3('Amount: ', 'Kantite: ', 'Montant : '), h('b', {}, q.buy_usdt + ' USDT'), '. ' + T3('Confirm.', 'Konfime.', 'Confirmez.'))),
         status, inWallet ? go2 : h('button', { type: 'button', class: 'btn big-btn good', onclick: () => binanceOpen() }, T3('Open in Binance to finish', 'Louvri nan Binance pou fini', 'Ouvrir dans Binance pour finir')),
         h('p', { class: 'mute small' }, T3('Your wallet asks you to confirm two times: allow, then confirm. The first time, your wallet gets a tiny bit of gas from us.',

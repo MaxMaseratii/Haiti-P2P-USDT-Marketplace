@@ -2044,8 +2044,8 @@ const AFF_VIDEOS = [
     fr: 'Besoin de USDT ? Achetez-les avec MonCash, NatCash ou la banque, sur Ayiti P2P. Pas le prix que vous voulez ? Publiez votre propre annonce. Commencez ici :',
     en: 'Need USDT? Buy it with MonCash, NatCash or the bank, on Ayiti P2P. Not the price you want? Post your own ad. Start here:' }],
 ];
-const AFF_PICS = [['post-ht-achte-vann', 'Post'], ['post-ht-kadnase', 'Post'], ['post-ht-konfyans', 'Post'], ['post-ht-marketplace', 'Post'], ['post-fr', 'Post'], ['post-en', 'Post'],
-  ['story-3-etap', 'Story / Status'], ['story-achte-vann', 'Story / Status'], ['link-preview', 'Link preview'], ['facebook-cover', 'Facebook cover'], ['x-header', 'X header'],
+const AFF_PICS = [['post-ht-100', 'Post'], ['post-fr-100', 'Post'], ['post-en-100', 'Post'], ['post-ht-travay', 'Post'], ['post-ht-kadnase', 'Post'], ['post-ht-marketplace', 'Post'], ['post-ht-antreprene', 'Post'],
+  ['story-resevwa', 'Story / Status'], ['story-achte', 'Story / Status'], ['link-preview', 'Link preview'], ['facebook-cover', 'Facebook cover'], ['x-header', 'X header'],
   ['logo-profile', 'Logo'], ['logo-icon', 'Logo'], ['logo-dark', 'Logo'], ['logo-light', 'Logo'], ['brand-board', 'Brand board']];
 const kitL = (o) => o[lang] || o.en;
 const kitKey = (id) => 'affText:' + id + ':' + lang;

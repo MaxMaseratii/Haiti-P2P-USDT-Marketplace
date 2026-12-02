@@ -319,7 +319,7 @@ function bizCard() {
     profitCalc());
 }
 
-// What an Entrepreneur keeps: buy USDT from a send (about 135), sell it on the market (137 to 145).
+// What an Entrepreneur keeps: buy USDT from a send (about 135), sell it on the market (140 to 145).
 function profitCalc() {
   const fee = Number(cfg.fee_rate || 0.005), lock = Number(cfg.lock_fee || 0.25);
   const buyP = h('input', { inputmode: 'decimal', value: String((cfg.bands && cfg.bands.sender) || 135) });

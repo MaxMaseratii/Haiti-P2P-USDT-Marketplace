@@ -1127,3 +1127,14 @@ test('Entrepreneur: free and instant, price bands, 2.5 USDT a month after the fi
     assert.equal((await ok('GET', '/me', null, tk('ent3'))).biz.active, true);
   }
 });
+
+test('affiliate link clicks are counted for the inviter, and Entrepreneurs sell from 140', async () => {
+  await signup('clk', '+50937000981', 'Click Owner'); await kyc('clk');
+  const r = await ok('POST', '/referral/join', null, tk('clk'));
+  await ok('POST', '/ref/click', { code: r.code }); await ok('POST', '/ref/click', { code: r.code.toLowerCase() });
+  assert.equal((await ok('GET', '/referral', null, tk('clk'))).clicks, 2);
+  await ok('POST', '/wallet/dev-deposit', { asset: 'USDT', amount: '50' }, tk('clk'));
+  const pm = await ok('POST', '/payment-methods', { type: 'MONCASH', account_name: 'Click Owner', account_ref: '37980001' }, tk('clk'));
+  assert.equal((await call('POST', '/ads', { side: 'SELL', pay_type: 'MONCASH', price_htg: '139', amount: '10', payment_method_id: pm.id }, tk('clk'))).body.code, 'PRICE_BAND');
+  await ok('POST', '/ads', { side: 'SELL', pay_type: 'MONCASH', price_htg: '140', amount: '10', payment_method_id: pm.id }, tk('clk'));
+});

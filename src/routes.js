@@ -59,7 +59,7 @@ api.get('/config', wrap(async () => {
   networks: Object.entries(NETWORKS).map(([k, v]) => ({ id: k, label: v.label, fee: v.fee, auto: k === config.escrowNetwork })),
   withdraw_fee: config.withdrawFee,
   lock_fee: config.lockFee,
-  bands: { diaspora: live.diaspora, public: live.public, bank: live.bank, swap: live.swap, business_month: config.businessMonth },
+  bands: { diaspora: live.diaspora, public: live.public, bank: live.bank, swap: live.swap, sender: live.sender, business_month: config.businessMonth },
   match_lock_min: config.matchLockMin,
   site_url: config.siteUrl,
   onramp: onramp.ready() ? { provider: 'transak', test: config.transakEnv === 'STAGING' } : null,
@@ -215,6 +215,13 @@ api.get('/alerts/off', wrap(async (req, res) => {
 }));
 
 // Everything below needs login.
+// Someone opened an invite link (?ref=CODE): count it for the inviter's dashboard. The page sends it once per browser.
+api.post('/ref/click', wrap(async (req) => {
+  const code = String(req.body?.code || '').replace(/[^A-Za-z0-9]/g, '').slice(0, 12).toUpperCase();
+  if (code) await q('UPDATE users SET ref_clicks = ref_clicks + 1 WHERE ref_code=$1', [code]);
+  return { ok: true };
+}));
+
 // The send calculator on the public page (no login): no balance is counted.
 api.get('/quote', wrap(async (req) => sendq.quote(req.query.usd, null)));
 

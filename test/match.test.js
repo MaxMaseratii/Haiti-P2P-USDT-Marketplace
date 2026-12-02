@@ -241,7 +241,7 @@ test('lock-on-match: buyer can stop waiting before the lock (no penalty for the 
   // The watcher posts a lock-on-match ad with no USDT. Marie orders, then cancels before it is locked.
   await kyc('watcher');
   const pmW = await ok('POST', '/payment-methods', { type: 'MONCASH', account_name: 'Rose Watcher', account_ref: '37999999' }, tk('watcher'));
-  const a = await ok('POST', '/ads', { side: 'SELL', lock_mode: 'MATCH', price_htg: '138', amount: '40', payment_method_ids: [pmW.id] }, tk('watcher'));
+  const a = await ok('POST', '/ads', { side: 'SELL', lock_mode: 'MATCH', price_htg: '141', amount: '40', payment_method_ids: [pmW.id] }, tk('watcher'));
   const o = await ok('POST', '/orders', { ad_id: a.id, amount: '10', pay_type: 'MONCASH' }, tk('buyer'));
   assert.equal(o.state, 'ORDER_CREATED');
   const v = await ok('GET', `/orders/${o.id}`, null, tk('buyer'));
@@ -262,7 +262,7 @@ test('lock-on-match: buyer can stop waiting before the lock (no penalty for the 
 });
 
 test('share links: /a/<id> shows a preview card for social apps, opens the ad, and counts real visits', async () => {
-  const a = await ok('POST', '/ads', { side: 'SELL', lock_mode: 'MATCH', price_htg: '137', amount: '25', payment_method_ids: [pmB.id] }, tk('buyer'));
+  const a = await ok('POST', '/ads', { side: 'SELL', lock_mode: 'MATCH', price_htg: '140', amount: '25', payment_method_ids: [pmB.id] }, tk('buyer'));
   const pub = await ok('GET', '/public/ad/' + a.id);
   assert.equal(pub.id, a.id);
   assert.equal(pub.open, true);
@@ -276,7 +276,7 @@ test('share links: /a/<id> shows a preview card for social apps, opens the ad, a
   const bot = await fetch(url + '/a/' + a.id, { headers: { 'user-agent': 'facebookexternalhit/1.1' } });
   assert.equal(bot.status, 200);
   const html = await bot.text();
-  assert.match(html, /<meta property="og:title" content="Marie B\. gen 25 USDT pou vann @ 137\.00 HTG · Ayiti P2P">/);
+  assert.match(html, /<meta property="og:title" content="Marie B\. gen 25 USDT pou vann @ 140\.00 HTG · Ayiti P2P">/);
   assert.match(html, /og:image" content="https:\/\/ayitip2p\.com\/img\/share\.jpg"/);
   assert.match(html, /og:url" content="https:\/\/ayitip2p\.com\/a\//);
   assert.match(html, /kadnase USDT a lè w kòmande/);

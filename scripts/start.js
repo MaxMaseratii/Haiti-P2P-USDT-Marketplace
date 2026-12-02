@@ -44,7 +44,7 @@ for (const sql of [
   'ALTER TABLE users ADD COLUMN IF NOT EXISTS entrepreneur_at timestamptz', 'ALTER TABLE users ADD COLUMN IF NOT EXISTS last_seen_at timestamptz',
   'ALTER TABLE users ADD COLUMN IF NOT EXISTS sent_before boolean', 'ALTER TABLE users ADD COLUMN IF NOT EXISTS sent_with text',
   'ALTER TABLE users ADD COLUMN IF NOT EXISTS sent_fee_100 numeric(10,2)', 'ALTER TABLE users ADD COLUMN IF NOT EXISTS survey_at timestamptz',
-  'ALTER TABLE users ADD COLUMN IF NOT EXISTS gas_sent_at timestamptz',
+  'ALTER TABLE users ADD COLUMN IF NOT EXISTS gas_sent_at timestamptz', 'ALTER TABLE users ADD COLUMN IF NOT EXISTS ref_clicks integer NOT NULL DEFAULT 0',
   'ALTER TABLE users ADD COLUMN IF NOT EXISTS addr_country text', 'ALTER TABLE users ADD COLUMN IF NOT EXISTS addr_city text', 'ALTER TABLE users ADD COLUMN IF NOT EXISTS birth_date date',
   'ALTER TABLE users ADD COLUMN IF NOT EXISTS fee_credit numeric(18,6) NOT NULL DEFAULT 0', 'ALTER TABLE users ADD COLUMN IF NOT EXISTS fee_credit_used numeric(18,6) NOT NULL DEFAULT 0',
   // Rewards earned before this change and not yet asked for become fee credit (rewards already REQUESTED or PAID stay as they are).

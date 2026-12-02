@@ -80,8 +80,8 @@ export async function mine(user) {
                             WHERE u.referred_by=$1 ORDER BY u.created_at DESC LIMIT 200`, [user.id])).rows
     .map((f) => ({ who: f.who, joined_at: f.created_at, id_ok: f.tier >= 1, first_order: !!f.status, amount: f.amount, status: f.status }));
   const sum = (st) => friends.filter((x) => x.status && (!st || x.status === st)).reduce((a, x) => a + Number(x.amount), 0);
-  const bal = (await q('SELECT fee_credit::text AS c, fee_credit_used::text AS u FROM users WHERE id=$1', [user.id])).rows[0];
-  return { enrolled: true, code: have, reward, min_order: minOrder,
+  const bal = (await q('SELECT fee_credit::text AS c, fee_credit_used::text AS u, ref_clicks FROM users WHERE id=$1', [user.id])).rows[0];
+  return { enrolled: true, code: have, reward, min_order: minOrder, clicks: Number(bal.ref_clicks || 0),
     joined: friends.length, first_orders: friends.filter((x) => x.first_order).length,
     earned_total: sum().toFixed(2), credit: Number(bal.c).toFixed(2), credit_used: Number(bal.u).toFixed(2), friends };
 }

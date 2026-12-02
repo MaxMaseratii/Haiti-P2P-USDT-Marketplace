@@ -31,6 +31,7 @@ import * as help from './services/help.js';
 import * as pw from './services/password.js';
 import * as biz from './services/business.js';
 import * as rates from './services/rates.js';
+import * as referrals from './services/referrals.js';
 import { readToken } from './auth.js';
 
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res)).then((v) => { if (v !== undefined) res.json(v); }).catch(next);
@@ -98,7 +99,7 @@ api.post('/auth/signup', wrap(async (req) => {
   let proof = null;
   if (!isMockSms() || code !== undefined || owner) proof = await otp.verifyCode(phone, code, owner);
   // Email codes: the email that got the code becomes the account's email.
-  const u = await users.signup({ phone, full_name, email: proof?.email || null, accept_terms: true });
+  const u = await users.signup({ phone, full_name, email: proof?.email || null, accept_terms: true, ref: req.body?.ref });
   if (password) await pw.set(u.id, password);
   return { token: makeToken(u.id), user: users.publicUser({ ...u, pw_hash: password ? 'x' : null }) };
 }));
@@ -209,6 +210,7 @@ api.get('/notes/count', wrap(async (req) => ({ unread: await notes.unread(req.us
 api.post('/notes/seen', wrap(async (req) => notes.seen(req.user)));
 api.put('/me/alerts', wrap(async (req) => notes.setAlerts(req.user, req.body?.on === true)));
 
+api.get('/referral', wrap(async (req) => referrals.mine(req.user)));
 api.get('/me', wrap(async (req) => ({
   user: users.publicUser(req.user),
   wallet: await wallet.balances({ query: q }, req.user.id),
@@ -342,6 +344,8 @@ api.use('/staff', staff);
 
 const admin = express.Router();
 admin.use(needRole('ADMIN'));
+admin.get('/referrals', wrap(async (req) => referrals.listForOwner(String(req.query.status || 'EARNED').toUpperCase())));
+admin.post('/referrals/:id/paid', wrap(async (req) => referrals.markPaid(req.user, req.params.id)));
 // Commercial Seller requests
 admin.get('/business', wrap(async (req) => biz.list(String(req.query.status || 'PENDING').toUpperCase())));
 admin.post('/business/:id', wrap(async (req) => biz.decide(req.user, req.params.id, req.body || {})));

@@ -423,3 +423,21 @@ ALTER TABLE orders ADD COLUMN seller_addr text;
 ALTER TABLE orders ADD COLUMN buyer_addr text;
 -- Seller choice: may the ad be split between several people? false = one person takes all that is left.
 ALTER TABLE ads ADD COLUMN allow_split boolean NOT NULL DEFAULT true;
+
+-- Affiliate: each person has a referral code. A new person who signs up with it is "referred".
+-- When the referred person finishes their FIRST order, the referrer earns a small reward (a ledger row; the owner pays it out).
+ALTER TABLE users ADD COLUMN ref_code text UNIQUE;
+ALTER TABLE users ADD COLUMN referred_by uuid REFERENCES users(id);
+CREATE TABLE referral_rewards (
+  id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  referrer_id uuid NOT NULL REFERENCES users(id),
+  referred_id uuid NOT NULL UNIQUE REFERENCES users(id),   -- one reward per referred person, ever
+  order_id    uuid NOT NULL REFERENCES orders(id),
+  amount      numeric(18,6) NOT NULL,
+  asset       text NOT NULL DEFAULT 'USDT',
+  status      text NOT NULL DEFAULT 'EARNED' CHECK (status IN ('EARNED','PAID')),
+  paid_at     timestamptz,
+  paid_by     uuid REFERENCES users(id),
+  created_at  timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX referral_rewards_referrer ON referral_rewards (referrer_id, created_at DESC);

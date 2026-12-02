@@ -523,17 +523,14 @@ async function sharedAdView(app, id) {
 let marketSide = 'SELL'; // SELL ads = you buy USDT
 const nfmt = (n, d = 2) => Number(n).toLocaleString(undefined, { minimumFractionDigits: d, maximumFractionDigits: d });
 
+// What Binance takes to send USDT out on the network the app runs on (BNB Chain 0.01, Arbitrum about 0.30).
+const binanceFee = () => Number((cfg.chain && cfg.chain.binance_fee != null) ? cfg.chain.binance_fee : 0.3);
+
 // Send guide: USDT leaving Binance, the network fee, then the amount and the price to post
 // so the family receives the dollars you chose, at the bank rate.
 function marketCalc(getBest) {
   const fee = Number(cfg.fee_rate || 0.005), lockFee = Number(cfg.lock_fee || 0.25);
-  const NETS = [
-    { id: 'BNB', fee: 0.01, label: 'BNB 0.01' },
-    { id: 'POLYGON', fee: 0.03, label: 'Polygon 0.03' },
-    { id: 'OPTIMISM', fee: 0.04, label: 'Optimism 0.04' },
-    { id: 'ARBITRUM', fee: 0.3, label: 'Arbitrum 0.30' },
-  ];
-  let mode = 'SEND', bank = null, band = [143, 145], netId = 'ARBITRUM';
+  let mode = 'SEND', bank = null, band = [143, 145];
   const amt = h('input', { inputmode: 'decimal', value: '196', 'aria-label': 'USDT' });
   const price = h('input', { inputmode: 'decimal', placeholder: '135', 'aria-label': t('Price (HTG for 1)') });
   const goal = h('input', { inputmode: 'decimal', value: '100', 'aria-label': t('Family should receive') });
@@ -557,7 +554,7 @@ function marketCalc(getBest) {
     const post = Math.min(dBand[1], Math.max(want, dBand[0]));
     const family = Math.round(target * bankRate);
     const sellable = Math.ceil((family / post) * 100) / 100;
-    const buy = Math.max(Math.ceil(sellable * (1 + fee) + flat + 0.01), Math.ceil(target));
+    const buy = Math.max(Math.ceil(sellable * (1 + fee) + flat + binanceFee()), Math.ceil(target));
     out.replaceChildren(
       row(t('Buy this much USDT'), nfmt(buy, 0) + ' USDT', 'mk-lg mk-pos'),
       row(t('We swap'), nfmt(sellable, 2) + ' USDT', 'mk-lg'),
@@ -565,7 +562,7 @@ function marketCalc(getBest) {
       row(t('Your family receives'), nfmt(Math.round(sellable * post), 0) + ' ' + t('gourdes'), 'mk-lg mk-pos'),
       row(t('On'), 'NatCash ' + t('or') + ' MonCash'),
       row(t('That is'), '$' + nfmt(target, 2), 'mk-lg mk-pos'),
-      h('p', { class: 'mute small' }, tf('Buy {n} USDT in Binance with your card. Withdraw on BNB Smart Chain (BEP20) only, then deposit it here.', { n: nfmt(buy, 0) })),
+      h('p', { class: 'mute small' }, tf('Buy {n} USDT in Binance with your card. Withdraw on Arbitrum only, then deposit it here.', { n: nfmt(buy, 0) })),
       h('p', { class: 'mute small' }, tf('We swap {n} USDT at {price} gourdes. Your family receives {htg} gourdes on NatCash or MonCash. That is {usd} dollars at the bank rate.', { n: nfmt(sellable, 2), price: nfmt(post, 0), htg: nfmt(Math.round(sellable * post), 0), usd: nfmt(target, 2) })));
   }
   function paintTrade() {

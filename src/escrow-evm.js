@@ -356,7 +356,7 @@ export async function chainStatus() {
 // Reading old blocks ("logs"): the Alchemy free plan only allows 10 blocks per request, and Arbitrum makes
 // about 4 blocks a second. So logs are read from the free public Arbitrum server in big steps, one request
 // for all 3 event kinds. If a server refuses, the step gets smaller, and at 10 blocks the main server is tried too.
-const PUBLIC_LOGS = { 42161: 'https://arb1.arbitrum.io/rpc', 421614: 'https://sepolia-rollup.arbitrum.io/rpc' };
+const PUBLIC_LOGS = { 42161: 'https://arb1.arbitrum.io/rpc', 421614: 'https://sepolia-rollup.arbitrum.io/rpc', 56: 'https://bsc-rpc.publicnode.com' };
 let logsProv = null, span = 2000;
 function logReaders() {
   const { provider } = get();
@@ -381,7 +381,10 @@ export async function scanChain() {
   const { provider, base, assetOf } = get();
   const head = await provider.getBlockNumber();
   const safe = head - config.evmConfirmations;
-  const last = await getState('last_block');
+  // One "last block read" per network and contract: moving to another chain starts from that chain's EVM_START_BLOCK.
+  const key = `last_block:${config.evmChainId}:${String(config.evmContract).toLowerCase()}`;
+  let last = await getState(key);
+  if (last === undefined && config.evmChainId === 42161) last = await getState('last_block'); // before this change: one key, Arbitrum
   let from = last === undefined ? config.evmStartBlock : Number(last) + 1;
   for (let steps = 0; from <= safe && steps < 40; steps++) {
     const to = Math.min(from + span - 1, safe);
@@ -406,7 +409,7 @@ export async function scanChain() {
         [l.transactionHash, l.index, l.blockNumber, isFee || l.name === 'Deposited' ? 'DEPOSIT' : 'WITHDRAW', token,
           isFee ? feeTo : l.args.user, human(isFee ? l.args.fee : l.args.amount)]);
     }
-    await setState('last_block', to);
+    await setState(key, to);
     from = to + 1;
   }
   return applyEvents();

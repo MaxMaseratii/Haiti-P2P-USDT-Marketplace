@@ -74,6 +74,7 @@ async function kyc(key) {
   for (const [kind, buf] of [['FRONT', PNG], ['BACK', PNG], ['VIDEO', WEBM]]) assert.equal((await upload(kind, buf, tk(key))).status, 200);
   const k = await ok('POST', '/kyc', { id_type: 'NATIONAL_ID', name_on_id: U[key].name, id_number: '001-234-567-8' }, tk(key));
   await ok('POST', `/staff/kyc/${k.id}/decision`, { approve: true }, tk('admin'));
+  await ok('PUT', '/me/about', { country: 'Haiti', city: 'Port-au-Prince', birth_date: '1990-01-15' }, tk(key));
 }
 const bal = async (key, asset = 'USDT') =>
   (await pool.query('SELECT available::text a, locked::text l FROM wallet_balances WHERE user_id=$1 AND asset=$2', [U[key].id, asset])).rows[0];

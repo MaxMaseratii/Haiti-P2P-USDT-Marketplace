@@ -71,11 +71,13 @@ async function signup(key, phone, name, role) {
 const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(200, 1)]);
 const WEBM = Buffer.concat([Buffer.from([0x1a, 0x45, 0xdf, 0xa3]), Buffer.alloc(400, 2)]);
 const upload = (kind, buf, token) => fetch(`${url}/api/kyc/file/${kind}`, { method: 'POST', headers: { authorization: 'Bearer ' + token, 'content-type': 'application/octet-stream' }, body: buf });
-async function kyc(key) {
+async function kyc(key, { noAbout = false } = {}) {
   for (const [kind, buf] of [['FRONT', PNG], ['BACK', PNG], ['VIDEO', WEBM]]) assert.equal((await upload(kind, buf, tk(key))).status, 200);
   const k = await ok('POST', '/kyc', { id_type: 'NATIONAL_ID', name_on_id: U[key].name, id_number: '001-234-567-8' }, tk(key));
   await ok('POST', `/staff/kyc/${k.id}/decision`, { approve: true }, tk('admin'));
+  if (!noAbout) await about(key);
 }
+async function about(key) { await ok('PUT', '/me/about', { country: 'Haiti', city: 'Port-au-Prince', birth_date: '1990-01-15' }, tk(key)); }
 const bal = async (key, asset = 'USDT') =>
   (await pool.query('SELECT available::text a, locked::text l FROM wallet_balances WHERE user_id=$1 AND asset=$2', [U[key].id, asset])).rows[0];
 const order = async (id) => (await pool.query('SELECT * FROM orders WHERE id=$1', [id])).rows[0];
@@ -928,7 +930,7 @@ test('security: staff password needs the email code too, bad ids and odd numbers
   await ok('PUT', '/me/profile', { display_name: 'Grace Kanpay' }, tk('uk'));
 });
 
-test('affiliate: join, a friend\'s first order pays once, withdraw from the minimum, the owner sends it', async () => {
+test('affiliate: join, a friend\'s first order pays once into fee credit, the credit pays the seller fee', async () => {
   await signup('refS', '+50937000801', 'Seller Refone'); await kyc('refS');
   await ok('POST', '/wallet/dev-deposit', { asset: 'USDT', amount: '200' }, tk('refS'));
   const pm = await ok('POST', '/payment-methods', { type: 'MONCASH', account_name: 'Seller Refone', account_ref: '37800001' }, tk('refS'));
@@ -959,34 +961,54 @@ test('affiliate: join, a friend\'s first order pays once, withdraw from the mini
   assert.equal(r.joined, 1); assert.equal(r.friends[0].first_order, false); assert.equal(r.friends[0].id_ok, true);
   await trade('friend', '10');
   r = await ok('GET', '/referral', null, tk('inviter'));
-  assert.equal(r.first_orders, 1); assert.equal(r.available, '0.10'); assert.equal(r.can_withdraw, false);
+  assert.equal(r.first_orders, 1); assert.equal(r.credit, '0.10');
   await trade('friend', '10');
   assert.equal((await ok('GET', '/referral', null, tk('inviter'))).earned_total, '0.10', 'only the first order pays');
   // a self-deal does not pay: the invited friend of refS trades with refS
   await friend('sd', '+50937000804', 'Selfdeal Friend', (await ok('POST', '/referral/join', null, tk('refS'))).code, '37800004');
   await trade('sd', '10');
   assert.equal((await ok('GET', '/referral', null, tk('refS'))).earned_total, '0.00', 'the other side of the order is the inviter');
-  // withdraw: not before the minimum, not without a payout place
-  assert.equal((await call('POST', '/referral/withdraw', null, tk('inviter'))).status, 400);
+  // the reward is credit on the account, not money to withdraw
+  assert.equal((await call('POST', '/referral/withdraw', null, tk('inviter'))).status, 404, 'there is no withdraw');
   await friend('friend2', '+50937000805', 'Second Friend', me1.code, '37800005');
   await trade('friend2', '10');
   r = await ok('GET', '/referral', null, tk('inviter'));
-  assert.equal(r.available, '0.20'); assert.equal(r.can_withdraw, true);
-  const noPlace = await call('POST', '/referral/withdraw', null, tk('inviter'));
-  assert.equal(noPlace.status, 400); assert.match(noPlace.body.error, /Binance UID or a wallet/);
-  await pool.query(`UPDATE users SET binance_uid='123456789' WHERE id=$1`, [U.inviter.id]);
-  assert.equal((await ok('POST', '/referral/withdraw', null, tk('inviter'))).amount, '0.20');
+  assert.equal(r.credit, '0.20'); assert.equal(r.earned_total, '0.20'); assert.equal(r.credit_used, '0.00');
+  // the credit pays the inviter's own 0.5% fee when they sell: 50 USDT -> fee 0.25, credit 0.20 is used, the platform keeps 0.05
+  await kyc('inviter');
+  await ok('POST', '/wallet/dev-deposit', { asset: 'USDT', amount: '100' }, tk('inviter'));
+  const ipm = await ok('POST', '/payment-methods', { type: 'MONCASH', account_name: 'Inviter Person', account_ref: '37800009' }, tk('inviter'));
+  const iad = await ok('POST', '/ads', { side: 'SELL', pay_type: 'MONCASH', price_htg: '140', amount: '60', min_order_htg: '1000', max_order_htg: '10000', payment_method_id: ipm.id }, tk('inviter'));
+  const plat = async () => Number((await pool.query(`SELECT COALESCE(SUM(available),0)::text a FROM wallet_balances WHERE user_id=$1 AND asset='USDT'`, [process.env.PLATFORM_USER_ID || '00000000-0000-0000-0000-000000000001'])).rows[0].a);
+  const p0 = await plat(), i0 = Number((await bal('inviter')).a);
+  const io = await ok('POST', '/orders', { ad_id: iad.id, amount: '50' }, tk('friend'));
+  await ok('POST', `/orders/${io.id}/paid`, null, tk('friend'));
+  assert.equal((await ok('POST', `/orders/${io.id}/confirm`, null, tk('inviter'))).state, 'COMPLETED');
   r = await ok('GET', '/referral', null, tk('inviter'));
-  assert.equal(r.available, '0.00'); assert.equal(r.requested, '0.20');
-  assert.equal((await call('POST', '/referral/withdraw', null, tk('inviter'))).status, 400, 'nothing left to withdraw');
-  // the owner sees one row for the person and marks it sent
-  const list = await ok('GET', '/admin/referrals', null, tk('admin'));
-  assert.equal(list.length, 1); assert.equal(list[0].amount, '0.20'); assert.equal(list[0].binance_uid, '123456789');
+  assert.equal(r.credit, '0.00'); assert.equal(r.credit_used, '0.20');
+  assert.ok(Math.abs((await plat()) - p0 - 0.05) < 1e-6, 'platform keeps only the rest of the fee');
+  assert.ok(Math.abs(Number((await bal('inviter')).a) - i0 - 0.20) < 1e-6, 'the seller gets the credit back');
   assert.equal((await call('GET', '/admin/referrals', null, tk('inviter'))).status, 403, 'users cannot see the owner list');
-  await ok('POST', `/admin/referrals/${list[0].referrer_id}/paid`, null, tk('admin'));
-  assert.equal((await call('POST', `/admin/referrals/${list[0].referrer_id}/paid`, null, tk('admin'))).status, 404, 'paid only once');
-  r = await ok('GET', '/referral', null, tk('inviter'));
-  assert.equal(r.paid_total, '0.20'); assert.equal(r.requested, '0.00');
+});
+
+test('buyers must give country, city and date of birth before buying', async () => {
+  await signup('abS', '+50937000951', 'About Seller'); await kyc('abS'); await about('abS');
+  await signup('abB', '+50937000952', 'About Buyer'); await kyc('abB', { noAbout: true });
+  await ok('POST', '/wallet/dev-deposit', { asset: 'USDT', amount: '100' }, tk('abS'));
+  const pm = await ok('POST', '/payment-methods', { type: 'MONCASH', account_name: 'About Seller', account_ref: '37900951' }, tk('abS'));
+  const a = await ok('POST', '/ads', { side: 'SELL', pay_type: 'MONCASH', price_htg: '140', amount: '50', min_order_htg: '1000', max_order_htg: '10000', payment_method_id: pm.id }, tk('abS'));
+  const blocked = await call('POST', '/orders', { ad_id: a.id, amount: '10' }, tk('abB'));
+  assert.equal(blocked.status, 400); assert.equal(blocked.body.code, 'ABOUT_MISSING');
+  assert.equal((await call('PUT', '/me/about', { country: 'Haiti', city: 'Delmas', birth_date: '2015-01-01' }, tk('abB'))).status, 400, '18 or older');
+  assert.equal((await call('PUT', '/me/about', { country: 'H', city: 'Delmas', birth_date: '1990-01-01' }, tk('abB'))).status, 400);
+  await ok('PUT', '/me/about', { country: 'Haiti', city: 'Delmas', birth_date: '1990-05-17' }, tk('abB'));
+  const u = (await pool.query('SELECT addr_country, addr_city, birth_date::text d FROM users WHERE id=$1', [U.abB.id])).rows[0];
+  assert.equal(u.addr_country, 'Haiti'); assert.equal(u.addr_city, 'Delmas'); assert.equal(u.d, '1990-05-17');
+  assert.equal((await ok('GET', '/me', null, tk('abB'))).user.about_ok, true);
+  await ok('POST', '/orders', { ad_id: a.id, amount: '10' }, tk('abB'));
+  // a BUY ad is a buyer too
+  await signup('abC', '+50937000953', 'About Poster'); await kyc('abC', { noAbout: true });
+  assert.equal((await call('POST', '/ads', { side: 'BUY', pay_type: 'MONCASH', price_htg: '130', amount: '20', min_order_htg: '1000', max_order_htg: '10000' }, tk('abC'))).body.code, 'ABOUT_MISSING');
 });
 
 test('offline seller: ad stays visible, nobody can order, people reserve, seller back online notifies them', async () => {

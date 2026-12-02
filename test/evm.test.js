@@ -66,6 +66,7 @@ async function kyc(key) {
     await fetch(`${url}/api/kyc/file/${kind}`, { method: 'POST', headers: { authorization: 'Bearer ' + tk(key), 'content-type': 'application/octet-stream' }, body: buf });
   const k = await ok('POST', '/kyc', { id_type: 'PASSPORT', name_on_id: U[key].name, id_number: 'HT' + key.length + '0001' }, tk(key));
   await ok('POST', `/staff/kyc/${k.id}/decision`, { approve: true }, tk('admin'));
+  await ok('PUT', '/me/about', { country: 'Haiti', city: 'Port-au-Prince', birth_date: '1990-01-15' }, tk(key));
 }
 async function sellerSig(orderId, who = 'seller') {
   const td = await ok('GET', `/orders/${orderId}/release-typed-data`, null, tk('seller'));

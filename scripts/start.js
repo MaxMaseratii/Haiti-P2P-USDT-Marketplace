@@ -39,7 +39,12 @@ for (const sql of [
   'CREATE INDEX IF NOT EXISTS referral_rewards_referrer ON referral_rewards (referrer_id, created_at DESC)',
   'ALTER TABLE referral_rewards ADD COLUMN IF NOT EXISTS requested_at timestamptz',
   'ALTER TABLE referral_rewards DROP CONSTRAINT IF EXISTS referral_rewards_status_check',
-  "ALTER TABLE referral_rewards ADD CONSTRAINT referral_rewards_status_check CHECK (status IN ('EARNED','REQUESTED','PAID'))",
+  "ALTER TABLE referral_rewards ADD CONSTRAINT referral_rewards_status_check CHECK (status IN ('EARNED','REQUESTED','PAID','CREDITED'))",
+  'ALTER TABLE users ADD COLUMN IF NOT EXISTS addr_country text', 'ALTER TABLE users ADD COLUMN IF NOT EXISTS addr_city text', 'ALTER TABLE users ADD COLUMN IF NOT EXISTS birth_date date',
+  'ALTER TABLE users ADD COLUMN IF NOT EXISTS fee_credit numeric(18,6) NOT NULL DEFAULT 0', 'ALTER TABLE users ADD COLUMN IF NOT EXISTS fee_credit_used numeric(18,6) NOT NULL DEFAULT 0',
+  // Rewards earned before this change and not yet asked for become fee credit (rewards already REQUESTED or PAID stay as they are).
+  `WITH m AS (UPDATE referral_rewards SET status='CREDITED' WHERE status='EARNED' RETURNING referrer_id, amount)
+   UPDATE users u SET fee_credit = u.fee_credit + s.t FROM (SELECT referrer_id, SUM(amount) t FROM m GROUP BY referrer_id) s WHERE u.id=s.referrer_id`,
   'ALTER TABLE users ADD COLUMN IF NOT EXISTS away_from timestamptz', 'ALTER TABLE users ADD COLUMN IF NOT EXISTS away_until timestamptz',
   `CREATE TABLE IF NOT EXISTS reservations (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), ad_id uuid NOT NULL REFERENCES ads(id), user_id uuid NOT NULL REFERENCES users(id),
      amount numeric(18,6) NOT NULL CHECK (amount > 0), want_at timestamptz,

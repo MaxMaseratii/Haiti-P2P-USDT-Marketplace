@@ -435,7 +435,7 @@ CREATE TABLE referral_rewards (
   order_id    uuid NOT NULL REFERENCES orders(id),
   amount      numeric(18,6) NOT NULL,
   asset       text NOT NULL DEFAULT 'USDT',
-  status      text NOT NULL DEFAULT 'EARNED' CHECK (status IN ('EARNED','REQUESTED','PAID')),   -- REQUESTED = the inviter pressed Withdraw
+  status      text NOT NULL DEFAULT 'EARNED' CHECK (status IN ('EARNED','REQUESTED','PAID','CREDITED')),   -- REQUESTED = the inviter pressed Withdraw
   requested_at timestamptz,
   paid_at     timestamptz,
   paid_by     uuid REFERENCES users(id),
@@ -461,3 +461,11 @@ CREATE TABLE reservations (
 );
 CREATE UNIQUE INDEX reservations_one_active ON reservations (ad_id, user_id) WHERE state IN ('WAITING','NOTIFIED');
 CREATE INDEX reservations_ad ON reservations (ad_id, state);
+
+-- Buyer details (country, city, date of birth) and the affiliate fee credit.
+-- Affiliate money is no longer withdrawn: it is a credit on the person's account that pays their 0.5% fee on the orders they sell.
+ALTER TABLE users ADD COLUMN addr_country text;
+ALTER TABLE users ADD COLUMN addr_city text;
+ALTER TABLE users ADD COLUMN birth_date date;
+ALTER TABLE users ADD COLUMN fee_credit numeric(18,6) NOT NULL DEFAULT 0;
+ALTER TABLE users ADD COLUMN fee_credit_used numeric(18,6) NOT NULL DEFAULT 0;

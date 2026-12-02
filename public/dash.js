@@ -97,8 +97,11 @@ async function accountHome(app) {
     live.length ? null : h('p', { class: 'mute small' }, t('Use "Sell USDT/USDC" or "Buy USDT/USDC" above to post one.')));
 
   // Affiliate: its own button on the account dashboard.
-  const affCard = dcard('Affiliate', 'Invite friends. You earn on their first order. Withdraw from 25 USDT.', null,
+  const affCard = dcard('Affiliate', 'Invite friends. You earn on their first order. It pays your fee.', null,
     h('button', { type: 'button', class: 'btn good full', onclick: () => go('invite') }, icon('users'), ' ', h('span', {}, t('Open Affiliate'))));
+
+  const aboutCardEl = u.about_ok ? null : dcard('About you', 'Country, city and date of birth. We need them before you buy.', null,
+    h('button', { type: 'button', class: 'btn good full', onclick: () => aboutModal() }, icon('id'), ' ', h('span', {}, t('Add my details'))));
 
   // Account safety at a glance.
   const pms = me.payment_methods.filter((p) => !p.linked && p.verified);
@@ -120,7 +123,7 @@ async function accountHome(app) {
     ...(check ? [check] : []),
     h('div', { class: 'dgrid' },
       h('div', { class: 'dcol' }, bal, quick, ordersCard),
-      h('div', { class: 'dcol' }, prices, adsCard, affCard, ...(allSafe ? [] : [sec]))));
+      h('div', { class: 'dcol' }, prices, ...(aboutCardEl ? [aboutCardEl] : []), adsCard, affCard, ...(allSafe ? [] : [sec]))));
 }
 
 // ---------- all my orders ----------
@@ -452,9 +455,9 @@ async function awayCard() {
   const goOffline = () => {
     const fr = h('input', { type: 'datetime-local', value: local(new Date()), min: local(new Date()) });
     const to = h('input', { type: 'datetime-local', value: local(new Date(now + 8 * 3600e3)), min: local(new Date()) });
-    modal(t('Go offline'), h('div', {},
+    modal(t('Availability - Online/Offline'), h('div', {},
       h('p', { class: 'mute' }, t('People can still see your ads and reserve an amount, but nobody can buy until you are back.')),
-      h('label', {}, t('Offline from')), fr, h('label', {}, t('Back online at')), to,
+      h('label', {}, t('Offline')), fr, h('label', {}, t('Online')), to,
       h('p', { class: 'mute small' }, t('Times are in your phone time zone. At most 14 days.'))),
       [{ label: t('Cancel') }, { label: t('Go offline'), cls: 'good', run: async () => {
         await api('POST', '/me/away', { from: new Date(fr.value).toISOString(), until: new Date(to.value).toISOString() });

@@ -39,7 +39,22 @@ async function api(method, path, body) {
   }
   return j;
 }
-const act = (fn) => async () => { try { await fn(); } catch (e) { toast(e.message, true); } };
+const act = (fn) => async () => { try { await fn(); } catch (e) { if (e && e.code === 'ABOUT_MISSING') aboutModal(); else toast(e.message, true); } };
+
+// Every buyer gives country, city and date of birth once, before the first order.
+function aboutModal(after) {
+  const u = (me && me.user) || {};
+  const co = h('input', { value: u.addr_country || '', maxlength: 60, placeholder: t('Country, e.g. Haiti'), autocomplete: 'country-name' });
+  const ci = h('input', { value: u.addr_city || '', maxlength: 60, placeholder: t('City, e.g. Delmas'), autocomplete: 'address-level2' });
+  const maxD = new Date(); maxD.setFullYear(maxD.getFullYear() - 18);
+  const bd = h('input', { type: 'date', value: u.birth_date || '', max: maxD.toISOString().slice(0, 10) });
+  modal(t('About you'), h('div', {},
+    h('p', { class: 'mute' }, t('Before you buy, we need to know you a little. Write it once.')),
+    h('label', {}, t('Country')), co, h('label', {}, t('City')), ci, h('label', {}, t('Date of birth')), bd),
+    [{ label: t('Cancel') }, { label: t('Save'), cls: 'good', run: async () => {
+      await api('PUT', '/me/about', { country: co.value, city: ci.value, birth_date: bd.value });
+      me = await api('GET', '/me'); toast(t('Saved. Now you can continue.')); if (after) after(); else route(); } }]);
+}
 
 function logout() { token = null; localStorage.removeItem('token'); me = null; route(); }
 
@@ -1978,7 +1993,7 @@ function reportsCard(rows) {
 }
 
 
-// Affiliate: a personal link. A friend joins with it and finishes a first order: the inviter earns. From 25 USDT the inviter can withdraw.
+// Affiliate: a personal link. A friend joins with it and finishes a first order: the inviter earns fee credit (it pays their 0.5% fee; it cannot be withdrawn).
 async function inviteView(app) {
   let r = await api('GET', '/referral');
   const mint = (n) => h('span', {}, n + ' USDT');
@@ -1986,15 +2001,14 @@ async function inviteView(app) {
     return app.append(h('div', { class: 'card' }, h('h2', {}, t('Affiliate')),
       h('p', {}, h('span', {}, 'Invite friends and earn. When a friend joins with your link and finishes their first order, you earn'), ' ', h('b', {}, r.reward + ' USDT'), '.'),
       h('ul', { class: 'affsteps' }, h('li', {}, t('You get a personal link')), h('li', {}, t('Friends sign up with your link')), h('li', {}, t('You see every friend and what you earn')),
-        h('li', {}, h('span', {}, 'You can withdraw from'), ' ' + r.min_withdraw + ' USDT')),
+        h('li', {}, t('The money goes into your account by itself and pays your 0.5% fee'))),
       h('button', { class: 'btn good', onclick: act(async () => { await api('POST', '/referral/join'); route(); }) }, icon('users'), ' ', h('span', {}, t('Join the affiliate program')))));
   }
   const url = location.origin + '/?ref=' + r.code, enc = encodeURIComponent;
   const text = ({ ht: 'Vin jwenn mwen sou Ayiti P2P: achte ak vann USDT an sekirite ak MonCash ak NatCash.', fr: 'Rejoignez-moi sur Ayiti P2P : achetez et vendez des USDT en toute sécurité avec MonCash et NatCash.' })[lang] || 'Join me on Ayiti P2P: buy and sell USDT safely with MonCash and NatCash.';
   const copy = async (txt, ok) => { try { await navigator.clipboard.writeText(txt); toast(ok); } catch { toast(txt); } };
   const stat = (n, label, cls) => h('div', { class: 'invstat ' + (cls || '') }, h('b', {}, n), h('span', {}, t(label)));
-  const need = Math.max(0, Number(r.min_withdraw) - Number(r.available));
-  const stateOf = (f) => f.status === 'PAID' ? t('Paid') : f.status === 'REQUESTED' ? t('Withdraw asked') : f.status === 'EARNED' ? t('Earned') : f.id_ok ? t('ID checked') : t('Joined');
+  const stateOf = (f) => f.status ? t('Earned') : f.id_ok ? t('ID checked') : t('Joined');
   app.append(
     h('div', { class: 'card' }, h('h2', {}, t('Affiliate')),
       h('p', {}, h('span', {}, 'Share your link. When a friend joins and finishes their first order, you earn'), ' ', h('b', {}, r.reward + ' USDT'), '.'),
@@ -2007,12 +2021,8 @@ async function inviteView(app) {
         navigator.share ? h('button', { type: 'button', class: 'shareapp more', onclick: () => navigator.share({ title: 'Ayiti P2P', text, url }).catch(() => {}) }, icon('share'), h('span', {}, t('More'))) : null),
       h('p', { class: 'mute small' }, h('span', {}, 'Your code'), ': ' + r.code)),
     h('div', { class: 'card' }, h('h3', { class: 'ct' }, t('Your money')),
-      h('div', { class: 'invstats' }, stat(r.available + ' USDT', 'Ready to withdraw', 'good'), stat(r.requested + ' USDT', 'Withdraw asked'), stat(r.paid_total + ' USDT', 'Already paid'), stat(r.earned_total + ' USDT', 'You earned in all')),
-      r.can_withdraw
-        ? h('button', { class: 'btn good', onclick: act(async () => { const x = await api('POST', '/referral/withdraw'); toast(t('Withdraw asked. We send it to your payout wallet.') + ' ' + x.amount + ' USDT'); route(); }) }, icon('wallet'), ' ', h('span', {}, t('Withdraw')), ' ' + r.available + ' USDT')
-        : h('div', {}, h('div', { class: 'affbar' }, h('i', { style: 'width:' + Math.min(100, Number(r.available) / Number(r.min_withdraw) * 100).toFixed(0) + '%' })),
-            h('p', { class: 'mute small' }, h('span', {}, 'You can withdraw from'), ' ' + r.min_withdraw + ' USDT. ', h('span', {}, 'Still needed'), ': ' + need.toFixed(2) + ' USDT')),
-      h('p', { class: 'mute small' }, h('span', {}, 'We send it to your payout wallet or Binance UID (Profile).'), ' ', h('a', { href: '#profile/account' }, t('Check it')))),
+      h('div', { class: 'invstats' }, stat(r.credit + ' USDT', 'Your credit now', 'good'), stat(r.credit_used + ' USDT', 'Used for your fees'), stat(r.earned_total + ' USDT', 'You earned in all')),
+      h('p', { class: 'mute small' }, t('It goes into your account by itself. You see it grow. It pays your 0.5% fee when you sell. You cannot withdraw it.'))),
     h('div', { class: 'card' }, h('h3', { class: 'ct' }, t('Your friends')),
       h('div', { class: 'invstats' }, stat(String(r.joined), 'Friends joined'), stat(String(r.first_orders), 'First orders done')),
       r.friends.length ? h('div', { class: 'scroll' }, h('table', {}, h('thead', {}, h('tr', {}, [t('Friend'), t('Joined'), t('Status'), t('You earn')].map((x) => h('th', {}, x)))),
@@ -2025,7 +2035,7 @@ async function inviteView(app) {
 async function referralsCard() {
   const rows = await api('GET', '/admin/referrals');
   const total = rows.reduce((a, x) => a + Number(x.amount), 0).toFixed(2);
-  return h('div', { class: 'card scroll' }, h('h2', {}, 'Affiliate withdrawals (' + rows.length + ' · ' + total + ' USDT)'),
+  return h('div', { class: 'card scroll' }, h('h2', {}, 'Affiliate withdrawals, old requests (' + rows.length + ' · ' + total + ' USDT)'),
     h('p', { class: 'mute small' }, 'Send each one from the Fees wallet, then press Sent. Nothing moves by itself.'),
     rows.length ? h('table', {}, h('thead', {}, h('tr', {}, ['Person', 'Amount', 'Send to', ''].map((x) => h('th', {}, x)))),
       h('tbody', {}, rows.map((x) => h('tr', {}, h('td', {}, x.referrer, h('div', { class: 'mute small' }, x.referrer_phone)), h('td', {}, x.amount + ' USDT (' + x.rewards + ')'),

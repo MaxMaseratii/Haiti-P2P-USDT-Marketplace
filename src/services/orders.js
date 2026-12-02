@@ -359,6 +359,13 @@ export async function confirmRelease(orderId) {
     const lf = o.lock_fee || '0';
     const toBuyer = (await c.query('SELECT ($1::numeric - $2::numeric)::text AS n, ($3::numeric + $2::numeric)::text AS f', [o.amount, lf, o.fee_amount])).rows[0];
     await wallet.credit(c, o.buyer_id, o.asset, toBuyer.n);
+    // Affiliate fee credit: the seller's credit pays their 0.5% fee. The seller gets that part back; the platform keeps the rest.
+    const rebate = await referrals.feeRebate(c, o.seller_id, o.fee_amount);
+    if (Number(rebate) > 0) {
+      await wallet.credit(c, o.seller_id, o.asset, rebate);
+      toBuyer.f = (await c.query('SELECT ($1::numeric - $2::numeric)::text AS f', [toBuyer.f, rebate])).rows[0].f;
+      await notes.add(c, o.seller_id, 'REFERRAL', `Your affiliate credit paid ${Number(rebate).toFixed(2)} USDT of your fee on this order.`, 'order/' + o.id);
+    }
     if (Number(toBuyer.f) > 0) await wallet.credit(c, config.platformUserId, o.asset, toBuyer.f);
     await c.query(`UPDATE escrow_txs SET status='CONFIRMED', tx_hash=$2, confirmed_at=now() WHERE order_id=$1 AND kind='RELEASE'`, [orderId, txHash]);
     const dest = o.payout_where ? ' It goes to: ' + o.payout_where + '.' : '';

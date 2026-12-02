@@ -42,9 +42,13 @@ export async function rewardFirstOrder(c, order) {
       if (Number(order.amount) < Number(config.referralMinOrder)) continue;
       const before = await c.query(`SELECT 1 FROM orders WHERE state='COMPLETED' AND id<>$1 AND (buyer_id=$2 OR seller_id=$2) LIMIT 1`, [order.id, who]);
       if (before.rowCount) continue;
-      const ins = await c.query(`INSERT INTO referral_rewards (referrer_id, referred_id, order_id, amount, asset) VALUES ($1,$2,$3,$4,$5)
+      // The reward goes straight into the inviter's account as fee credit (it pays their 0.5% fee; it cannot be withdrawn).
+      const ins = await c.query(`INSERT INTO referral_rewards (referrer_id, referred_id, order_id, amount, asset, status) VALUES ($1,$2,$3,$4,$5,'CREDITED')
                                  ON CONFLICT (referred_id) DO NOTHING RETURNING id`, [u.referred_by, who, order.id, config.referralReward, order.asset || 'USDT']);
-      if (ins.rowCount) await notes.add(c, u.referred_by, 'REFERRAL', `Someone you invited finished their first order. You earned ${config.referralReward} USDT.`, 'invite');
+      if (ins.rowCount) {
+        await c.query('UPDATE users SET fee_credit = fee_credit + $2::numeric WHERE id=$1', [u.referred_by, config.referralReward]);
+        await notes.add(c, u.referred_by, 'REFERRAL', `Someone you invited finished their first order. You earned ${config.referralReward} USDT. It is in your account and pays your fee.`, 'invite');
+      }
     }
     await c.query('RELEASE SAVEPOINT referral');
   } catch (e) {
@@ -53,37 +57,37 @@ export async function rewardFirstOrder(c, order) {
   }
 }
 
+// Called inside the release transaction, for the seller. The seller pays the 0.5% fee; the fee credit pays it back, up to the credit they have.
+// Returns how much was given back (0 if none). The caller moves the money (seller gets it, the platform keeps the rest of the fee).
+export async function feeRebate(c, sellerId, fee) {
+  const f = Number(fee);
+  if (!(f > 0)) return '0';
+  const r = (await c.query('SELECT fee_credit::text AS c FROM users WHERE id=$1 FOR UPDATE', [sellerId])).rows[0];
+  if (!r || !(Number(r.c) > 0)) return '0';
+  const use = (await c.query('SELECT LEAST($1::numeric, $2::numeric)::text AS u', [r.c, fee])).rows[0].u;
+  await c.query('UPDATE users SET fee_credit = fee_credit - $2::numeric, fee_credit_used = fee_credit_used + $2::numeric WHERE id=$1', [sellerId, use]);
+  return use;
+}
+
 // What the person sees: link, friends who joined (and how far each got), what they earned, and whether they can withdraw.
 export async function mine(user) {
-  const reward = config.referralReward, minW = config.referralMinWithdraw, minOrder = config.referralMinOrder;
+  const reward = config.referralReward, minOrder = config.referralMinOrder;
   const have = (await q('SELECT ref_code FROM users WHERE id=$1', [user.id])).rows[0]?.ref_code;
-  if (!have) return { enrolled: false, reward, min_withdraw: minW, min_order: minOrder };
+  if (!have) return { enrolled: false, reward, min_order: minOrder };
   const friends = (await q(`SELECT u.created_at, u.tier, COALESCE(NULLIF(u.display_name,''), split_part(u.full_name,' ',1)) AS who,
                                    r.amount, r.status, r.created_at AS rewarded_at
                             FROM users u LEFT JOIN referral_rewards r ON r.referred_id=u.id
                             WHERE u.referred_by=$1 ORDER BY u.created_at DESC LIMIT 200`, [user.id])).rows
     .map((f) => ({ who: f.who, joined_at: f.created_at, id_ok: f.tier >= 1, first_order: !!f.status, amount: f.amount, status: f.status }));
   const sum = (st) => friends.filter((x) => x.status && (!st || x.status === st)).reduce((a, x) => a + Number(x.amount), 0);
-  const available = sum('EARNED'), requested = sum('REQUESTED'), paid = sum('PAID');
-  return { enrolled: true, code: have, reward, min_withdraw: minW, min_order: minOrder,
+  const bal = (await q('SELECT fee_credit::text AS c, fee_credit_used::text AS u FROM users WHERE id=$1', [user.id])).rows[0];
+  return { enrolled: true, code: have, reward, min_order: minOrder,
     joined: friends.length, first_orders: friends.filter((x) => x.first_order).length,
-    earned_total: (available + requested + paid).toFixed(2), available: available.toFixed(2), requested: requested.toFixed(2), paid_total: paid.toFixed(2),
-    can_withdraw: available >= Number(minW) - 1e-9, friends };
+    earned_total: sum().toFixed(2), credit: Number(bal.c).toFixed(2), credit_used: Number(bal.u).toFixed(2), friends };
 }
 
 // Joining the affiliate program = getting a personal code.
 export async function join(user) { await codeFor(user.id); return mine(user); }
-
-// The inviter asks to be paid. All their EARNED rewards become REQUESTED (needs the minimum and a place to send it).
-export async function withdraw(user) {
-  const me = (await q('SELECT binance_uid, payout_addr FROM users WHERE id=$1', [user.id])).rows[0] || {};
-  if (!me.binance_uid && !me.payout_addr) throw bad('Add your Binance UID or a wallet address in your profile first. We send the money there.');
-  const r = await q(`WITH due AS (SELECT id FROM referral_rewards WHERE referrer_id=$1 AND status='EARNED' FOR UPDATE)
-                     UPDATE referral_rewards SET status='REQUESTED', requested_at=now() WHERE id IN (SELECT id FROM due)
-                     AND (SELECT COALESCE(SUM(amount),0) FROM referral_rewards WHERE referrer_id=$1 AND status='EARNED') >= $2 RETURNING amount`, [user.id, config.referralMinWithdraw]);
-  if (!r.rowCount) throw bad(`You can withdraw from ${config.referralMinWithdraw} USDT.`);
-  return { ok: true, amount: r.rows.reduce((a, x) => a + Number(x.amount), 0).toFixed(2) };
-}
 
 // Owner: people who pressed Withdraw. One row per person, with where to send the money.
 export async function listForOwner() {

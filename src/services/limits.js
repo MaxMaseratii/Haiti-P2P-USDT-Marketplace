@@ -1,4 +1,4 @@
-import { forbidden } from '../errors.js';
+import { forbidden, bad } from '../errors.js';
 import { config } from '../config.js';
 
 const FINAL = ['COMPLETED', 'REFUNDED', 'CANCELLED_TIMEOUT'];
@@ -14,9 +14,15 @@ export async function limitsFor(c, user) {
   };
 }
 
+// Every buyer gives country, city and date of birth before the first order.
+export function requireAbout(user) {
+  if (!(user.addr_country && user.addr_city && user.birth_date)) throw bad('Before you buy, write your country, city and date of birth.', 'ABOUT_MISSING');
+}
+
 // Throws if this user may not take an order of this size right now.
 export async function checkUserCanTrade(c, user, totalHtg, { asSeller }) {
   if (user.tier < 1) throw forbidden('Finish the ID check first.');
+  if (!asSeller) requireAbout(user);
   const lim = await limitsFor(c, user);
   if (totalHtg > lim.maxOrder) throw forbidden(`Order is above your limit (${lim.maxOrder} HTG per order).`);
 

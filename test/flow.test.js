@@ -1069,7 +1069,7 @@ test('Resevwa Goud: the app sets the price, one flat fee, Entrepreneurs see it f
   assert.equal(meS.user.survey_ok, true); assert.equal(meS.user.sent_with, 'Western Union'); assert.equal(meS.biz.is, false);
   const q = await ok('GET', '/send/quote?usd=50', null, tk('snd'));
   assert.equal(q.over_limit, false); assert.ok((await ok('GET', '/send/quote?usd=150', null, tk('snd'))).over_limit, 'first 5 exchanges: up to 100 USDT each');
-  assert.equal(q.price, 135); assert.equal(q.fee_usdt, '0.50');
+  assert.equal(q.price, 138); assert.equal(q.fee_usdt, '0.50');
   assert.equal(q.family_htg, Math.round(50 * q.bank));
   assert.ok(Number(q.post_usdt) * q.price >= q.family_htg, 'the offer covers the gourdes');
   assert.ok(Number(q.buy_usdt) >= Number(q.hold_usdt), 'buy enough to hold the offer');
@@ -1085,7 +1085,7 @@ test('Resevwa Goud: the app sets the price, one flat fee, Entrepreneurs see it f
   await ok('GET', '/me', null, tk('ent1')); await ok('GET', '/me', null, tk('ent2'));
   await pool.query(`UPDATE users SET last_seen_at=NULL WHERE (book='ENTREPRENEUR' OR business_status='APPROVED') AND id NOT IN ($1,$2)`, [U.ent1.id, U.ent2.id]);
   const ad = await ok('POST', '/ads', { side: 'SELL', price_htg: '150', amount: q.post_usdt, payment_method_id: pm.id }, tk('snd'));
-  assert.equal(Number(ad.price_htg), 135, 'the app sets the price'); assert.equal(ad.sender, true); assert.equal(ad.allow_split, false);
+  assert.equal(Number(ad.price_htg), 138, 'the app sets the price'); assert.equal(ad.sender, true); assert.equal(ad.allow_split, false);
   assert.equal(ad.first_look_min, 10);
   assert.equal(Number(ad.reserved).toFixed(2), (Number(q.post_usdt) + Math.floor(Number(q.post_usdt) * 0.005 * 1e6) / 1e6 + 0.5).toFixed(2), 'amount + 0.5% + 0.5 flat');
   assert.ok((await ok('GET', '/notes', null, tk('ent1'))).notes.some((n) => n.kind === 'FIRST_LOOK'), 'Entrepreneurs are told');
@@ -1118,7 +1118,7 @@ test('Entrepreneur: free and instant, price bands, 2.5 USDT a month after the fi
   assert.equal((await call('POST', '/ads', { side: 'SELL', pay_type: 'MONCASH', price_htg: '146', amount: '10', payment_method_id: pm.id }, tk('ent3'))).body.code, 'PRICE_BAND', 'never above 145');
   await ok('POST', '/ads', { side: 'SELL', pay_type: 'MONCASH', price_htg: '133', amount: '10', payment_method_id: pm.id }, tk('ent3')); // any price up to 145
   assert.equal((await call('POST', '/ads', { side: 'BUY', pay_type: 'MONCASH', price_htg: '134', amount: '10' }, tk('ent3'))).body.code, 'PRICE_BAND');
-  await ok('POST', '/ads', { side: 'BUY', pay_type: 'MONCASH', price_htg: '136', amount: '10' }, tk('ent3'));
+  await ok('POST', '/ads', { side: 'BUY', pay_type: 'MONCASH', price_htg: '139', amount: '10' }, tk('ent3'));
   // a month later, with a deal done: the fee is asked before new ads
   await pool.query(`UPDATE users SET entrepreneur_at = now() - interval '31 days' WHERE id=$1`, [U.ent3.id]);
   assert.equal((await ok('GET', '/me', null, tk('ent3'))).biz.owes, false, 'no deal yet: nothing to pay');
@@ -1127,7 +1127,7 @@ test('Entrepreneur: free and instant, price bands, 2.5 USDT a month after the fi
   const st = (await ok('GET', '/me', null, tk('ent3'))).biz;
   if (st.deals > 0) {
     assert.equal(st.owes, true);
-    assert.equal((await call('POST', '/ads', { side: 'BUY', pay_type: 'MONCASH', price_htg: '136', amount: '10' }, tk('ent3'))).body.code, 'BIZ_FEE');
+    assert.equal((await call('POST', '/ads', { side: 'BUY', pay_type: 'MONCASH', price_htg: '139', amount: '10' }, tk('ent3'))).body.code, 'BIZ_FEE');
     await ok('POST', '/me/business/fee', null, tk('ent3'));
     assert.equal((await ok('GET', '/me', null, tk('ent3'))).biz.active, true);
   }

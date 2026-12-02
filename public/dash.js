@@ -96,6 +96,10 @@ async function accountHome(app) {
       h('span', { class: 'pill ' + (a.status === 'ACTIVE' ? 'good' : 'warn') }, a.status === 'ACTIVE' ? 'Active' : 'Paused')))) : null,
     live.length ? null : h('p', { class: 'mute small' }, t('Use "Sell USDT/USDC" or "Buy USDT/USDC" above to post one.')));
 
+  // Affiliate: its own button on the account dashboard.
+  const affCard = dcard('Affiliate', 'Invite friends. You earn on their first order. Withdraw from 25 USDT.', null,
+    h('button', { type: 'button', class: 'btn good full', onclick: () => go('invite') }, icon('users'), ' ', h('span', {}, t('Open Affiliate'))));
+
   // Account safety at a glance.
   const pms = me.payment_methods.filter((p) => !p.linked && p.verified);
   const extra = (links.mine || []).filter((l) => l.status === 'ACTIVE').length;
@@ -116,7 +120,7 @@ async function accountHome(app) {
     ...(check ? [check] : []),
     h('div', { class: 'dgrid' },
       h('div', { class: 'dcol' }, bal, quick, ordersCard),
-      h('div', { class: 'dcol' }, prices, adsCard, ...(allSafe ? [] : [sec]))));
+      h('div', { class: 'dcol' }, prices, adsCard, affCard, ...(allSafe ? [] : [sec]))));
 }
 
 // ---------- all my orders ----------

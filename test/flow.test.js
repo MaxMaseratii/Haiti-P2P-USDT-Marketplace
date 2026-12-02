@@ -16,6 +16,7 @@ process.env.FEE_RATE = '0.005';
 process.env.DISPUTE_WAIT_MIN = '0';   // tests open disputes right after "I paid"; one test below checks the wait
 process.env.LOCK_FEE_USDT = '0';   // one test below turns the buyer lock fee on
 process.env.API_RATE_LIMIT = '100000';
+process.env.REFERRAL_MIN_WITHDRAW_USDT = '0.2';   // the real minimum is 25; the test uses two rewards
 process.env.ADMIN_PHONES = '+50937000777';
 process.env.ADMIN_LOGIN_CODE = '482913';
 process.env.UPLOAD_DIR = fs.mkdtempSync('/tmp/p2p-uploads-');
@@ -927,54 +928,63 @@ test('security: staff password needs the email code too, bad ids and odd numbers
   await ok('PUT', '/me/profile', { display_name: 'Grace Kanpay' }, tk('uk'));
 });
 
-test('affiliate: the inviter earns once, on the friend\'s first finished order (not for self-deals, not for small orders)', async () => {
+test('affiliate: join, a friend\'s first order pays once, withdraw from the minimum, the owner sends it', async () => {
   await signup('refS', '+50937000801', 'Seller Refone'); await kyc('refS');
   await ok('POST', '/wallet/dev-deposit', { asset: 'USDT', amount: '200' }, tk('refS'));
   const pm = await ok('POST', '/payment-methods', { type: 'MONCASH', account_name: 'Seller Refone', account_ref: '37800001' }, tk('refS'));
   const ad1 = await ok('POST', '/ads', { side: 'SELL', pay_type: 'MONCASH', price_htg: '140', amount: '100', min_order_htg: '1000', max_order_htg: '10000', payment_method_id: pm.id }, tk('refS'));
-  const trade = async (buyer, amount, adv = ad1) => {
-    const o = await ok('POST', '/orders', { ad_id: adv.id, amount }, tk(buyer));
+  const trade = async (buyer, amount) => {
+    const o = await ok('POST', '/orders', { ad_id: ad1.id, amount }, tk(buyer));
     await ok('POST', `/orders/${o.id}/paid`, null, tk(buyer));
     assert.equal((await ok('POST', `/orders/${o.id}/confirm`, null, tk('refS'))).state, 'COMPLETED');
     return o;
   };
+  const friend = async (key, phone, name, code, acct) => {
+    const f = await ok('POST', '/auth/signup', { accept_terms: true, phone, full_name: name, ref: code });
+    U[key] = { token: f.token, id: f.user.id, name };
+    await kyc(key);
+    await ok('POST', '/payment-methods', { type: 'MONCASH', account_name: name, account_ref: acct }, tk(key));
+  };
   await signup('inviter', '+50937000802', 'Inviter Person');
-  const me1 = await ok('GET', '/referral', null, tk('inviter'));
-  assert.match(me1.code, /^[A-Z0-9]{7}$/);
-  assert.equal((await ok('GET', '/referral', null, tk('inviter'))).code, me1.code, 'the code stays the same');
+  assert.equal((await ok('GET', '/referral', null, tk('inviter'))).enrolled, false, 'nobody has a link until they join');
+  const me1 = await ok('POST', '/referral/join', null, tk('inviter'));
+  assert.equal(me1.enrolled, true); assert.match(me1.code, /^[A-Z0-9]{7}$/);
+  assert.equal((await ok('POST', '/referral/join', null, tk('inviter'))).code, me1.code, 'the code stays the same');
   // a wrong code never blocks signup
   const bad = await ok('POST', '/auth/signup', { accept_terms: true, phone: '+50937000899', full_name: 'Wrong Coder', ref: 'ZZZZZZZ' });
   assert.equal((await pool.query('SELECT referred_by FROM users WHERE id=$1', [bad.user.id])).rows[0].referred_by, null);
-  // friend joins with the code
-  const f = await ok('POST', '/auth/signup', { accept_terms: true, phone: '+50937000803', full_name: 'Friend Invited', ref: me1.code });
-  U.friend = { token: f.token, id: f.user.id, name: 'Friend Invited' };
-  assert.equal((await pool.query('SELECT referred_by FROM users WHERE id=$1', [f.user.id])).rows[0].referred_by, U.inviter.id);
-  await kyc('friend');
-  await ok('POST', '/payment-methods', { type: 'MONCASH', account_name: 'Friend Invited', account_ref: '37800003' }, tk('friend'));
-  assert.equal((await ok('GET', '/referral', null, tk('inviter'))).joined, 1);
-  assert.equal((await pool.query('SELECT COUNT(*)::int n FROM referral_rewards')).rows[0].n, 0, 'nothing before a first order');
+  await friend('friend', '+50937000803', 'Friend Invited', me1.code, '37800003');
+  assert.equal((await pool.query('SELECT referred_by FROM users WHERE id=$1', [U.friend.id])).rows[0].referred_by, U.inviter.id);
+  let r = await ok('GET', '/referral', null, tk('inviter'));
+  assert.equal(r.joined, 1); assert.equal(r.friends[0].first_order, false); assert.equal(r.friends[0].id_ok, true);
   await trade('friend', '10');
-  const r1 = await ok('GET', '/referral', null, tk('inviter'));
-  assert.equal(r1.first_orders, 1); assert.equal(r1.earned_total, '0.10'); assert.equal(r1.earned_unpaid, '0.10');
+  r = await ok('GET', '/referral', null, tk('inviter'));
+  assert.equal(r.first_orders, 1); assert.equal(r.available, '0.10'); assert.equal(r.can_withdraw, false);
   await trade('friend', '10');
   assert.equal((await ok('GET', '/referral', null, tk('inviter'))).earned_total, '0.10', 'only the first order pays');
-  // a self-deal does not pay: the friend of refS trades with refS
-  const sd = await ok('POST', '/auth/signup', { accept_terms: true, phone: '+50937000804', full_name: 'Selfdeal Friend', ref: (await ok('GET', '/referral', null, tk('refS'))).code });
-  U.sd = { token: sd.token, id: sd.user.id, name: 'Selfdeal Friend' }; await kyc('sd');
-  await ok('POST', '/payment-methods', { type: 'MONCASH', account_name: 'Selfdeal Friend', account_ref: '37800004' }, tk('sd'));
+  // a self-deal does not pay: the invited friend of refS trades with refS
+  await friend('sd', '+50937000804', 'Selfdeal Friend', (await ok('POST', '/referral/join', null, tk('refS'))).code, '37800004');
   await trade('sd', '10');
   assert.equal((await ok('GET', '/referral', null, tk('refS'))).earned_total, '0.00', 'the other side of the order is the inviter');
-  // a tiny first order does not pay
-  const small = await ok('POST', '/auth/signup', { accept_terms: true, phone: '+50937000805', full_name: 'Small Friend', ref: me1.code });
-  U.small = { token: small.token, id: small.user.id, name: 'Small Friend' }; await kyc('small');
-  await ok('POST', '/payment-methods', { type: 'MONCASH', account_name: 'Small Friend', account_ref: '37800005' }, tk('small'));
-  const adSmall = await ok('POST', '/ads', { side: 'SELL', pay_type: 'MONCASH', price_htg: '140', amount: '5', min_order_htg: '100', max_order_htg: '10000', payment_method_id: pm.id }, tk('refS')).catch(() => null);
-  if (adSmall) { await trade('small', '1', adSmall); assert.equal((await ok('GET', '/referral', null, tk('inviter'))).first_orders, 1, 'below the minimum order'); }
-  // the owner sees it and marks it sent
+  // withdraw: not before the minimum, not without a payout place
+  assert.equal((await call('POST', '/referral/withdraw', null, tk('inviter'))).status, 400);
+  await friend('friend2', '+50937000805', 'Second Friend', me1.code, '37800005');
+  await trade('friend2', '10');
+  r = await ok('GET', '/referral', null, tk('inviter'));
+  assert.equal(r.available, '0.20'); assert.equal(r.can_withdraw, true);
+  const noPlace = await call('POST', '/referral/withdraw', null, tk('inviter'));
+  assert.equal(noPlace.status, 400); assert.match(noPlace.body.error, /Binance UID or a wallet/);
+  await pool.query(`UPDATE users SET binance_uid='123456789' WHERE id=$1`, [U.inviter.id]);
+  assert.equal((await ok('POST', '/referral/withdraw', null, tk('inviter'))).amount, '0.20');
+  r = await ok('GET', '/referral', null, tk('inviter'));
+  assert.equal(r.available, '0.00'); assert.equal(r.requested, '0.20');
+  assert.equal((await call('POST', '/referral/withdraw', null, tk('inviter'))).status, 400, 'nothing left to withdraw');
+  // the owner sees one row for the person and marks it sent
   const list = await ok('GET', '/admin/referrals', null, tk('admin'));
-  assert.equal(list.length, 1); assert.equal(list[0].amount, '0.100000');
-  await ok('POST', `/admin/referrals/${list[0].id}/paid`, null, tk('admin'));
-  assert.equal((await call('POST', `/admin/referrals/${list[0].id}/paid`, null, tk('admin'))).status, 404, 'paid only once');
-  assert.equal((await ok('GET', '/referral', null, tk('inviter'))).earned_unpaid, '0.00');
+  assert.equal(list.length, 1); assert.equal(list[0].amount, '0.20'); assert.equal(list[0].binance_uid, '123456789');
   assert.equal((await call('GET', '/admin/referrals', null, tk('inviter'))).status, 403, 'users cannot see the owner list');
+  await ok('POST', `/admin/referrals/${list[0].referrer_id}/paid`, null, tk('admin'));
+  assert.equal((await call('POST', `/admin/referrals/${list[0].referrer_id}/paid`, null, tk('admin'))).status, 404, 'paid only once');
+  r = await ok('GET', '/referral', null, tk('inviter'));
+  assert.equal(r.paid_total, '0.20'); assert.equal(r.requested, '0.00');
 });

@@ -435,7 +435,8 @@ CREATE TABLE referral_rewards (
   order_id    uuid NOT NULL REFERENCES orders(id),
   amount      numeric(18,6) NOT NULL,
   asset       text NOT NULL DEFAULT 'USDT',
-  status      text NOT NULL DEFAULT 'EARNED' CHECK (status IN ('EARNED','PAID')),
+  status      text NOT NULL DEFAULT 'EARNED' CHECK (status IN ('EARNED','REQUESTED','PAID')),   -- REQUESTED = the inviter pressed Withdraw
+  requested_at timestamptz,
   paid_at     timestamptz,
   paid_by     uuid REFERENCES users(id),
   created_at  timestamptz NOT NULL DEFAULT now()

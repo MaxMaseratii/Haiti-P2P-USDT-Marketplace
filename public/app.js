@@ -521,23 +521,24 @@ function marketCalc(getBest) {
     if (!price.value) price.placeholder = nfmt(p, p % 1 ? 2 : 0);
     if (!(n > 0 && p > 0)) { out.replaceChildren(h('p', { class: 'mute small' }, t('Type how many USDT.'))); return; }
     const gross = n * p, pf = Math.floor(n * fee * 1e6) / 1e6, lines = [];
+    const net = mode === 'BUY' ? Math.max(0, n - lockFee) : n; // the USDT that is really exchanged into gourdes
     if (mode === 'BUY') {
       lines.push(row(t('You pay'), nfmt(gross, 0) + ' HTG', 'mk-lg'));
-      lines.push(row(t('Seller fee') + ' (' + (fee * 100).toFixed(1) + '%)', t('paid by the seller'), 'mk-soft'));
-      if (lockFee > 0) lines.push(row(t('Your lock fee'), nfmt(lockFee) + ' USDT'));
-      lines.push(row(t('You get'), nfmt(Math.max(0, n - lockFee)) + ' USDT', 'mk-lg mk-pos'));
+      if (lockFee > 0) lines.push(row(t('Lock fee'), nfmt(lockFee) + ' USDT'));
+      lines.push(row(t('You will receive'), nfmt(net) + ' USDT', 'mk-lg mk-pos'));
     } else {
-      lines.push(row(t('You get'), nfmt(gross, 0) + ' HTG', 'mk-lg mk-pos'));
-      lines.push(row(t('Ayiti fee') + ' (' + (fee * 100).toFixed(1) + '%)', nfmt(pf, 4) + ' USDT'));
+      lines.push(row(t('You will receive'), nfmt(gross, 0) + ' HTG', 'mk-lg mk-pos'));
+      lines.push(row(h('span', {}, h('span', {}, 'Fee'), ' (' + (fee * 100).toFixed(1) + '%)'), nfmt(pf, 4) + ' USDT'));
       lines.push(row(t('You put on hold'), nfmt(n + pf, 4) + ' USDT', 'mk-lg'));
-      lines.push(row(t('The buyer pays the lock fee'), nfmt(lockFee) + ' USDT', 'mk-soft'));
     }
     if (bank) {
-      const viaBank = n * bank, more = gross - viaBank;
-      lines.push(h('div', { class: 'mk-cmp' },
-        h('div', {}, h('small', {}, t('Bank dollar rate')), h('b', {}, nfmt(viaBank, 0) + ' HTG')),
-        h('div', {}, h('small', {}, t('USDT at this price')), h('b', {}, nfmt(gross, 0) + ' HTG')),
-        h('div', { class: more >= 0 ? 'up' : 'dn' }, h('small', {}, t('Difference')), h('b', {}, (more >= 0 ? '+' : '') + nfmt(more, 0) + ' HTG'))));
+      const viaBank = net * bank, viaUsdt = net * p, more = viaUsdt - viaBank;
+      lines.push(h('div', { class: 'mk-cmp2' },
+        h('p', { class: 'mk-cmpt' }, h('span', {}, 'If you change'), ' ', h('b', {}, nfmt(net) + ' USDT'), ' ', h('span', {}, 'into gourdes')),
+        h('div', { class: 'mk-cmp' },
+          h('div', {}, h('small', {}, t('Bank dollar rate')), h('b', {}, nfmt(viaBank, 0) + ' HTG')),
+          h('div', {}, h('small', {}, t('USDT at this price')), h('b', {}, nfmt(viaUsdt, 0) + ' HTG')),
+          h('div', { class: more >= 0 ? 'up' : 'dn' }, h('small', {}, more >= 0 ? t('You gain') : t('Difference')), h('b', {}, (more >= 0 ? '+' : '') + nfmt(more, 0) + ' HTG')))));
     }
     out.replaceChildren(...lines);
   }
@@ -555,24 +556,27 @@ function marketCalc(getBest) {
 
 // Rates: the bank dollar, the USDT street price (a plus for people sending money), and other countries against the dollar.
 function marketRates(getBest) {
-  const host = h('div', { class: 'card mk-rates' });
+  const host = h('div', { class: 'card mk-rs' });
   const render = (b, usdtP) => {
     const lo = b.usdt_band[0], hi = b.usdt_band[1], p = usdtP || (lo + hi) / 2;
-    const plus = (p / b.usd - 1) * 100;
+    const plus = (p / b.usd - 1) * 100, per100 = (p - b.usd) * 100;
     host.replaceChildren(
-      h('div', { class: 'mk-ch' }, icon('chart'), h('h3', {}, t('Rates today'))),
-      h('div', { class: 'mk-rate bank' }, h('div', {}, h('small', {}, t('Bank rate (BRH)')), h('b', {}, '1 USD = ' + nfmt(b.usd) + ' HTG'))),
-      h('div', { class: 'mk-rate usdt' }, h('div', {}, h('small', {}, t('USDT on Ayiti P2P')), h('b', {}, '1 USDT ≈ ' + (usdtP ? nfmt(usdtP, usdtP % 1 ? 2 : 0) : lo + ' – ' + hi) + ' HTG')),
-        h('span', { class: 'mk-plus' }, '+' + plus.toFixed(0) + '%')),
-      h('p', { class: 'mk-note' }, t('Sending money with USDT: your family gets more gourdes in NatCash or MonCash than with the bank rate.')),
+      h('div', { class: 'mk-rs-head' }, icon('chart'), h('b', {}, t('Rates today')), h('span', { class: 'mk-rs-src' }, t('Bank of the Republic of Haiti'))),
+      h('div', { class: 'mk-rs-main' },
+        h('div', { class: 'mk-rs-box' }, h('small', {}, t('Bank rate (BRH)')), h('b', {}, '1 USD = ' + nfmt(b.usd) + ' HTG')),
+        h('div', { class: 'mk-rs-box good' }, h('small', {}, t('USDT on Ayiti P2P')),
+          h('b', {}, '1 USDT ≈ ' + (usdtP ? nfmt(usdtP, usdtP % 1 ? 2 : 0) : lo + ' – ' + hi) + ' HTG'),
+          h('span', { class: 'mk-plus' }, '+' + plus.toFixed(0) + '%')),
+        per100 > 0 ? h('div', { class: 'mk-rs-gain' }, h('b', {}, '+' + nfmt(per100, 0) + ' HTG'), h('small', {}, t('more on every 100 USDT sent'))) : null),
+      h('p', { class: 'mk-rs-note' }, t('Sending money with USDT: your family gets more gourdes in NatCash or MonCash than with the bank rate.')),
       h('details', { class: 'mk-more' }, h('summary', {}, t('Other countries: 1 dollar in their money')),
-        h('div', { class: 'mk-tbl' }, b.rows.filter((r) => r.code !== 'USD').map((r) => h('div', { class: 'mk-trow' },
-          h('span', {}, h('b', {}, r.country), h('small', {}, ' ' + r.code)),
+        h('div', { class: 'mk-rs-grid' }, b.rows.filter((r) => r.code !== 'USD').map((r) => h('div', { class: 'mk-rs-c' },
+          h('b', {}, r.country, h('small', {}, ' ' + r.code)),
           h('span', {}, '1 USD = ' + nfmt(r.per_usd, r.per_usd > 100 ? 0 : 2) + ' ' + r.code),
-          h('span', { class: 'mute' }, '1 ' + r.code + ' = ' + nfmt(r.htg) + ' HTG'))))),
-      h('small', { class: 'mute' }, t('Dollar: Bank of the Republic of Haiti reference. Other money is shown against the dollar.')));
+          h('small', { class: 'mute' }, '1 ' + r.code + ' = ' + nfmt(r.htg) + ' HTG')))),
+        h('small', { class: 'mute' }, t('Dollar: Bank of the Republic of Haiti reference. Other money is shown against the dollar.'))));
   };
-  host.append(h('div', { class: 'mk-ch' }, icon('chart'), h('h3', {}, t('Rates today'))), h('p', { class: 'mute small' }, t('Loading the bank rate…')));
+  host.append(h('div', { class: 'mk-rs-head' }, icon('chart'), h('b', {}, t('Rates today'))), h('p', { class: 'mute small' }, t('Loading the bank rate…')));
   return { el: host, render };
 }
 
@@ -628,6 +632,7 @@ async function marketView(app) {
   const tiles = typeof fourTiles === 'function' ? fourTiles() : null;
   app.append(h('div', { class: 'mk' },
     h('div', { class: 'mk-top' }, h('div', {}, h('h2', { class: 'nt' }, 'Ayiti P2P'), h('span', { class: 'mk-live' }, h('i', { class: 'livedot' }), 'LIVE'), stamp)),
+    rates.el,
     tiles,
     stats,
     h('div', { class: 'mk-grid' },
@@ -636,7 +641,7 @@ async function marketView(app) {
           h('button', { class: 'buy' + (marketSide === 'SELL' ? ' on' : ''), onclick: () => { marketSide = 'SELL'; route(); } }, t('Buy USDT')),
           h('button', { class: 'sell' + (marketSide === 'BUY' ? ' on' : ''), onclick: () => { marketSide = 'BUY'; route(); } }, t('Sell USDT'))),
         h('div', { class: 'row r3' }, asset, pay, who), scamRule(true), box),
-      h('aside', { class: 'mk-side' }, calc.el, rates.el))));
+      h('aside', { class: 'mk-side' }, calc.el))));
   load();
   // Keep the market alive: refresh every 20 seconds while this page is open.
   const timer = setInterval(() => { if (!document.body.contains(box)) clearInterval(timer); else if (!document.hidden) loadRaw().catch(() => {}); }, 20000);
@@ -822,8 +827,8 @@ function takeAd(a) {
     // Who pays what: the buyer pays the lock fee, the seller pays the platform fee.
     const sellFee = Math.trunc(u2 * Number(cfg.fee_rate || 0) * 1e6) / 1e6;
     feeLine.replaceChildren(!u2 ? '' : a.side === 'SELL'
-      ? h('span', {}, h('b', {}, `You get: ${usd2(Math.max(0, u2 - LF))} ${a.asset}`), ' ', h('span', { class: 'mute' }, `(${usd2(u2)} − ${usd2(LF)} lock fee)`))
-      : h('span', {}, h('b', {}, `You sell: ${usd2(u2)} ${a.asset}`), ' ', h('span', { class: 'mute' }, `+ ${usd(sellFee)} ${a.asset} platform fee (${Number(cfg.fee_rate) * 100}%)`)));
+      ? h('span', {}, h('b', {}, `You get: ${usd2(Math.max(0, u2 - LF))} ${a.asset}`), ' ', h('span', { class: 'mute' }, `(${usd2(u2)} − ${usd2(LF)} `, h('span', {}, 'Lock fee'), ')'))
+      : h('span', {}, h('b', {}, `You sell: ${usd2(u2)} ${a.asset}`), ' ', h('span', { class: 'mute' }, `+ ${usd(sellFee)} ${a.asset} `, h('span', {}, 'Fee'), ` (${Number(cfg.fee_rate) * 100}%)`)));
   };
   amount.addEventListener('input', upd); upd();
   const types = a.pay_types || [a.pay_type];
@@ -1226,9 +1231,9 @@ function renderOrder(col, v) {
           h('button', { class: 'btn alt sm', onclick: () => openReportWindow(v) }, 'Report a problem')]) : null,
     h('div', { class: 'card' }, h('h3', { class: 'ct' }, 'Order details'),
       kv([['Price', money(o.price_htg) + ' HTG per ' + o.asset], ['You ' + (r === 'SELLER' ? 'sell' : 'buy'), usd(o.amount) + ' ' + o.asset], ['Total', money(o.total_htg) + ' HTG'],
-        ['Platform fee', usd(o.fee_amount) + ' ' + o.asset + ' (paid by the seller)'],
+        ...(r !== 'BUYER' ? [['Fee', usd(o.fee_amount) + ' ' + o.asset]] : []),
         ...(o.payout_where ? [['USDT goes to', o.payout_where]] : []),
-        ...(Number(o.lock_fee) > 0 ? [['Lock fee', usd(o.lock_fee) + ' ' + o.asset + ' (paid by the buyer)'], ['Buyer gets', usd(Number(o.amount) - Number(o.lock_fee)) + ' ' + o.asset]] : []),
+        ...(Number(o.lock_fee) > 0 && r !== 'SELLER' ? [['Lock fee', usd(o.lock_fee) + ' ' + o.asset], ['Buyer gets', usd(Number(o.amount) - Number(o.lock_fee)) + ' ' + o.asset]] : []),
         ['Order number', o.id.slice(0, 8).toUpperCase()]])),
     h('details', { class: 'card' }, h('summary', {}, 'History'), h('div', { class: 'timeline' },
       v.events.map((e) => h('div', {}, hm(e.created_at) + '  ' + (e.to_state || '').replaceAll('_', ' ').toLowerCase() + (e.note ? ' · ' + e.note : '')),

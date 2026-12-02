@@ -120,7 +120,7 @@ export async function listAds({ side, asset, pay_type, min_htg, business } = {},
   // Best price first: buyers want the lowest SELL price, sellers want the highest BUY price.
   const order = side === 'BUY' ? 'a.price_htg DESC' : 'a.price_htg ASC';
   const r = await q(
-    `SELECT a.id, a.side, a.asset, a.price_htg, a.remaining, a.min_order_htg, a.max_order_htg, a.pay_type, a.pay_types, a.created_at, a.lock_mode, a.allow_split, a.sender, a.public_at, ${PAY_NAMES('a')},
+    `SELECT a.id, a.side, a.asset, a.price_htg, a.remaining, a.min_order_htg, a.max_order_htg, a.pay_type, a.pay_types, a.created_at, a.lock_mode, a.allow_split, a.sender, a.public_at, (a.side='SELL' AND a.lock_mode='MATCH' AND COALESCE((SELECT wb.available FROM wallet_balances wb WHERE wb.user_id=u.id AND wb.asset=a.asset), 0) >= a.remaining * (1 + a.fee_rate)) AS funded, ${PAY_NAMES('a')},
             u.id AS owner_id, COALESCE(u.display_name, u.full_name) AS owner_name, (u.display_name IS NOT NULL) AS public_name, (u.business_status='APPROVED') AS is_business, u.business_type, (u.avatar_mime IS NOT NULL) AS has_avatar, u.bio,
             u.created_at AS member_since, u.department, u.area, u.response_min, ${AWAY_COLS('u')}, ${STATS_SQL('u')}
      FROM ads a JOIN users u ON u.id=a.user_id
@@ -132,7 +132,7 @@ export async function listAds({ side, asset, pay_type, min_htg, business } = {},
 export async function getPublicAd(id) {
   if (!/^[0-9a-f-]{36}$/i.test(String(id))) return null;
   const r = await q(
-    `SELECT a.id, a.side, a.asset, a.price_htg, a.remaining, a.min_order_htg, a.max_order_htg, a.pay_type, a.pay_types, a.created_at, a.lock_mode, a.allow_split, a.status, a.sender, a.public_at, ${PAY_NAMES('a')},
+    `SELECT a.id, a.side, a.asset, a.price_htg, a.remaining, a.min_order_htg, a.max_order_htg, a.pay_type, a.pay_types, a.created_at, a.lock_mode, a.allow_split, a.status, a.sender, a.public_at, (a.side='SELL' AND a.lock_mode='MATCH' AND COALESCE((SELECT wb.available FROM wallet_balances wb WHERE wb.user_id=u.id AND wb.asset=a.asset), 0) >= a.remaining * (1 + a.fee_rate)) AS funded, ${PAY_NAMES('a')},
             (a.status='ACTIVE' AND a.remaining > 0 AND NOT u.banned AND (u.suspended_until IS NULL OR u.suspended_until < now()) AND u.closed_at IS NULL) AS open,
             u.id AS owner_id, COALESCE(u.display_name, u.full_name) AS owner_name, (u.display_name IS NOT NULL) AS public_name, (u.business_status='APPROVED') AS is_business, u.business_type, (u.avatar_mime IS NOT NULL) AS has_avatar, u.bio,
             u.created_at AS member_since, u.department, u.area, u.response_min, ${AWAY_COLS('u')}, ${STATS_SQL('u')}

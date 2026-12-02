@@ -161,7 +161,7 @@ api.get('/public/ads', wrap(async (req) => (await ads.listAds({ side: req.query.
   const [first, ...rest] = String(a.owner_name).trim().split(/\s+/);
   return { side: a.side, asset: a.asset, price_htg: a.price_htg, remaining: a.remaining, min_order_htg: a.min_order_htg,
     max_order_htg: a.max_order_htg, pay_type: a.pay_type, pay_types: a.pay_types || [a.pay_type], trades: a.trades, rating: a.rating,
-    lock_mode: a.lock_mode, no_locks: a.no_locks, owner_offline: !!a.owner_offline, owner_back_at: a.owner_back_at || null,
+    lock_mode: a.lock_mode, funded: !!a.funded, no_locks: a.no_locks, owner_offline: !!a.owner_offline, owner_back_at: a.owner_back_at || null,
     id_verified: a.id_verified, has_avatar: a.has_avatar, is_business: a.is_business, business_type: a.business_type, id: a.owner_id, completion_pct: a.completion_pct, avg_release_min: a.avg_release_min,
     owner: a.public_name ? a.owner_name : rest.length ? `${first} ${rest[rest.length - 1][0]}.` : first };
 })));
@@ -318,6 +318,7 @@ api.put('/me/survey', wrap(async (req) => users.setSurvey(req.user, req.body || 
 api.get('/send/quote', wrap(async (req) => sendq.quote(req.query.usd, req.user)));
 api.post('/wallet/gas', wrap(async (req) => sendq.gas(req.user)));
 api.put('/me/about', wrap(async (req) => users.setAbout(req.user, req.body || {})));
+api.put('/me/photo', wrap(async (req) => users.setPhoto(req.user, req.body?.avatar)));
 api.put('/me/profile', wrap(async (req) => users.setProfile(req.user, req.body || {})));
 api.post('/me/accept-terms', wrap(async (req) => users.acceptTerms(req.user)));
 api.post('/me/posters', wrap(async (req) => users.addPoster(req.user, req.body || {})));

@@ -647,6 +647,8 @@ function repBadges(a, noLoc) {
 // Sell ads: is the USDT already locked, or does the seller lock it after you order?
 function lockBadge(a) {
   if (a.side !== 'SELL') return null;
+  // The seller's USDT is already in their account: it locks by itself the moment you order.
+  if (a.lock_mode === 'MATCH' && a.funded) return h('span', { class: 'badge softok', title: t('The USDT is in the seller\'s account. It locks by itself when you order.') }, h('i', { class: 'livedot' }), h('span', {}, t('Money available, ready to lock')));
   return a.lock_mode === 'MATCH'
     ? h('span', { class: 'badge warnb', title: t('The seller locks the USDT after you order. Pay only when the order says it is locked.') }, icon('clock'), h('span', {}, t('Locks when you order')))
     : h('span', { class: 'badge ok', title: t('The USDT is already locked. You can pay as soon as you order.') }, icon('lock'), h('span', {}, t('USDT locked')));
@@ -1009,7 +1011,7 @@ function tickClock(v) {
 function avatarEl(id, name, has, cls = '') {
   const l = (name || '?').trim()[0].toUpperCase();
   const d = h('div', { class: 'avatar ' + cls }, l);
-  if (has && id) { const img = h('img', { src: '/api/avatar/' + id, alt: '' }); img.onerror = () => img.remove(); d.append(img); }
+  if (has && id) { const img = h('img', { src: '/api/avatar/' + id + (window.__av && me && me.user.id === id ? '?v=' + window.__av : ''), alt: '' }); img.onerror = () => img.remove(); d.append(img); }
   return d;
 }
 const initial = (name) => (name || '?').trim()[0].toUpperCase();
@@ -1751,8 +1753,15 @@ async function profileView(app, part) {
   const u = me.user;
   part = ['account', 'business', 'pay', 'password'].includes(part) ? part : 'account';
   const tabs = [['account', 'user', 'My account'], ['business', 'building', 'Business profile'], ['pay', 'bank', 'Payment accounts'], ['password', 'lock', 'Password']];
+  // Anyone can add their photo: tap the picture.
+  const photoIn = h('input', { type: 'file', accept: 'image/*', class: 'hidden' });
+  photoIn.addEventListener('change', act(async () => {
+    if (!photoIn.files[0]) return;
+    await api('PUT', '/me/photo', { avatar: await shrinkPhoto(photoIn.files[0]) });
+    window.__av = Date.now(); me = await api('GET', '/me'); toast(t('Photo saved.')); route();
+  }));
   const head = h('div', { class: 'card pfcard' },
-    h('div', { class: 'pfhead' }, h('div', { class: 'avwrap' }, avatarEl(u.id, u.display_name || u.full_name, u.has_avatar, 'xl')),
+    h('div', { class: 'pfhead' }, h('label', { class: 'avwrap avedit', title: t('Change my photo') }, photoIn, avatarEl(u.id, u.display_name || u.full_name, u.has_avatar, 'xl'), h('span', { class: 'avcam' }, icon('camera'))),
       h('div', {}, h('h2', {}, u.display_name || u.full_name), h('div', { class: 'mute' }, u.display_name ? t('ID name') + ': ' + u.full_name : u.phone),
         h('div', { class: 'pfpills' }, h('span', { class: 'pill ' + (u.tier >= 1 ? 'good' : 'warn') }, u.tier >= 1 ? t('ID verified') : t('ID not checked yet')),
           h('span', { class: 'pill' }, h('span', {}, t('Level')), ' ' + u.tier),

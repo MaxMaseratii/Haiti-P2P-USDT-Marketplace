@@ -1182,3 +1182,20 @@ test('wallet-app handoff: a one-time code logs the wallet browser in; not for st
   assert.equal((await call('POST', '/auth/handoff/redeem', { code: c2 })).status, 400, 'expired');
   assert.equal((await call('POST', '/auth/handoff', null, tk('admin'))).status, 403, 'staff log in the normal way');
 });
+
+test('anyone can add a profile photo; a lock-on-match ad shows when the money is already there', async () => {
+  await signup('pic', '+50937000996', 'Photo Person');
+  const png = 'data:image/png;base64,' + Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(100, 1)]).toString('base64');
+  assert.equal((await call('PUT', '/me/photo', { avatar: 'data:text/html;base64,AAAA' }, tk('pic'))).status, 400);
+  await ok('PUT', '/me/photo', { avatar: png }, tk('pic'));
+  assert.equal((await ok('GET', '/me', null, tk('pic'))).user.has_avatar, true);
+  await ok('PUT', '/me/photo', { avatar: null }, tk('pic'));
+  assert.equal((await ok('GET', '/me', null, tk('pic'))).user.has_avatar, false);
+  await signup('fnd', '+50937000997', 'Funded Seller'); await kyc('fnd');
+  const pm = await ok('POST', '/payment-methods', { type: 'MONCASH', account_name: 'Funded Seller', account_ref: '37990097' }, tk('fnd'));
+  const ad = await ok('POST', '/ads', { side: 'SELL', lock_mode: 'MATCH', pay_type: 'MONCASH', price_htg: '141', amount: '30', payment_method_id: pm.id }, tk('fnd'));
+  const find = async () => (await ok('GET', '/ads?side=SELL', null, tk('pic'))).find((x) => x.id === ad.id);
+  assert.equal((await find()).funded, false, 'no USDT yet');
+  await ok('POST', '/wallet/dev-deposit', { asset: 'USDT', amount: '40' }, tk('fnd'));
+  assert.equal((await find()).funded, true, 'the USDT is there: ready to lock');
+});

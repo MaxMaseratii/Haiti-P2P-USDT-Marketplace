@@ -482,7 +482,7 @@ async function publicAds(app) {
   app.append(wrap);
   const need = () => { document.getElementById('join')?.scrollIntoView({ behavior: 'smooth' }); toast('Create a free account or log in to trade.'); };
   const list = (title, ads, verb, cls) => h('div', {}, h('h3', {}, title),
-    ads.length ? h('div', { class: 'ads' }, ads.map((a) => h('div', { class: 'ad' },
+    ads.length ? h('div', { class: 'ofrs' }, ads.map((a) => h('div', { class: 'ofr' },
       h('div', { class: 'who' }, avatarEl(a.id, a.owner, a.has_avatar),
         h('div', {}, h('strong', {}, a.owner), h('div', { class: 'mute' }, whoLine(a)), repBadges(a))),
       h('div', {}, h('div', { class: 'lab' }, 'Price'), h('div', { class: 'price' }, money(a.price_htg), h('small', {}, ' HTG'))),

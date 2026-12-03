@@ -462,7 +462,7 @@ async function adsView(app) {
   };
   const goal = h('input', { inputmode: 'decimal', value: '100', 'aria-label': t('Family should receive') });
   const guide = h('div', { class: 'mk-out' });
-  const form = h('div', { class: 'card dcard' + (window.__adForm || !mine.length ? '' : ' hidden'), id: 'adform' },
+  const form = h('div', { class: 'card dcard' + (window.__adForm || !mine.length ? '' : ' hidden'), id: 'ofform' },
     h('div', { class: 'dch' }, h('div', {}, h('h2', {}, sendOnly ? 'Swap for your family' : 'Post an ad'), h('p', {}, sendOnly ? 'Type the dollars. We set the price. Your family receives the gourdes.' : 'Your price, your amount. Buyers or sellers come to you.'))),
     readyBox,
     sideSeg,
@@ -590,7 +590,7 @@ async function awayCard() {
 function adsStats(all) {
   const live = all.filter((a) => a.status === 'ACTIVE'), left = live.reduce((n, a) => n + Number(a.remaining || 0), 0), views = all.reduce((n, a) => n + Number(a.link_views || 0), 0);
   const st = (lab, val, sub) => h('div', { class: 'mk-st' }, h('small', {}, t(lab)), h('b', {}, val), sub ? h('span', {}, t(sub)) : null);
-  return h('div', { class: 'mk-stats adstats' }, st('Open ads', String(all.filter((a) => a.status !== 'CLOSED').length)), st('Active now', String(live.length)),
+  return h('div', { class: 'mk-stats ofstats' }, st('Open ads', String(all.filter((a) => a.status !== 'CLOSED').length)), st('Active now', String(live.length)),
     st('Still for sale', usd2(left) + ' USDT/USDC'), st('People who opened your link', String(views)));
 }
 // Like the Files app: pick the view (cards, list, table), the order, and which ads to show. The choice is remembered.
@@ -604,7 +604,7 @@ const adSetStatus = (a, status) => act(async () => { await api('POST', `/ads/${a
 const adCloseAsk = (a) => modal(t('Close this ad?'), h('p', {}, t('What is left goes back to your available balance.')), [{ label: t('Keep') }, { label: t('Close'), cls: 'danger', run: adSetStatus(a, 'CLOSED') }]);
 
 // One bad ad must never blank the whole list: show a plain row for it instead.
-const safeRow = (fn) => (a) => { try { return fn(a); } catch (e) { console.error('ad row', e); return h('button', { type: 'button', class: 'adrow', onclick: () => adDetails(a) }, h('b', {}, money(Number(a.price_htg) || 0) + ' HTG'), h('span', { class: 'ara' }, String(a.remaining || '') + ' ' + (a.asset || '')), h('span', { class: 'mute' }, '›')); } };
+const safeRow = (fn) => (a) => { try { return fn(a); } catch (e) { console.error('ad row', e); return h('button', { type: 'button', class: 'ofrow', onclick: () => adDetails(a) }, h('b', {}, money(Number(a.price_htg) || 0) + ' HTG'), h('span', { class: 'ara' }, String(a.remaining || '') + ' ' + (a.asset || '')), h('span', { class: 'mute' }, '›')); } };
 function adsHub(all) {
   const pref = adPrefs();
   const body = h('div', {});
@@ -631,19 +631,19 @@ function adsHub(all) {
 
   // A card is a plain box (not a button), so the Edit button inside it is a real, separate button on every phone.
   const guardTap = (fn) => (e) => { try { if (e && e.stopPropagation) e.stopPropagation(); fn(); } catch (err) { toast((err && err.name ? err.name + ': ' : '') + (err && err.message || err), true); } };
-  const cardView = (a) => h('div', { role: 'button', tabindex: '0', class: 'adtile' + (a.status === 'CLOSED' ? ' off' : ''), onclick: guardTap(() => adDetails(a)) },
-    h('div', { class: 'adtop' }, adSidePill(a), h('b', {}, a.asset), adStatusPill(a)),
-    h('div', { class: 'adprice' }, money(a.price_htg), h('small', {}, ' HTG')),
-    h('div', { class: 'adline' }, h('span', {}, usd2(a.remaining) + ' ' + a.asset), h('span', { class: 'mute' }, ' · ' + adPays(a))),
-    h('div', { class: 'adfoot mute small' }, a.side === 'SELL' ? (a.lock_mode === 'MATCH' ? t('Locks when a buyer orders') : t('USDT locked')) : t('Buy ad'),
+  const cardView = (a) => h('div', { role: 'button', tabindex: '0', class: 'oftile' + (a.status === 'CLOSED' ? ' off' : ''), onclick: guardTap(() => adDetails(a)) },
+    h('div', { class: 'oftop' }, adSidePill(a), h('b', {}, a.asset), adStatusPill(a)),
+    h('div', { class: 'ofprice' }, money(a.price_htg), h('small', {}, ' HTG')),
+    h('div', { class: 'ofline' }, h('span', {}, usd2(a.remaining) + ' ' + a.asset), h('span', { class: 'mute' }, ' · ' + adPays(a))),
+    h('div', { class: 'offoot mute small' }, a.side === 'SELL' ? (a.lock_mode === 'MATCH' ? t('Locks when a buyer orders') : t('USDT locked')) : t('Buy ad'),
       a.link_views ? h('span', {}, ' · ', icon('eye'), ' ' + a.link_views) : null),
-    a.status !== 'CLOSED' ? h('div', { class: 'adbtns' },
+    a.status !== 'CLOSED' ? h('div', { class: 'ofbtns' },
       h('button', { type: 'button', class: 'btn sm good', onclick: guardTap(() => editAd(a)) }, icon('edit'), ' ', h('span', {}, t('Edit'))),
-      h('button', { type: 'button', class: 'btn sm alt', onclick: guardTap(() => adDetails(a)) }, h('span', {}, t('See details')))) : h('span', { class: 'adopen' }, t('See and change'), ' ›'));
-  const listView = (a) => h('button', { type: 'button', class: 'adrow' + (a.status === 'CLOSED' ? ' off' : ''), onclick: guardTap(() => adDetails(a)) },
+      h('button', { type: 'button', class: 'btn sm alt', onclick: guardTap(() => adDetails(a)) }, h('span', {}, t('See details')))) : h('span', { class: 'ofopen' }, t('See and change'), ' ›'));
+  const listView = (a) => h('button', { type: 'button', class: 'ofrow' + (a.status === 'CLOSED' ? ' off' : ''), onclick: guardTap(() => adDetails(a)) },
     adSidePill(a), h('b', { class: 'arp' }, money(a.price_htg) + ' HTG'), h('span', { class: 'ara' }, usd2(a.remaining) + ' ' + a.asset),
     h('span', { class: 'mute arpay' }, adPays(a)), adStatusPill(a), h('span', { class: 'mute' }, '›'));
-  const tableView = (list) => h('div', { class: 'tablewrap' }, h('table', { class: 'adtable' },
+  const tableView = (list) => h('div', { class: 'tablewrap' }, h('table', { class: 'oftable' },
     h('thead', {}, h('tr', {}, ['Type', 'Price', 'Left', t('For all of it'), 'Payment', 'Lock', 'Opens', 'Status', ''].map((x) => h('th', {}, x)))),
     h('tbody', {}, list.map(safeRow((a) => h('tr', { class: a.status === 'CLOSED' ? 'off' : '', onclick: () => adDetails(a) },
       h('td', {}, adSidePill(a)), h('td', {}, h('b', {}, money(a.price_htg)), ' HTG'), h('td', {}, usd2(a.remaining) + ' ' + a.asset),
@@ -654,13 +654,13 @@ function adsHub(all) {
     paintChips(); paintSeg();
     const list = sorted(filtered(pref.show));
     body.replaceChildren(!list.length ? h('div', { class: 'mk-empty' }, icon('megaphone'), h('b', {}, t('No ads here.')), h('span', {}, t('Post an ad at your price. Earn on every exchange.')),
-        h('button', { class: 'btn', type: 'button', onclick: () => { const f = document.querySelector('.adform, form'); window.__adForm = true; route(); } }, icon('plus'), ' ', h('span', {}, t('Post an ad'))))
+        h('button', { class: 'btn', type: 'button', onclick: () => { const f = document.querySelector('.ofform, form'); window.__adForm = true; route(); } }, icon('plus'), ' ', h('span', {}, t('Post an ad'))))
       : pref.view === 'table' ? tableView(list)
-      : pref.view === 'list' ? h('div', { class: 'adlist' }, list.map(safeRow(listView)))
-      : h('div', { class: 'adgrid' }, list.map(safeRow(cardView))));
+      : pref.view === 'list' ? h('div', { class: 'oflist' }, list.map(safeRow(listView)))
+      : h('div', { class: 'ofgrid' }, list.map(safeRow(cardView))));
   }
   paint();
-  return h('div', { class: 'card dcard adshub' },
+  return h('div', { class: 'card dcard ofshub' },
     h('div', { class: 'dch' }, h('div', {}, h('h2', {}, 'My ads'), h('p', {}, t('Tap an ad to see everything about it and change it.')))),
     h('div', { class: 'hubbar' }, chips, h('div', { class: 'hubtools' }, sortSel, seg)),
     body);
@@ -671,8 +671,8 @@ function adDetails(a) {
   const sell = a.side === 'SELL';
   const accts = (me.payment_methods || []).filter((p) => (a.pay_methods || []).includes(p.id));
   const open = a.status !== 'CLOSED';
-  modal((sell ? t('Sell') : t('Buy')) + ' ' + a.asset + ' · ' + money(a.price_htg) + ' HTG', h('div', { class: 'addetail' },
-    h('div', { class: 'adtop' }, adSidePill(a), adStatusPill(a), h('span', { class: 'mute small' }, new Date(a.created_at).toLocaleDateString())),
+  modal((sell ? t('Sell') : t('Buy')) + ' ' + a.asset + ' · ' + money(a.price_htg) + ' HTG', h('div', { class: 'ofdetail' },
+    h('div', { class: 'oftop' }, adSidePill(a), adStatusPill(a), h('span', { class: 'mute small' }, new Date(a.created_at).toLocaleDateString())),
     kv([
       ['Price', money(a.price_htg) + ' HTG ' + t('for 1') + ' ' + a.asset],
       ['Left', usd2(a.remaining) + ' ' + a.asset + '  (≈ ' + money(Number(a.remaining) * Number(a.price_htg), 0) + ' HTG)'],

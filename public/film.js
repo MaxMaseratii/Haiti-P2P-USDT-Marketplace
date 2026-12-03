@@ -295,7 +295,7 @@
       // contract with Jean's three buckets
       const bk = (lab, lockable) => { const v = val(); const lk = lockable ? lockIcon('sm') : null; const row = h('div', { class: 'bk' }, h('span', { class: 'bl' }, lk, T3(lab)), v); return { row, v, lk }; };
       const AV = bk(W.av, false), AD = bk(W.ad, true), OR = bk(W.ord, true);
-      const adTag = h('div', { class: 'adtag' }, '📣 ' + T3(W.adT));
+      const adTag = h('div', { class: 'oftag' }, '📣 ' + T3(W.adT));
       const team = h('div', { class: 'teamtag' }, '⚖️ ' + T3(W.team), h('span', { class: 'tw' }, h('i', {}, '→ Rose'), h('i', {}, '→ ' + T3(W.ad))));
       const rule = h('div', { class: 'crule' }, '↩ ' + T3(W.rule));
       const cLock = lockIcon('sm');

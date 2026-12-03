@@ -293,6 +293,7 @@
     'Staff can read but not write here.': ['Ekip la ka li, men li pa ka ekri isit la.', 'L\'équipe peut lire mais pas écrire ici.'], 'Send': ['Voye', 'Envoyer'],
     '🔒 Stay in the app. No links or phone numbers. Never pay outside the order.': ['🔒 Rete nan aplikasyon an. Pa gen lyen ni nimewo telefòn. Pa janm peye deyò kòmand lan.', '🔒 Restez dans l\'appli. Pas de liens ni de numéros. Ne payez jamais hors de la commande.'],
     // ---- wallet ----
+    'This browser has no wallet. Open this page in Binance Wallet (the box that just opened).': ['Navigatè sa a pa gen wallet. Louvri paj sa a nan Binance Wallet (bwat ki fenk louvri a).', 'Ce navigateur n\'a pas de wallet. Ouvrez cette page dans Binance Wallet (la fenêtre qui vient de s\'ouvrir).'],
     'No wallet found. Install a wallet like MetaMask.': ['Nou pa jwenn okenn wallet. Enstale yon wallet tankou MetaMask.', 'Aucun portefeuille trouvé. Installez un portefeuille comme MetaMask.'],
     'Approved. Now confirm the deposit in your wallet.': ['Apwouve. Kounye a konfime depo a nan wallet ou.', 'Approuvé. Confirmez maintenant le dépôt dans votre portefeuille.'],
     'Deposit sent. It shows here after a few blocks.': ['Depo a voye. L ap parèt isit la apre kèk blòk.', 'Dépôt envoyé. Il apparaît ici après quelques blocs.'],

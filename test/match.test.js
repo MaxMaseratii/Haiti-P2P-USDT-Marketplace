@@ -15,6 +15,7 @@ process.env.WORKER_INTERVAL_SEC = '3600';
 process.env.FEE_RATE = '0.005';
 process.env.DISPUTE_WAIT_MIN = '0';   // tests open disputes right after "I paid"; one test below checks the wait
 process.env.LOCK_FEE_USDT = '0';   // one test below turns the buyer lock fee on
+process.env.COVER_FEE = 'off';     // the cover-fund test turns it on
 process.env.API_RATE_LIMIT = '100000';
 process.env.ADMIN_PHONES = '+50937000777';
 process.env.ADMIN_LOGIN_CODE = '482913';

@@ -39,6 +39,7 @@ import * as biz2 from './services/entrepreneur.js';
 import * as sendq from './services/send.js';
 import { readToken } from './auth.js';
 import * as insights from './services/insights.js';
+import * as cover from './services/cover.js';
 
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res)).then((v) => { if (v !== undefined) res.json(v); }).catch(next);
 
@@ -61,7 +62,9 @@ api.get('/config', wrap(async () => {
   networks: Object.entries(NETWORKS).map(([k, v]) => ({ id: k, label: v.label, fee: v.fee, auto: k === config.escrowNetwork })),
   withdraw_fee: isMock() ? (config.withdrawFee || '0') : await evm.liveNetworkFee('withdraw'),
   personal_buy_max: config.personalBuyMax,
-  lock_fee: isMock() ? (config.lockFee || '0') : await evm.liveNetworkFee('lock'),
+  // What the buyer pays per order: the network fee, plus the same again for the cover fund (see services/cover.js).
+  ...(await (async () => { const f = await cover.buyerFee(); return { lock_fee: String(Number(f.total)), network_fee: String(Number(f.net)), cover_fee: String(Number(f.cover)) }; })()),
+  buyer_strikes: { max: config.buyerStrikeMax, hours: config.buyerStrikeHours, pause_hours: config.buyerBanHours },
   bands: { diaspora: live.diaspora, public: live.public, bank: live.bank, swap: live.swap, sender: live.sender, business_month: config.businessMonth, agent_month: config.agentMonth },
   match_lock_min: config.matchLockMin,
   site_url: config.siteUrl,

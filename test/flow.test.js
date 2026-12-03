@@ -15,6 +15,7 @@ process.env.WORKER_INTERVAL_SEC = '3600';
 process.env.FEE_RATE = '0.005';
 process.env.DISPUTE_WAIT_MIN = '0';   // tests open disputes right after "I paid"; one test below checks the wait
 process.env.LOCK_FEE_USDT = '0';   // one test below turns the buyer lock fee on
+process.env.COVER_FEE = 'off';     // the cover-fund test turns it on
 process.env.API_RATE_LIMIT = '100000';
 process.env.REFERRAL_MIN_WITHDRAW_USDT = '0.2';   // the real minimum is 25; the test uses two rewards
 process.env.ADMIN_PHONES = '+50937000777';
@@ -1328,4 +1329,67 @@ test('sanctions download: lists arrive in small pieces, names are saved in batch
   const st = await s.status();
   assert.ok(st.find((x) => x.source === 'UN' && x.names === 30 && !x.error));
   await pool.query('DELETE FROM sanctions_names'); await pool.query('DELETE FROM sanctions_sources');
+});
+
+test('buyers who do not pay: double lock fee feeds the cover fund, sellers get the network cost back, 3 misses pause buying', async () => {
+  const { config } = await import('../src/config.js');
+  const { runTimers } = await import('../src/services/orders.js');
+  await signup('cvS', '+50937009101', 'Cover Seller'); await kyc('cvS');
+  await signup('cvB', '+50937009102', 'Cover Buyer'); await kyc('cvB');
+  await signup('cvN', '+50937009103', 'Never Pays'); await kyc('cvN');
+  const pm = await ok('POST', '/payment-methods', { type: 'MONCASH', account_name: 'Cover Seller', account_ref: '37910101' }, tk('cvS'));
+  await ok('POST', '/payment-methods', { type: 'MONCASH', account_name: 'Cover Buyer', account_ref: '37910102' }, tk('cvB'));
+  await ok('POST', '/payment-methods', { type: 'MONCASH', account_name: 'Never Pays', account_ref: '37910103' }, tk('cvN'));
+  await ok('POST', '/wallet/dev-deposit', { asset: 'USDT', amount: '200' }, tk('cvS'));
+  const a = await ok('POST', '/ads', { side: 'SELL', pay_type: 'MONCASH', price_htg: '140', amount: '150', min_order_htg: '1000', max_order_htg: '100000', payment_method_id: pm.id }, tk('cvS'));
+  const fund = async () => Number((await pool.query(`SELECT COALESCE(SUM(CASE kind WHEN 'IN' THEN amount ELSE -amount END),0)::text b FROM cover_fund`)).rows[0].b);
+  const credit = async () => Number((await pool.query('SELECT fee_credit::text c FROM users WHERE id=$1', [U.cvS.id])).rows[0].c);
+  const expire = (id) => pool.query(`UPDATE orders SET state_deadline = now() - interval '2 hours' WHERE id=$1`, [id]);
+  config.lockFee = '0.02'; config.coverFee = true;
+  try {
+    assert.equal((await ok('GET', '/config')).lock_fee, '0.04', 'the buyer sees the whole lock fee');
+    // a finished order: the buyer pays 0.04, half of it goes into the cover fund
+    const f0 = await fund();
+    const o = await ok('POST', '/orders', { ad_id: a.id, amount: '10' }, tk('cvB'));
+    assert.equal(o.lock_fee, '0.040000'); assert.equal(o.cover_fee, '0.020000');
+    await ok('POST', `/orders/${o.id}/paid`, null, tk('cvB'));
+    await ok('POST', `/orders/${o.id}/confirm`, null, tk('cvS'));
+    assert.deepEqual(await bal('cvB'), { a: '9.960000', l: '0.000000' });
+    assert.ok(Math.abs(await fund() - f0 - 0.02) < 1e-9, 'cover part collected');
+
+    // reminder before the time is up
+    const r1 = await ok('POST', '/orders', { ad_id: a.id, amount: '10' }, tk('cvN'));
+    await pool.query(`UPDATE orders SET state_deadline = now() + interval '5 minutes' WHERE id=$1`, [r1.id]);
+    await runTimers();
+    assert.equal((await pool.query('SELECT pay_reminded FROM orders WHERE id=$1', [r1.id])).rows[0].pay_reminded, true);
+    assert.equal((await pool.query(`SELECT count(*)::int n FROM notifications WHERE user_id=$1 AND kind='PAY_SOON'`, [U.cvN.id])).rows[0].n, 1);
+
+    // miss 1: time runs out. The seller gets the network cost back from the fund.
+    const c0 = await credit(), fb = await fund();
+    await expire(r1.id); await runTimers();
+    let row = (await pool.query('SELECT state, no_pay_fault, cover_paid::text cp FROM orders WHERE id=$1', [r1.id])).rows[0];
+    assert.equal(row.state, 'REFUNDED'); assert.equal(row.no_pay_fault, true); assert.equal(Number(row.cp), 0.02);
+    assert.ok(Math.abs(await credit() - c0 - 0.02) < 1e-9, 'seller fee credit');
+    assert.ok(Math.abs(fb - await fund() - 0.02) < 1e-9, 'paid out of the fund');
+    // late "I paid" is refused
+    assert.equal((await call('POST', `/orders/${r1.id}/paid`, null, tk('cvN'))).status, 409);
+
+    // miss 2: cancel after the lock. The fund is empty now, so nothing is paid (it never goes below zero).
+    await pool.query(`DELETE FROM cover_fund WHERE kind='IN'`); await pool.query(`DELETE FROM cover_fund`);
+    const r2 = await ok('POST', '/orders', { ad_id: a.id, amount: '10' }, tk('cvN'));
+    await ok('POST', `/orders/${r2.id}/cancel`, null, tk('cvN'));
+    row = (await pool.query('SELECT state, no_pay_fault, cover_paid::text cp FROM orders WHERE id=$1', [r2.id])).rows[0];
+    assert.equal(row.no_pay_fault, true); assert.equal(Number(row.cp), 0, 'empty fund pays nothing');
+    assert.equal(await fund(), 0);
+
+    // miss 3: buying stops for 24 hours
+    const r3 = await ok('POST', '/orders', { ad_id: a.id, amount: '10' }, tk('cvN'));
+    await expire(r3.id); await runTimers();
+    const blocked = (await pool.query('SELECT buyer_blocked_until FROM users WHERE id=$1', [U.cvN.id])).rows[0].buyer_blocked_until;
+    assert.ok(new Date(blocked) > new Date(Date.now() + 23 * 3600e3));
+    const no = await call('POST', '/orders', { ad_id: a.id, amount: '10' }, tk('cvN'));
+    assert.equal(no.status, 403); assert.equal(no.body.code, 'BUYER_PAUSED');
+    // the good buyer is not affected
+    await ok('POST', '/orders', { ad_id: a.id, amount: '10' }, tk('cvB'));
+  } finally { config.lockFee = '0'; config.coverFee = false; }
 });

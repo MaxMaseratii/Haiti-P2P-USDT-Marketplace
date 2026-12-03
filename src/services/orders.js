@@ -460,13 +460,14 @@ export async function getOrderView(user, id) {
   const party = o.buyer_id === user.id || o.seller_id === user.id;
   if (!party && !staff) throw notFound('Order not found.');
 
-  const [buyer, seller, pm, events, escrowTxs, dispute] = await Promise.all([
+  const [buyer, seller, pm, events, escrowTxs, dispute, adRow] = await Promise.all([
     q('SELECT id, COALESCE(display_name, full_name) AS full_name, tier, (business_status = \'APPROVED\') AS is_business, (avatar_mime IS NOT NULL) AS has_avatar, bio FROM users WHERE id=$1', [o.buyer_id]),
     q('SELECT id, COALESCE(display_name, full_name) AS full_name, tier, (business_status = \'APPROVED\') AS is_business, (avatar_mime IS NOT NULL) AS has_avatar, bio FROM users WHERE id=$1', [o.seller_id]),
     q(`SELECT type, account_name, account_ref, bank_name, (user_id <> $2) AS is_receiver FROM payment_methods WHERE id=$1`, [o.payment_method_id, o.seller_id]),
     q('SELECT created_at, from_state, to_state, note, actor_id FROM order_events WHERE order_id=$1 ORDER BY id', [id]),
     q('SELECT kind, status, tx_hash, attempts, created_at, confirmed_at FROM escrow_txs WHERE order_id=$1 ORDER BY created_at', [id]),
     q('SELECT * FROM disputes WHERE order_id=$1', [id]),
+    q('SELECT sender FROM ads WHERE id=$1', [o.ad_id]),
   ]);
   const showPay = ['AWAITING_PAYMENT', 'PAID_CLAIMED', 'DISPUTED'].includes(o.state) || isFinal(o.state) || o.state === 'RELEASING' || o.state === 'REFUNDING';
   let evidence = [];
@@ -474,7 +475,7 @@ export async function getOrderView(user, id) {
     `SELECT id, kind, file_ref, orig_name, mime, created_at, uploaded_by FROM evidence WHERE dispute_id=$1 ORDER BY created_at`,
     [dispute.rows[0].id])).rows.map((e) => ({ ...e, by: e.uploaded_by === o.buyer_id ? 'BUYER' : 'SELLER', uploaded_by: undefined }));
   return {
-    order: { ...o, receiver_token_hash: undefined }, evidence,
+    order: { ...o, receiver_token_hash: undefined, sender: !!adRow.rows[0]?.sender }, evidence,
     role: o.buyer_id === user.id ? 'BUYER' : o.seller_id === user.id ? 'SELLER' : 'STAFF',
     buyer: buyer.rows[0], seller: seller.rows[0],
     payment: showPay ? pm.rows[0] : null,

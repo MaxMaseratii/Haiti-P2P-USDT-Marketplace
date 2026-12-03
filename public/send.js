@@ -284,7 +284,7 @@ async function sendView(app) {
         line(T3('Name', 'Non', 'Nom'), pm.account_name),
         line(acc + T3(' receives', ' ap resevwa', ' reçoit'), '$' + money(q.usd, 2) + ' (' + money(q.family_htg, 0) + ' ' + T3('gourdes', 'goud', 'gourdes') + ')', 'sq-pos'),
         h('button', { type: 'button', class: 'btn big-btn good', onclick: act(async () => {
-          const ad = await api('POST', '/ads', { side: 'SELL', asset: 'USDT', amount: q.post_usdt, payment_method_id: pm.id, pay_type: pm.type });
+          const ad = await api('POST', '/ads', { side: 'SELL', asset: 'USDT', usd: q.usd, amount: q.post_usdt, payment_method_id: pm.id, pay_type: pm.type });
           sSet({ step: 'live', ad: ad.id, look: ad.first_look_min || 0 });
           st.ad = ad.id; st.look = ad.first_look_min || 0; show('live');
         }) }, icon('megaphone'), ' ', T3('Publish my ad', 'Pibliye anons mwen', 'Publier mon annonce'))));

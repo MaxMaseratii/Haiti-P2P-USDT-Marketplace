@@ -9,6 +9,7 @@ import { AWAY_COLS } from './reservations.js';
 import { requireAbout } from './limits.js';
 import { senderPrice, checkEntrepreneurPrice } from '../bands.js';
 import * as biz from './entrepreneur.js';
+import * as sendq from './send.js';
 
 const num = (v, name, dec = 2, max = 1e9) => {
   if (typeof v !== 'string' && typeof v !== 'number') throw bad(`${name} is missing.`);
@@ -44,9 +45,12 @@ export async function createAd(user, b) {
   const TYPES = ['MONCASH', 'NATCASH', 'BANK'];
   let types = [...new Set([].concat(b.pay_types || b.pay_type || []))];
   const pmIds = [...new Set([].concat(b.payment_method_ids || b.payment_method_id || []))];
-  const price = sender ? String(senderPrice()) : num(b.price_htg, 'Price', 2, 1e6);
+  // Resevwa Goud with the dollars the family gets: the app sets the offer, the price and the small part
+  // Ayiti P2P keeps, so the person pays exactly those dollars ($100 = $100). Old callers send an amount.
+  const sq = sender && !blank0(b.usd) ? await sendq.quote(b.usd, user) : null;
+  const price = sq ? String(sq.price) : sender ? String(senderPrice()) : num(b.price_htg, 'Price', 2, 1e6);
   if (!sender) checkEntrepreneurPrice(side, price);
-  const amount = num(b.amount, 'Amount', 6, 1e7);
+  const amount = sq ? sq.post_usdt : num(b.amount, 'Amount', 6, 1e7);
   // Smallest and biggest order are optional: empty = from 500 HTG (or less for a tiny ad) up to the whole ad.
   const wholeHtg = Math.floor(Number(amount) * Number(price));
   const blank = (v) => v === undefined || v === null || String(v).trim() === '';
@@ -72,7 +76,7 @@ export async function createAd(user, b) {
     }
     if (!types.length || types.some((t) => !TYPES.includes(t))) throw bad('Pick how you get paid: MONCASH, NATCASH or BANK.');
     const feeRate = config.feeRate;
-    const flat = sender ? config.diasporaFlat : '0';
+    const flat = sq ? sq.flat_usdt : sender ? config.diasporaFlat : '0';
     // SELL ads hold the seller's USDT now: amount + 0.5%. A Resevwa Goud send also holds its one flat fee (0.5 USDT).
     // Entrepreneurs see a new Resevwa Goud offer first, then everyone.
     const look = sender ? await biz.firstLookMinutes(c) : { minutes: 0 };

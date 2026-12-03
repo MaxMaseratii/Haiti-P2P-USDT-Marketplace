@@ -450,7 +450,7 @@ async function adsView(app) {
   // "Lock now" but the USDT is not in the wallet yet: deposit, or post now and lock when a buyer orders.
   const noUsdt = (b) => {
     const flat = sendOnly ? Number(cfg.diaspora_flat != null ? cfg.diaspora_flat : 0.5) : 0;
-    const need = Number(b.amount) * (1 + (me.user.role === 'ADMIN' ? 0 : Number(cfg.fee_rate || 0))) + flat;
+    const need = Number(b.amount) * (1 + (cfg.owner_no_fee && me.user.role === 'ADMIN' ? 0 : Number(cfg.fee_rate || 0))) + flat;
     const have = Number(((me.wallet || []).find((x) => x.asset === b.asset) || {}).available || 0);
     modal(t('Your USDT is not in your wallet yet'), h('div', {},
       h('p', {}, sendOnly ? t('Buy it in Binance with your card. Withdraw on Arbitrum only. Then deposit and post. Your family receives the exact dollars.') : t('A "Lock now" ad locks the USDT when you post.')),

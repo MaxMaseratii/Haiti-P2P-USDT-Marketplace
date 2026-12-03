@@ -132,15 +132,22 @@ async function accountHome(app) {
       h('span', { class: 'dtask-i' }, icon(ic)), h('span', { class: 'om' }, h('b', {}, title), h('small', {}, sub)), h('span', { class: 'ftgo' }, '›'))))) : null;
 
   // Tablo: balance, one row of buttons, what is left to do, then orders, ads and the calculator.
-  const resume = sendResumeCard();
+  // "Continue your exchange" only when there is really one to continue. A live ad of mine shows in its place.
+  const resume = sendResumeCard(orders, myAds.filter((a) => a.user_id === u.id || a.user_id === undefined));
+  const liveSell = live.filter((a) => a.status === 'ACTIVE');
+  const adNow = !resume && liveSell.length ? h('button', { type: 'button', class: 'card sresume', onclick: () => go('ads') },
+    h('span', { class: 'sr-go' }, h('span', { class: 'sr-ic' }, icon('megaphone')),
+      h('span', { class: 'sr-t' }, h('b', {}, t('Your ad is live') + ' · ' + usd2(liveSell[0].remaining) + ' ' + liveSell[0].asset),
+        h('small', {}, money(liveSell[0].price_htg) + ' HTG · ' + t('We tell you when someone orders.'))),
+      h('span', { class: 'ftgo' }, '›'))) : null;
   app.append(
     Object.assign(pageHead(h('span', {}, h('span', {}, 'Hello'), ', ' + first)), { className: 'phead home' }),
     ...(check ? [check] : []),
     ...(nowCard ? [nowCard] : []),
     bal, quick,
-    ...(resume ? [resume] : []),
+    ...(resume ? [resume] : []), ...(adNow ? [adNow] : []),
     ...(todoCard ? [todoCard] : []),
-    u.entrepreneur ? h('div', { class: 'dgrid' }, h('div', { class: 'dcol' }, ordersCard, adsCard), h('div', { class: 'dcol' }, bizCard()))
+    u.entrepreneur ? h('div', { class: 'dgrid' }, h('div', { class: 'dcol' }, ordersCard, adsCard), h('div', { class: 'dcol' }, sendCalcCard(), bizCard()))
       : h('div', { class: 'dgrid even' }, h('div', { class: 'dcol' }, sendCalcCard()), h('div', { class: 'dcol' }, ordersCard)));
 }
 
@@ -284,7 +291,7 @@ async function withdrawView(app) {
         h('label', {}, 'Send to (Arbitrum One address)'), to,
         h('div', { class: 'chips' }, pick('My wallet', u.wallet_addr), saved && saved !== u.wallet_addr ? pick('Saved address', saved) : null),
         h('p', { class: 'mute small' }, 'To send to Binance: in Binance, choose Deposit, USDT, network Arbitrum One, and paste that address here.'),
-        h('div', { class: 'sumbox' }, kv([['Network fee (we pay the gas)', fee + ' USDT/USDC'], ['You receive', out]])),
+        h('div', { class: 'sumbox' }, kv([['Withdraw fee (you need no BNB)', fee + ' USDT/USDC'], ['You receive', out]])),
         h('button', { class: 'btn', onclick: act(async () => {
           if (!(Number(amt.value) > fee)) throw new Error(t('The amount must be bigger than the network fee.'));
           if (!chain) throw new Error(t('Test mode: withdrawals are not live here.'));

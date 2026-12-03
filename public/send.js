@@ -8,7 +8,7 @@
 const BINANCE_REF = 'https://www.binance.com/register?ref=68156610';
 const SKEY = 'sendFlow';
 const sGet = () => { try { return JSON.parse(localStorage.getItem(SKEY) || '{}') || {}; } catch { return {}; } };
-const sSet = (v) => { try { localStorage.setItem(SKEY, JSON.stringify({ ...sGet(), ...v, at: Date.now() })); } catch {} };
+const sSet = (v) => { try { const cur = sGet(); localStorage.setItem(SKEY, JSON.stringify({ t0: Date.now(), ...cur, ...v, at: Date.now() })); } catch {} }; // t0 = when this exchange was started
 const sClear = () => { try { localStorage.removeItem(SKEY); } catch {} };
 const T3 = (en, ht, fr) => tx3({ en, ht, fr: fr || en });
 
@@ -65,16 +65,25 @@ function sendCalcCard() {
 }
 
 // Is a send waiting to be finished? The dashboard shows a "Continue" card.
-function sendResumeCard() {
+function sendResumeCard(orders, ads) {
   const s = sGet();
   if (!s.step || s.step === 'live' || Date.now() - (s.at || 0) > 7 * 864e5) return null;
+  // Already done another way? A sale finished since this was started, or an ad of mine is live: nothing to "continue".
+  const since = s.t0 || Date.now() - 864e5;
+  const sold = (orders || []).some((o) => me && o.seller_id === me.user.id && o.state === 'COMPLETED' && new Date(o.created_at).getTime() >= since - 6e4);
+  const liveAd = (ads || []).some((a) => a.status === 'ACTIVE' && a.side === 'SELL');
+  if (sold) { sClear(); return null; }
+  if (liveAd) return null;
   const names = { where: T3('Where the gourdes go', 'Ki kote goud yo ale', 'Où vont les gourdes'), amount: T3('How many dollars', 'Konbyen dola', 'Combien de dollars'),
     binance: T3('Buy the USDT in Binance', 'Achte USDT nan Binance', 'Acheter les USDT sur Binance'), deposit: T3('Bring the USDT here', 'Mete USDT a isit', 'Mettre les USDT ici'), post: T3('Publish', 'Pibliye', 'Publier') };
-  return h('button', { type: 'button', class: 'card sresume', onclick: () => go('send') },
-    h('span', { class: 'sr-ic' }, icon('send')),
-    h('span', { class: 'sr-t' }, h('b', {}, T3('Continue your exchange', 'Kontinye echanj ou', 'Continuez votre échange') + (s.usd ? ' · $' + s.usd : '')),
-      h('small', {}, T3('Next step: ', 'Pwochen etap: ', 'Étape suivante : ') + (names[s.step] || ''))),
-    h('span', { class: 'ftgo' }, '›'));
+  const card = h('div', { class: 'card sresume' },
+    h('button', { type: 'button', class: 'sr-go', onclick: () => go('send') },
+      h('span', { class: 'sr-ic' }, icon('send')),
+      h('span', { class: 'sr-t' }, h('b', {}, T3('Continue your exchange', 'Kontinye echanj ou', 'Continuez votre échange') + (s.usd ? ' · $' + s.usd : '')),
+        h('small', {}, T3('Next step: ', 'Pwochen etap: ', 'Étape suivante : ') + (names[s.step] || ''))),
+      h('span', { class: 'ftgo' }, '›')),
+    h('button', { type: 'button', class: 'sr-x', title: T3('I do not need this', 'Mwen pa bezwen sa', 'Je n\'en ai pas besoin'), 'aria-label': T3('Remove', 'Retire', 'Retirer'), onclick: () => { sClear(); card.remove(); } }, '✕'));
+  return card;
 }
 
 async function sendView(app) {

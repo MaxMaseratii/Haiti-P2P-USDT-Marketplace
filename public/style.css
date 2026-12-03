@@ -1664,3 +1664,11 @@ main:has(.hfoot) ~ .sitefoot { display:none; }
 .gf-ctl .btn{min-height:56px;font-size:17px;justify-content:center;white-space:nowrap;padding-left:8px;padding-right:8px}
 @media (max-width:720px){.gf-body{grid-template-columns:1fr}.gf-phone{max-width:300px;margin:0 auto;width:100%}.gf-screen{min-height:360px}.gf-cap{font-size:19px;min-height:7.4em}.gf-ctl{grid-template-columns:1fr 1fr}.gf-play{grid-column:1/-1;grid-row:1}}
 @media (prefers-reduced-motion:reduce){.gf-screen>*{animation:none;opacity:1}.gf-tap{animation:none;opacity:1}}
+
+/* payment code on top of an order; resume card with a remove cross */
+.paycode{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:var(--brand-soft);border:2px dashed var(--brand);border-radius:14px;padding:12px 14px;margin:12px 0}
+.paycode span{flex:1 1 160px;font-size:14px;font-weight:600}.paycode b{font:800 26px/1 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.08em}
+.sresume{display:flex;align-items:center;gap:8px}
+.sresume .sr-go{flex:1;display:flex;align-items:center;gap:12px;background:none;border:0;padding:0;text-align:left;color:inherit;font:inherit;cursor:pointer;min-width:0}
+.sresume .sr-x{flex:none;width:38px;height:38px;border-radius:50%;border:1px solid var(--line);background:var(--card);color:var(--mute);font-size:16px;cursor:pointer}
+.brate-pop .btn{align-self:flex-end;margin-top:4px}

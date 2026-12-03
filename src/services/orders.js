@@ -135,7 +135,10 @@ export async function createOrder(user, { ad_id, amount, payment_method_id, pay_
     if (ad.side === 'SELL' && !match && isLast) {
       fee = (await c.query('SELECT ($1::numeric - $2::numeric)::text AS f', [ad.reserved, amt])).rows[0].f;
     } else {
-      fee = (await c.query('SELECT (trunc($1::numeric * $2::numeric, 6) + COALESCE($3::numeric, 0))::text AS f', [amt, ad.fee_rate, ad.flat_fee || 0])).rows[0].f;
+      // A Resevwa Goud taken in parts: each part pays its 0.5%. The flat part is held back and
+      // comes out with the last part (that one takes everything still reserved).
+      const flatNow = ad.sender && ad.allow_split !== false && ad.side === 'SELL' && !match ? 0 : (ad.flat_fee || 0);
+      fee = (await c.query('SELECT (trunc($1::numeric * $2::numeric, 6) + COALESCE($3::numeric, 0))::text AS f', [amt, ad.fee_rate, flatNow])).rows[0].f;
     }
     if (Number(fee) < 0) throw conflict('Ad reserve is off. Contact support.', 'RESERVE');
     // Affiliate credit pays the seller fee: the order simply has a lower fee.

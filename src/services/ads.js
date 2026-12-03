@@ -34,7 +34,8 @@ export async function createAd(user, b) {
   // SELL ads: NOW = the USDT is locked when the ad is posted. MATCH = post now, lock when a buyer orders.
   const lockMode = side === 'SELL' && b.lock_mode === 'MATCH' && !sender ? 'MATCH' : 'NOW';
   // May the ad be split between several people? false = one person takes everything that is left.
-  const allowSplit = sender ? false : (b.allow_split !== false && b.allow_split !== 'false');
+  // Resevwa Goud: the person picks "all at once" (default) or "fast, in parts" (up to 5 parts).
+  const allowSplit = sender ? (b.allow_split === true || b.allow_split === 'true') : (b.allow_split !== false && b.allow_split !== 'false');
   if (b.lock_mode && !['NOW', 'MATCH'].includes(b.lock_mode)) throw bad('Lock mode must be NOW or MATCH.');
   if (lockMode === 'MATCH') {
     const ban = await matchBan(user.id);
@@ -55,7 +56,7 @@ export async function createAd(user, b) {
   const wholeHtg = Math.floor(Number(amount) * Number(price));
   const blank = (v) => v === undefined || v === null || String(v).trim() === '';
   // A Resevwa Goud offer is taken whole, by one person.
-  const minHtg = sender ? String(Math.max(1, wholeHtg)) : blank(b.min_order_htg) ? String(Math.max(1, Math.min(500, wholeHtg))) : num(b.min_order_htg, 'Minimum order');
+  const minHtg = sender ? String(Math.max(1, allowSplit ? Math.min(wholeHtg, Math.max(500, Math.ceil(wholeHtg / 5))) : wholeHtg)) : blank(b.min_order_htg) ? String(Math.max(1, Math.min(500, wholeHtg))) : num(b.min_order_htg, 'Minimum order');
   const maxHtg = sender ? String(Math.max(1, wholeHtg)) : blank(b.max_order_htg) ? String(Math.max(Number(minHtg), wholeHtg)) : num(b.max_order_htg, 'Maximum order');
   if (Number(maxHtg) < Number(minHtg)) throw bad('Maximum order must be at least the minimum.');
   // The whole ad must be worth at least one minimum order, or nobody could ever take it.

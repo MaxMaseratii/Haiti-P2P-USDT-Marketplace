@@ -279,12 +279,29 @@ async function sendView(app) {
       }
       const line = (a, b, cls) => h('div', { class: 'sq-line ' + (cls || '') }, h('span', {}, a), h('b', {}, b));
       const acc = PAY_NAME[pm.type] || pm.type;
+      // Before publishing: one payment, or faster in parts. The person must pick one.
+      let split = null, pubBtn;
+      const opt = (val, title, text) => h('button', { type: 'button', class: 'ssplit', 'data-v': String(val), onclick: () => {
+        split = val; splitBox.querySelectorAll('.ssplit').forEach((b) => b.classList.toggle('on', b.dataset.v === String(val))); pubBtn.disabled = false; } },
+        h('b', {}, title), h('span', {}, text));
+      const splitBox = h('div', { class: 'ssplit-box' },
+        opt(true, T3('⚡ Fast: in parts', '⚡ Rapid: an plizyè pati', '⚡ Rapide : en plusieurs parts'),
+          T3('Several people can pay a part (up to 5 parts). It arrives faster. You confirm each part when it arrives.',
+            'Plizyè moun ka peye yon pati (jiska 5 pati). Li rive pi vit. Ou konfime chak pati lè l rive.',
+            'Plusieurs personnes peuvent payer une part (jusqu\'à 5 parts). C\'est plus rapide. Vous confirmez chaque part à son arrivée.')),
+        opt(false, T3('💯 All at once', '💯 Tout an yon sèl kou', '💯 Tout en une fois'),
+          T3('One person pays the whole amount in one payment. It can take a little longer. You confirm once.',
+            'Yon sèl moun peye tout kòb la an yon sèl fwa. Li ka pran yon ti tan plis. Ou konfime yon sèl fwa.',
+            'Une seule personne paie tout en un seul paiement. Cela peut prendre un peu plus de temps. Vous confirmez une fois.')));
       body.append(card(h('h2', {}, T3('Check and publish', 'Verifye epi pibliye', 'Vérifiez et publiez')),
         line(T3('Receiving account', 'Kont ki ap resevwa', 'Compte qui reçoit'), acc + ' · ' + pm.account_ref),
         line(T3('Name', 'Non', 'Nom'), pm.account_name),
         line(acc + T3(' receives', ' ap resevwa', ' reçoit'), '$' + money(q.usd, 2) + ' (' + money(q.family_htg, 0) + ' ' + T3('gourdes', 'goud', 'gourdes') + ')', 'sq-pos'),
-        h('button', { type: 'button', class: 'btn big-btn good', onclick: act(async () => {
-          const ad = await api('POST', '/ads', { side: 'SELL', asset: 'USDT', usd: q.usd, amount: q.post_usdt, payment_method_id: pm.id, pay_type: pm.type });
+        h('h3', { class: 'ssplit-t' }, T3('How should the gourdes arrive?', 'Kijan ou vle goud yo rive?', 'Comment les gourdes doivent arriver ?')),
+        splitBox,
+        pubBtn = h('button', { type: 'button', class: 'btn big-btn good', disabled: true, onclick: act(async () => {
+          if (split == null) return toast(T3('Pick how the gourdes arrive first.', 'Chwazi kijan goud yo ap rive anvan.', 'Choisissez d\'abord comment les gourdes arrivent.'));
+          const ad = await api('POST', '/ads', { side: 'SELL', asset: 'USDT', usd: q.usd, amount: q.post_usdt, payment_method_id: pm.id, pay_type: pm.type, allow_split: split });
           sSet({ step: 'live', ad: ad.id, look: ad.first_look_min || 0 });
           st.ad = ad.id; st.look = ad.first_look_min || 0; show('live');
         }) }, icon('megaphone'), ' ', T3('Publish my ad', 'Pibliye anons mwen', 'Publier mon annonce'))));
@@ -299,6 +316,9 @@ async function sendView(app) {
         h('p', {}, T3('When someone takes your ad, you get a message. They pay the gourdes to your account. When the gourdes arrive, confirm it in the order. That is all.',
           'Lè yon moun pran anons ou, ou resevwa yon mesaj. Li peye goud yo sou kont ou. Lè goud yo rive, konfime sa nan lòd la. Se tout.',
           'Quand quelqu\'un prend votre annonce, vous recevez un message. Il paie les gourdes sur votre compte. Quand elles arrivent, confirmez-le dans la commande.')),
+        h('p', { class: 'mute' }, T3('If you chose parts, each part is its own order. Check the gourdes and confirm each one.',
+          'Si w te chwazi an pati, chak pati se yon lòd apa. Verifye goud yo epi konfime chak grenn.',
+          'Si vous avez choisi en parts, chaque part est une commande. Vérifiez les gourdes et confirmez chacune.')),
         h('div', { class: 'sbtns' },
           h('button', { type: 'button', class: 'btn', onclick: () => go('ads') }, T3('See my ad', 'Wè anons mwen', 'Voir mon annonce')),
           h('button', { type: 'button', class: 'btn alt', onclick: () => { sClear(); route(); } }, T3('New exchange', 'Nouvo echanj', 'Nouvel échange'))))));

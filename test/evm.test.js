@@ -288,6 +288,7 @@ test('disputes: seller wins by arbiter refund, buyer wins by arbiter release', {
 });
 
 test('gasless withdraw: buyer signs in the app, app key pays gas, fee goes to the platform, books stay equal', { skip: SKIP }, async () => {
+  config.withdrawFee = '0.25';
   assert.equal(await chainAvail('buyer'), '10.000000');
   const to = addr('stranger');
   const before = await usdt.balanceOf(to);

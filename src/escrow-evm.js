@@ -76,6 +76,48 @@ const tokenOf = (asset) => {
   if (!t) throw new Error('No token address for ' + asset);
   return t;
 };
+
+// The real network cost, in USDT, of one escrow transaction. Cached so a withdraw
+// signed now still matches when it is sent a minute later. Rounded up to the cent.
+// A set LOCK_FEE_USDT or WITHDRAW_FEE_USDT replaces this.
+let gasCache = { at: 0, one: 0 };
+async function oneTxUsdt() {
+  const now = Date.now();
+  if (gasCache.one && now - gasCache.at < 15 * 60 * 1000) return gasCache.one;
+  const { provider } = get();
+  const fee = await provider.getFeeData();
+  const price = fee.maxFeePerGas ?? fee.gasPrice;
+  if (!price) throw new Error('no gas price');
+  const native = Number(ethers.formatEther(200000n * price));
+  const id = config.evmChainId;
+  const symbol = (id === 56 || id === 97) ? 'BNBUSDT' : id === 137 ? 'POLUSDT' : 'ETHUSDT';
+  const fallback = symbol === 'BNBUSDT' ? 600 : symbol === 'POLUSDT' ? 0.4 : 2500;
+  let usd = fallback;
+  try {
+    const r = await fetch('https://api.binance.com/api/v3/ticker/price?symbol=' + symbol, { signal: AbortSignal.timeout(4000) });
+    const n = Number((await r.json()).price);
+    if (n > 0) usd = n;
+  } catch { /* the fallback price still gets the fee within a few cents */ }
+  const one = native * usd;
+  gasCache = { at: now, one: Number.isFinite(one) && one > 0 ? one : 0.01 };
+  return gasCache.one;
+}
+function asCents(n) {
+  const x = Math.ceil(Number(n) * 100 - 1e-8) / 100;
+  return x.toFixed(2);
+}
+export async function liveNetworkFee(kind) {
+  const fixed = kind === 'lock' ? config.lockFee : config.withdrawFee;
+  if (Number(fixed) > 0) return asCents(fixed);
+  const txs = kind === 'lock' ? 2 : 1;
+  const cap = kind === 'lock' ? 0.5 : 0.25;
+  try {
+    const raw = (await oneTxUsdt()) * txs;
+    return asCents(Math.min(cap, Math.max(0.01, raw)));
+  } catch {
+    return kind === 'lock' ? '0.02' : '0.01';
+  }
+}
 async function addrOf(userId) {
   const a = (await q('SELECT wallet_addr FROM users WHERE id=$1', [userId])).rows[0]?.wallet_addr;
   if (!a) throw new Error('User has no linked wallet');
@@ -206,12 +248,13 @@ export function verifyReleaseSig(order, sellerAddr, sig, deadline) {
 const W_TYPES = { Withdraw: [{ name: 'token', type: 'address' }, { name: 'amount', type: 'uint256' }, { name: 'to', type: 'address' },
   { name: 'maxFee', type: 'uint256' }, { name: 'nonce', type: 'uint256' }, { name: 'deadline', type: 'uint256' }] };
 const wDomain = () => ({ name: 'P2PEscrow', version: '1', chainId: config.evmChainId, verifyingContract: config.evmContract });
-function checkWithdraw(asset, amount, to) {
+async function checkWithdraw(asset, amount, to) {
   let dest; try { dest = ethers.getAddress(String(to || '').trim()); } catch { throw bad('Wallet address looks wrong.'); }
   if (!/^\d+(\.\d{1,6})?$/.test(String(amount)) || Number(amount) <= 0) throw bad('Amount must be a number above 0.');
-  const fee = units(config.withdrawFee);
-  if (units(amount) <= fee) throw bad(`The amount must be more than the ${config.withdrawFee} ${asset} network fee.`);
-  return { dest, fee };
+  const feeStr = await liveNetworkFee('withdraw');
+  const fee = units(feeStr);
+  if (units(amount) <= fee) throw bad(`The amount must be more than the ${feeStr} ${asset} network fee.`);
+  return { dest, fee, feeStr };
 }
 export async function feeRecipient() { return get().base.feeRecipient(); }
 // Which wallet the USDT leaves from: the one the person signs with (it must be one of theirs, with enough free USDT).
@@ -230,16 +273,16 @@ async function withdrawFrom(userId, asset, amount, from) {
 }
 export async function withdrawPrep(userId, asset, amount, to, from) {
   const { base } = get();
-  const { dest, fee } = checkWithdraw(asset, amount, to);
+  const { dest, fee, feeStr } = await checkWithdraw(asset, amount, to);
   const user = await withdrawFrom(userId, asset, amount, from);
   const nonce = await base.nonces(user);
   const deadline = Math.floor(Date.now() / 1000) + 15 * 60;
-  return { domain: wDomain(), types: W_TYPES, primaryType: 'Withdraw', fee: config.withdrawFee,
+  return { domain: wDomain(), types: W_TYPES, primaryType: 'Withdraw', fee: feeStr,
     value: { token: tokenOf(asset), amount: units(amount).toString(), to: dest, maxFee: fee.toString(), nonce: nonce.toString(), deadline } };
 }
 export async function relayWithdraw(userId, asset, amount, to, deadline, signature, from) {
   const { op, base } = get();
-  const { dest, fee } = checkWithdraw(asset, amount, to);
+  const { dest, fee, feeStr } = await checkWithdraw(asset, amount, to);
   const user = await withdrawFrom(userId, asset, amount, from);
   const now = Math.floor(Date.now() / 1000);
   if (!Number.isInteger(deadline) || deadline < now || deadline > now + 3600) throw bad('This withdraw request expired. Try again.');
@@ -250,7 +293,7 @@ export async function relayWithdraw(userId, asset, amount, to, deadline, signatu
   if (who.toLowerCase() !== user.toLowerCase()) throw bad('The signature does not match this wallet.', 'SIG');
   const sg = ethers.Signature.from(signature);
   const txHash = await send(op, 'withdrawWithSig', user, value.token, value.amount, dest, fee, fee, BigInt(deadline), sg.v, sg.r, sg.s);
-  return { txHash, fee: config.withdrawFee, receive: human(value.amount - fee) };
+  return { txHash, fee: feeStr, receive: human(value.amount - fee) };
 }
 
 // ---------- order moves (safe to repeat) ----------

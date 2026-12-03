@@ -6,8 +6,8 @@
   const L = () => (['ht', 'fr', 'en'].includes(typeof lang !== 'undefined' ? lang : 'ht') ? lang : 'ht');
   const T = (o) => o[L()] || o.en;
   const fee = () => (Number((typeof cfg !== 'undefined' && cfg.fee_rate) || 0.005) * 100).toFixed(1);
-  const lockFee = () => (typeof cfg !== 'undefined' && cfg.lock_fee) || '0.25';
-  const wFee = () => (typeof cfg !== 'undefined' && cfg.withdraw_fee) || '1';
+  const lockFee = () => (typeof cfg !== 'undefined' && cfg.lock_fee) || 'the real network cost';
+  const wFee = () => (typeof cfg !== 'undefined' && cfg.withdraw_fee) || 'the real network cost';
 
   // Each answer: words that point to it (any language, no accents needed), the question, the answer.
   const KB = () => [

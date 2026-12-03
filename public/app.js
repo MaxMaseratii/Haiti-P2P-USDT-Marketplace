@@ -610,8 +610,11 @@ function bankRateChip() {
       h('div', { class: 'brate-pop' },
         ext('USD', [h('b', {}, t('Bank of the Republic of Haiti')), h('span', { class: 'nt' }, ' · 1 USD = ' + nfmt(b.usd, 4) + ' HTG')]),
         ...b.rows.filter((r) => r.code !== 'USD' && CENTRAL_BANKS[r.code]).map((r) => ext(r.code, [h('b', {}, r.country), h('span', { class: 'nt' }, ' · 1 USD = ' + nfmt(r.per_usd, r.per_usd > 100 ? 0 : 2) + ' ' + r.code)])),
-        h('small', { class: 'mute' }, t('Tap a line to check it at that central bank.'))));
+        h('small', { class: 'mute' }, t('Tap a line to check it at that central bank.')),
+        h('button', { type: 'button', class: 'btn alt sm', onclick: () => { el.open = false; } }, t('Close'))));
   }).catch(() => {});
+  // A tap anywhere else closes it too.
+  document.addEventListener('click', (e) => { if (el.open && document.body.contains(el) && !el.contains(e.target)) el.open = false; });
   return el;
 }
 
@@ -1289,6 +1292,11 @@ function renderOrder(col, v) {
         h('div', {}, h('div', { class: 'mute' }, r === 'BUYER' ? 'You buy' : r === 'SELLER' ? 'You sell' : 'Order'), h('div', { class: 'mk-lg' }, usd(o.amount) + ' ' + o.asset)),
         h('div', { class: 'timer' }, h('div', { class: 'lab' }, t('Time left')), h('div', { class: 'tnum', id: 'clock' }, '–'))),
       stepper(o.state),
+      // The payment code, big, for both people: the buyer writes it in the payment note, the seller looks for it.
+      ['AWAITING_PAYMENT', 'PAID_CLAIMED', 'DISPUTED'].includes(o.state) && o.pay_reference && r !== 'STAFF' ? h('div', { class: 'paycode' },
+        h('span', {}, t(r === 'BUYER' ? 'Write this code in your payment note' : 'The buyer writes this code in the payment note')),
+        h('b', { class: 'nt' }, o.pay_reference),
+        h('button', { type: 'button', class: 'btn alt sm', onclick: () => { navigator.clipboard?.writeText(o.pay_reference); toast('Code copied.'); } }, 'Copy')) : null,
       h('div', { class: 'cp' }, avatarEl(other.id, other.full_name, other.has_avatar),
         h('div', {}, h('b', {}, other.full_name), h('div', { class: 'mute' }, r === 'BUYER' ? 'Seller' : 'Buyer', ' · ID checked ✓')), statePill(o.state, r, v.lock_mode))),
     v.provider_down && ['AWAITING_PAYMENT', 'PAID_CLAIMED', 'DISPUTED'].includes(o.state) ? h('div', { class: 'alertbar' }, '⚠️ ', h('b', {}, (PAY_NAME[v.payment?.type] || 'This payment service') + ' has a known problem right now.'), ' Payments can arrive late or come back. Timers wait and disputes are paused. The crypto stays locked.') : null,

@@ -264,3 +264,15 @@ export async function matchBan(userId, c = null) {
   const until = new Date(new Date(r.last).getTime() + config.matchBanDays * 86400000);
   return until > new Date() ? { count: r.n, until } : null;
 }
+
+// A sold-out ad whose orders are all finished has nothing left to do: close it by itself,
+// so the person does not have to tidy up. (An order that is refunded puts the ad back to ACTIVE first, so it is not closed.)
+export async function closeFinishedAds() {
+  const rows = (await q(`SELECT a.id, a.user_id FROM ads a WHERE a.status='SOLD_OUT' AND a.remaining = 0
+      AND NOT EXISTS (SELECT 1 FROM orders o WHERE o.ad_id=a.id AND o.state NOT IN ('COMPLETED','REFUNDED','CANCELLED_TIMEOUT')) LIMIT 50`)).rows;
+  let n = 0;
+  for (const r of rows) {
+    try { await setAdStatus({ id: r.user_id, role: 'USER' }, r.id, 'CLOSED'); n++; } catch (e) { console.error('auto close ad', r.id, e.message); }
+  }
+  return n;
+}

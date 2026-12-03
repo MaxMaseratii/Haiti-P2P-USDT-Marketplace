@@ -15,6 +15,7 @@ import * as evm from '../escrow-evm.js';
 import * as notes from './notes.js';
 import { matchBan } from './ads.js';
 import * as cover from './cover.js';
+import { NETWORKS } from '../networks.js';
 
 const mins = (m) => new Date(Date.now() + m * 60000);
 const hours = (h) => new Date(Date.now() + h * 3600000);
@@ -140,7 +141,7 @@ export async function createOrder(user, { ad_id, amount, payment_method_id, pay_
     let where = String(payout_where || '').trim().slice(0, 160);
     if (!where && ad.side === 'BUY') {
       const recv = (await c.query('SELECT binance_uid, payout_addr, payout_network FROM users WHERE id=$1', [buyerId])).rows[0] || {};
-      where = [recv.binance_uid ? 'Binance UID: ' + recv.binance_uid : '', recv.payout_addr ? (recv.payout_network || 'Address') + ': ' + recv.payout_addr : ''].filter(Boolean).join(' · ').slice(0, 160);
+      where = [recv.binance_uid ? 'Binance UID: ' + recv.binance_uid : '', recv.payout_addr ? (NETWORKS[recv.payout_network]?.label || recv.payout_network || 'Address') + ': ' + recv.payout_addr : ''].filter(Boolean).join(' · ').slice(0, 160);
     }
     // Optional: where the buyer wants to send the USDT after it arrives in their wallet (shown with a "send" button).
     let fee;

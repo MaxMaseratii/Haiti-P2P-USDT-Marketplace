@@ -169,6 +169,10 @@ for (const sql of [
   "UPDATE orders SET no_lock_fault = false WHERE no_lock_fault AND id IN ('f2b6ce60-8f66-4317-9728-147bb9cd3a20','fe0880f2-667b-4969-8311-a54bf9df412e','642c821d-7949-45ab-b59b-2616f05fa048')",
   // Entrepreneurs who were here before: their free first month starts from when they became one.
   "UPDATE users SET entrepreneur_at = COALESCE(business_at, now()) WHERE entrepreneur_at IS NULL AND (book='ENTREPRENEUR' OR business_status='APPROVED')"]) await client.query(sql);
+// The buy-ad form used to save receive addresses as Arbitrum while the app ran on another network (the screen showed
+// the app's network name). Those addresses were meant for the app's network: fix the label.
+if (config.escrowNetwork && config.escrowNetwork !== 'ARBITRUM')
+  await client.query(`UPDATE users SET payout_network=$1 WHERE payout_network='ARBITRUM' AND payout_addr LIKE '0x%'`, [config.escrowNetwork]);
 // Login tokens are signed with TOKEN_SECRET. A missing or weak one would let anyone fake a login,
 // so make a strong random one and keep it in the database (logins survive restarts).
 await client.query('CREATE TABLE IF NOT EXISTS app_secrets (name text PRIMARY KEY, value text NOT NULL)');

@@ -426,3 +426,26 @@ test('buy USDT with a card (Transak): server-only calls, token kept, link for th
   assert.equal((await call('POST', '/onramp/transak', {}, tk('watcher'))).body.code, 'WALLET');
   config.transakSecret = '';
 });
+
+test('owner as seller pays no platform fee; everyone else still pays 0.5%', async () => {
+  await signup('owner', '+50937000555', 'Owner Seller');
+  await kyc('owner');
+  await pool.query("UPDATE users SET role='ADMIN', tier=3 WHERE id=$1", [U.owner.id]);
+  // each buyer may have only one open order, so each order below uses its own buyer
+  for (const [k, ph, nm] of [['fb1', '+50937000561', 'Buyer One'], ['fb2', '+50937000562', 'Buyer Two'], ['fb3', '+50937000563', 'Buyer Three']]) { await signup(k, ph, nm); await kyc(k); }
+  const fee = async (id) => Number((await pool.query('SELECT fee_amount::text f FROM orders WHERE id=$1', [id])).rows[0].f);
+  const pm = await ok('POST', '/payment-methods', { type: 'MONCASH', account_name: 'Owner Seller', account_ref: '37555555' }, tk('owner'));
+  const ad = await ok('POST', '/ads', { side: 'SELL', lock_mode: 'MATCH', price_htg: '140', amount: '50', payment_method_ids: [pm.id] }, tk('owner'));
+  assert.equal(Number(ad.fee_rate), 0, 'owner ad has no fee rate');
+  const o = await ok('POST', '/orders', { ad_id: ad.id, amount: '20', pay_type: 'MONCASH' }, tk('fb1'));
+  assert.equal(await fee(o.id), 0, 'owner pays no seller fee');
+  // an old ad of the owner (made when the fee was 0.5%) is also free for him
+  await pool.query('UPDATE ads SET fee_rate=0.005 WHERE id=$1', [ad.id]);
+  const o2 = await ok('POST', '/orders', { ad_id: ad.id, amount: '10', pay_type: 'MONCASH' }, tk('fb2'));
+  assert.equal(await fee(o2.id), 0, 'old owner ad is free for him too');
+  // a normal seller still pays 0.5%: 10 USDT -> 0.05
+  const sellerAd = (await pool.query("SELECT id FROM ads WHERE user_id=$1 AND status='ACTIVE' AND side='SELL' LIMIT 1", [U.seller.id])).rows[0];
+  assert.ok(sellerAd, 'the normal seller has an ad');
+  const o3 = await ok('POST', '/orders', { ad_id: sellerAd.id, amount: '10', pay_type: 'MONCASH' }, tk('fb3'));
+  assert.equal(await fee(o3.id), 0.05, 'normal seller still pays 0.5%');
+});

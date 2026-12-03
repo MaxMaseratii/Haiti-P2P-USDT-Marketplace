@@ -19,7 +19,7 @@ const now = async () => (await provider.getBlock('latest')).timestamp;
 
 const T = {
   Lock: [{ name: 'orderId', type: 'bytes32' }, { name: 'buyer', type: 'address' }, { name: 'token', type: 'address' },
-    { name: 'amount', type: 'uint256' }, { name: 'fee', type: 'uint256' }, { name: 'fromReserved', type: 'bool' }, { name: 'deadline', type: 'uint256' }],
+    { name: 'amount', type: 'uint256' }, { name: 'fee', type: 'uint256' }, { name: 'fromReserved', type: 'bool' }, { name: 'payBy', type: 'uint256' }, { name: 'deadline', type: 'uint256' }],
   Claim: [{ name: 'orderId', type: 'bytes32' }, { name: 'deadline', type: 'uint256' }],
   Dispute: [{ name: 'orderId', type: 'bytes32' }, { name: 'deadline', type: 'uint256' }],
   Release: [{ name: 'orderId', type: 'bytes32' }, { name: 'deadline', type: 'uint256' }],
@@ -27,10 +27,10 @@ const T = {
 const sign = async (i, kind, value) => ethers.Signature.from(await W[i].signTypedData(domain, { [kind]: T[kind] }, value));
 
 async function lock(oid, { amount = 100, fee = 0.5, signer = SELLER, buyer = BUYER, fromReserved = false } = {}) {
-  const deadline = (await now()) + 3600;
-  const v = { orderId: oid, buyer: a(buyer), token: tk, amount: U(amount), fee: U(fee), fromReserved, deadline };
+  const deadline = (await now()) + 3600, payBy = (await now()) + 3600;
+  const v = { orderId: oid, buyer: a(buyer), token: tk, amount: U(amount), fee: U(fee), fromReserved, payBy, deadline };
   const s = await sign(signer, 'Lock', v);
-  return (await as(esc, OP).lockWithSig(oid, a(SELLER), a(BUYER), tk, U(amount), U(fee), fromReserved, deadline, s.v, s.r, s.s)).wait();
+  return (await as(esc, OP).lockWithSig(oid, a(SELLER), a(BUYER), tk, U(amount), U(fee), fromReserved, payBy, deadline, s.serialized)).wait();
 }
 async function claimSig(oid, signer = BUYER) {
   const deadline = (await now()) + 3600;
@@ -69,9 +69,9 @@ test('only the seller signature locks: not the operator, not another signer, not
   await bad(lock(oid, { signer: STRANGER }), 'bad signature');
   await bad(lock(oid, { signer: OP }), 'bad signature');
   // signed for one buyer, sent for another: refused
-  const deadline = (await now()) + 3600;
-  const s = await sign(SELLER, 'Lock', { orderId: oid, buyer: a(STRANGER), token: tk, amount: U(100), fee: U(0.5), fromReserved: false, deadline });
-  await bad(as(esc, OP).lockWithSig(oid, a(SELLER), a(BUYER), tk, U(100), U(0.5), false, deadline, s.v, s.r, s.s), 'bad signature');
+  const deadline = (await now()) + 3600, payBy = deadline;
+  const s = await sign(SELLER, 'Lock', { orderId: oid, buyer: a(STRANGER), token: tk, amount: U(100), fee: U(0.5), fromReserved: false, payBy, deadline });
+  await bad(as(esc, OP).lockWithSig(oid, a(SELLER), a(BUYER), tk, U(100), U(0.5), false, payBy, deadline, s.serialized), 'bad signature');
   await lock(oid);
   assert.equal((await esc.orders(oid)).status, 1n);
 });
@@ -127,7 +127,7 @@ test('a dispute after the deadline is too late', async () => {
   await bad(disputeSig(oid), 'too late');
 });
 
-test('buyer never pays: operator cancels back into the ad, or the seller takes it back alone after 2 hours', async () => {
+test('buyer never pays: operator cancels back into the ad, or the seller takes it back alone after the pay-by time', async () => {
   const o1 = ethers.id('c-cancel'), o2 = ethers.id('c-self');
   await (await as(esc, OP).reserve(a(SELLER), tk, U(100.5))).wait();
   await lock(o1, { fromReserved: true });
@@ -150,4 +150,59 @@ test('a new arbiter takes over only 30 days after it is announced', async () => 
   await later(30 * 86400 + 5);
   await (await as(esc, STRANGER).activateArbiter()).wait();
   assert.equal(await esc.arbiter(), a(ARB2));
+});
+
+test('after the pay-by time the buyer can no longer say "I paid" (not even straight on the chain)', async () => {
+  const oid = ethers.id('c-latepay');
+  await lock(oid);
+  await later(3600 + 5);
+  await bad(as(esc, BUYER).claim(oid), 'pay time is over');
+  await (await as(esc, SELLER).refund(oid, false)).wait();
+});
+
+test('a pay-by time in the past or more than a day ahead is refused', async () => {
+  for (const [oid, off] of [[ethers.id('c-pb1'), -10], [ethers.id('c-pb2'), 2 * 86400]]) {
+    const deadline = (await now()) + 3600, payBy = (await now()) + off;
+    const s = await sign(SELLER, 'Lock', { orderId: oid, buyer: a(BUYER), token: tk, amount: U(1), fee: 0n, fromReserved: false, payBy, deadline });
+    await bad(as(esc, OP).lockWithSig(oid, a(SELLER), a(BUYER), tk, U(1), 0n, false, payBy, deadline, s.serialized), 'bad pay-by time');
+  }
+});
+
+test('deposit cap: only the owner sets it, it blocks new deposits above it, money inside stays free to leave', async () => {
+  const held = await usdc.balanceOf(await esc.getAddress());
+  await bad(as(esc, STRANGER).setDepositCap(tk, held + U(10)), 'not owner');
+  await (await as(esc, OWNER).setDepositCap(tk, held + U(10))).wait();
+  await bad(as(esc, BUYER).deposit(tk, U(11)), 'deposit cap reached');
+  await (await as(esc, BUYER).deposit(tk, U(10))).wait();
+  await (await as(esc, BUYER).withdraw(tk, U(10))).wait();
+  await (await as(esc, OWNER).setDepositCap(tk, 0)).wait();
+  await (await as(esc, BUYER).deposit(tk, U(11))).wait();
+});
+
+test('random mix of actions: the tokens inside always equal what everyone is owed (nothing created, nothing lost)', async () => {
+  let seed = 7; const rnd = (n) => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed % n; };
+  const users = [SELLER, BUYER];
+  // orders from the tests above still count: some are still locked
+  const open = ['c-lock', 'c-happy', 'c-finish', 'c-dispute', 'c-late', 'c-cancel', 'c-self', 'c-latepay'].map((n) => ethers.id(n)); let k = 0;
+  const earlier = open.length;
+  const owed = async () => {
+    let sum = 0n;
+    for (const i of [SELLER, BUYER, FEE, OP, ARB, ARB2, STRANGER, OWNER]) sum += (await esc.available(tk, a(i))) + (await esc.reserved(tk, a(i)));
+    for (const oid of open) { const o = await esc.orders(oid); if (o.status === 1n) sum += o.amount + o.fee; }
+    return sum;
+  };
+  for (let step = 0; step < 60; step++) {
+    const pick = rnd(8);
+    try {
+      if (pick === 0) await (await as(esc, users[rnd(2)]).deposit(tk, U(1 + rnd(50)))).wait();
+      else if (pick === 1) await (await as(esc, users[rnd(2)]).withdraw(tk, U(1 + rnd(30)))).wait();
+      else if (pick === 2) { const oid = ethers.id('r' + k++); await lock(oid, { amount: 1 + rnd(20), fee: rnd(2) / 10 }); open.push(oid); }
+      else if (pick === 3 && open.length) await claimSig(open[earlier + rnd(Math.max(1, open.length - earlier))] || open[0]);
+      else if (pick === 4 && open.length) await (await as(esc, SELLER).release(open[earlier + rnd(Math.max(1, open.length - earlier))] || open[0])).wait();
+      else if (pick === 5 && open.length) await (await as(esc, OP).refund(open[earlier + rnd(Math.max(1, open.length - earlier))] || open[0], false)).wait();
+      else if (pick === 6 && open.length) await disputeSig(open[earlier + rnd(Math.max(1, open.length - earlier))] || open[0]);
+      else if (pick === 7 && open.length) { await later(WINDOW + 5); await (await as(esc, STRANGER).finish(open[earlier + rnd(Math.max(1, open.length - earlier))] || open[0])).wait(); }
+    } catch { /* refused actions are fine; they must just never break the books */ }
+    assert.equal(await usdc.balanceOf(await esc.getAddress()), await owed(), 'books at step ' + step);
+  }
 });

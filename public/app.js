@@ -1469,7 +1469,7 @@ async function signOrder(orderId, kind) {
     { name: 'name', type: 'string' }, { name: 'version', type: 'string' }, { name: 'chainId', type: 'uint256' }, { name: 'verifyingContract', type: 'address' }],
     ...td.types }, primaryType: td.primaryType, message: td.value };
   const sig = await walletProvider().request({ method: 'eth_signTypedData_v4', params: [account, JSON.stringify(data)] });
-  return { sig, deadline: td.deadline };
+  return { sig, deadline: td.deadline, pay_by: td.pay_by };
 }
 async function chainDeposit(asset, amount) {
   const account = await eth(); const token = cfg.chain.tokens[asset]; const v = toUnits(amount).toString(16);

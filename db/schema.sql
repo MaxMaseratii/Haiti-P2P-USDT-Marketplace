@@ -526,3 +526,4 @@ ALTER TABLE orders ADD COLUMN claim_deadline bigint;
 ALTER TABLE orders ADD COLUMN claimed_chain boolean NOT NULL DEFAULT false;
 ALTER TABLE orders ADD COLUMN auto_release_at timestamptz;
 ALTER TABLE orders ADD COLUMN release_by text;
+ALTER TABLE orders ADD COLUMN lock_pay_by bigint;  -- Option C: last moment (chain time) the buyer may say "I paid"

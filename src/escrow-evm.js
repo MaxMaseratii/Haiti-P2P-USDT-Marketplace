@@ -39,14 +39,15 @@ const ABI = [
 // a deadline releases, the arbiter decides only disputes. Same names as above where they mean the same thing.
 const ABI_C = [
   ...ABI.filter((f) => !/function (orders|lock|markClaimed)\(/.test(f)),
-  'function orders(bytes32) view returns (address token, address seller, address buyer, uint128 amount, uint128 fee, uint64 lockedAt, uint64 claimedAt, bool disputed, uint8 status)',
+  'function orders(bytes32) view returns (address token, address seller, address buyer, uint128 amount, uint128 fee, uint64 lockedAt, uint64 claimedAt, uint64 payBy, bool disputed, uint8 status)',
   'function releaseWindow() view returns (uint256)',
-  'function lockWithSig(bytes32 orderId, address seller, address buyer, address token, uint256 amount, uint256 fee, bool fromReserved, uint256 deadline, uint8 v, bytes32 r, bytes32 s)',
+  'function lockWithSig(bytes32 orderId, address seller, address buyer, address token, uint256 amount, uint256 fee, bool fromReserved, uint256 payBy, uint256 deadline, bytes sig)',
   'function claimWithSig(bytes32 orderId, uint256 deadline, uint8 v, bytes32 r, bytes32 s)',
   'function disputeWithSig(bytes32 orderId, uint256 deadline, uint8 v, bytes32 r, bytes32 s)',
   'function finish(bytes32 orderId)',
   'function pendingArbiter() view returns (address)',
   'function pendingArbiterAt() view returns (uint64)',
+  'function depositCap(address token) view returns (uint256)',
 ];
 let kindC = false, windowSec = 0;
 // Is Option C on? Test mode: only when OPTION_C=on. Real chain: when the contract is P2PEscrowC (or OPTION_C=on).
@@ -273,10 +274,21 @@ export function verifyReleaseSig(order, sellerAddr, sig, deadline) {
   if (who.toLowerCase() !== sellerAddr.toLowerCase()) throw bad('The signature is not from the seller wallet.', 'SIG');
 }
 
+// The chain's own clock: the contract judges every time limit by it.
+export async function chainNow() {
+  if (config.escrowMode === 'MOCK') return Math.floor(Date.now() / 1000);
+  return (await get().provider.getBlock('latest')).timestamp;
+}
+// The order as the chain sees it (Option C), for keeping the database in step.
+export async function chainView(order) {
+  const o = await chainOrder(order);
+  return { status: Number(o.status), claimedAt: Number(o.claimedAt || 0n), disputed: !!o.disputed, payBy: Number(o.payBy || 0n) };
+}
+
 // ---------- Option C signatures (EIP-712): seller lock, buyer "I paid", a dispute ----------
 const domainC = () => ({ name: 'P2PEscrow', version: '1', chainId: config.evmChainId, verifyingContract: config.evmContract });
 const LOCK_T = { Lock: [{ name: 'orderId', type: 'bytes32' }, { name: 'buyer', type: 'address' }, { name: 'token', type: 'address' },
-  { name: 'amount', type: 'uint256' }, { name: 'fee', type: 'uint256' }, { name: 'fromReserved', type: 'bool' }, { name: 'deadline', type: 'uint256' }] };
+  { name: 'amount', type: 'uint256' }, { name: 'fee', type: 'uint256' }, { name: 'fromReserved', type: 'bool' }, { name: 'payBy', type: 'uint256' }, { name: 'deadline', type: 'uint256' }] };
 const CLAIM_T = { Claim: [{ name: 'orderId', type: 'bytes32' }, { name: 'deadline', type: 'uint256' }] };
 const DISPUTE_T = { Dispute: [{ name: 'orderId', type: 'bytes32' }, { name: 'deadline', type: 'uint256' }] };
 // What the seller locks: the buyer gets the amount minus the buyer lock fee; the fee wallet gets the seller fee plus it.
@@ -289,20 +301,20 @@ async function lockPlan(order) {
   return { seller, buyer: await buyerAddr(order), fromReserved, token: tokenOf(order.asset),
     amount: units(order.amount) - units(order.lock_fee || '0'), fee: units(order.fee_amount) + units(order.lock_fee || '0') };
 }
-export async function orderTypedData(order, kind, deadline) {
+export async function orderTypedData(order, kind, deadline, payBy) {
   if (kind === 'lock') {
     const p = await lockPlan(order);
     return { domain: domainC(), types: LOCK_T, primaryType: 'Lock', signer: p.seller,
-      value: { orderId: oid(order), buyer: p.buyer, token: p.token, amount: p.amount.toString(), fee: p.fee.toString(), fromReserved: p.fromReserved, deadline } };
+      value: { orderId: oid(order), buyer: p.buyer, token: p.token, amount: p.amount.toString(), fee: p.fee.toString(), fromReserved: p.fromReserved, payBy, deadline } };
   }
   const types = kind === 'claim' ? CLAIM_T : DISPUTE_T;
   return { domain: domainC(), types, primaryType: kind === 'claim' ? 'Claim' : 'Dispute', value: { orderId: oid(order), deadline } };
 }
 // Check a signature. Returns the wallet that signed (the caller checks it is the right person).
-export async function verifyOrderSig(order, kind, sig, deadline) {
-  const now = Math.floor(Date.now() / 1000);
+export async function verifyOrderSig(order, kind, sig, deadline, payBy) {
+  const now = Math.max(Math.floor(Date.now() / 1000), await chainNow());
   if (!Number.isInteger(deadline) || deadline < now + 60 || deadline > now + 14 * 86400) throw bad('This signature expired. Try again.', 'SIG');
-  const t = await orderTypedData(order, kind, deadline);
+  const t = await orderTypedData(order, kind, deadline, payBy);
   let who; try { who = ethers.verifyTypedData(t.domain, t.types, t.value, sig); } catch { throw bad('Bad signature.', 'SIG'); }
   return { who, plan: t };
 }
@@ -495,7 +507,7 @@ async function lockC(order) {
   const p = await lockPlan(order);
   const s = ethers.Signature.from(order.lock_sig);
   const txHash = await send(op, 'lockWithSig', oid(order), p.seller, p.buyer, p.token, p.amount, p.fee, p.fromReserved,
-    BigInt(order.lock_deadline), s.v, s.r, s.s);
+    BigInt(order.lock_pay_by), BigInt(order.lock_deadline), s.serialized);
   await q('UPDATE orders SET seller_addr=$2, buyer_addr=$3 WHERE id=$1', [order.id, p.seller, p.buyer]);
   return { txHash };
 }
@@ -511,7 +523,7 @@ export async function chainStatus() {
   const fees = {};
   for (const [asset, t] of Object.entries(tokens)) fees[asset] = human(await base.available(t, feeTo));
   const ethLeft = Number(ethers.formatEther(eth));
-  const optC = kindC ? { option_c: true, release_window_hours: windowSec / 3600, pending_arbiter: await base.pendingArbiter(), pending_arbiter_at: Number(await base.pendingArbiterAt()) } : { option_c: false };
+  const optC = kindC ? { option_c: true, deposit_cap: Object.fromEntries(await Promise.all(Object.entries(tokens).map(async ([k, t]) => [k, human(await base.depositCap(t))]))), release_window_hours: windowSec / 3600, pending_arbiter: await base.pendingArbiter(), pending_arbiter_at: Number(await base.pendingArbiterAt()) } : { option_c: false };
   return { ...optC, chain_id: config.evmChainId, contract: config.evmContract, owner, arbiter: arb, fee_wallet: feeTo, paused,
     app_wallet: operator.address, app_wallet_matches: op.toLowerCase() === operator.address.toLowerCase(),
     app_wallet_eth: ethLeft.toFixed(6), app_wallet_low: ethLeft < 0.0008, fees_waiting: fees,

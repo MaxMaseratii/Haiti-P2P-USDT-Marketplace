@@ -10,8 +10,8 @@ pragma solidity ^0.8.24;
 ///    Take back their own ad reserve at any time (unreserveSelf).
 ///  - Seller: signs every lock. Without the seller's signature nothing is locked for a buyer.
 ///    Releases to the buyer (directly or by signature). Opens a dispute before the release deadline.
-///    Takes the money back alone if the buyer never said "I paid" (after SELF_REFUND_AFTER).
-///  - Buyer: signs "I paid" (claim). After that a release deadline runs.
+///    Takes the money back alone if the buyer never said "I paid" by the pay-by time.
+///  - Buyer: signs "I paid" (claim), only until the pay-by time the seller signed. After that a release deadline runs.
 ///  - Anyone (usually the app): after the release deadline, if nobody opened a dispute, finish()
 ///    sends the money to the buyer. The result is fixed by the code, not chosen by the caller.
 ///  - Arbiter (an independent dispute firm): decides ONLY orders in dispute (release or refund).
@@ -30,6 +30,7 @@ contract P2PEscrowC {
         uint128 fee;       // what the platform gets
         uint64  lockedAt;
         uint64  claimedAt; // when the buyer signed "I paid" (0 = not yet)
+        uint64  payBy;     // last moment the buyer may say "I paid" (signed by the seller)
         bool    disputed;
         Status  status;
     }
@@ -43,19 +44,20 @@ contract P2PEscrowC {
     address public feeRecipient;
     bool    public paused;
     uint256 public immutable releaseWindow;              // seconds from "I paid" to the automatic release
-    uint256 public constant SELF_REFUND_AFTER = 2 hours;
     uint256 public constant ARBITER_DELAY = 30 days;
 
     mapping(address => mapping(address => uint256)) public available; // token => user => free balance
     mapping(address => mapping(address => uint256)) public reserved;  // token => user => held for ads
     mapping(bytes32 => Order) public orders;
     mapping(address => uint256) public nonces;   // signed withdraws
+    /// Most the contract may hold of a token (0 = no limit). Keeps the risk small while the code is new.
+    mapping(address => uint256) public depositCap;
     uint256 private _guard = 1;
 
     bytes32 public immutable DOMAIN_SEPARATOR;
     bytes32 public constant RELEASE_TYPEHASH = keccak256("Release(bytes32 orderId,uint256 deadline)");
     bytes32 public constant LOCK_TYPEHASH = keccak256(
-        "Lock(bytes32 orderId,address buyer,address token,uint256 amount,uint256 fee,bool fromReserved,uint256 deadline)");
+        "Lock(bytes32 orderId,address buyer,address token,uint256 amount,uint256 fee,bool fromReserved,uint256 payBy,uint256 deadline)");
     bytes32 public constant CLAIM_TYPEHASH = keccak256("Claim(bytes32 orderId,uint256 deadline)");
     bytes32 public constant DISPUTE_TYPEHASH = keccak256("Dispute(bytes32 orderId,uint256 deadline)");
     bytes32 public constant WITHDRAW_TYPEHASH =
@@ -76,6 +78,8 @@ contract P2PEscrowC {
     event ArbiterAnnounced(address arbiter, uint256 activeAt);
     event ArbiterChanged(address arbiter);
     event PausedSet(bool paused);
+    event OwnershipTransferred(address from, address to);
+    event DepositCapSet(address indexed token, uint256 cap);
 
     modifier onlyOwner() { require(msg.sender == owner, "not owner"); _; }
     modifier onlyOperator() { require(msg.sender == operator, "not operator"); _; }
@@ -115,13 +119,16 @@ contract P2PEscrowC {
     }
     /// Pause only stops NEW deposits, reserves and locks. Withdraw, release, finish and refund always work.
     function setPaused(bool p) external onlyOwner { paused = p; emit PausedSet(p); }
-    function transferOwnership(address o) external onlyOwner { require(o != address(0), "zero address"); owner = o; }
+    /// Only limits NEW deposits. Money already inside is never touched by it.
+    function setDepositCap(address token, uint256 cap) external onlyOwner { depositCap[token] = cap; emit DepositCapSet(token, cap); }
+    function transferOwnership(address o) external onlyOwner { require(o != address(0), "zero address"); emit OwnershipTransferred(owner, o); owner = o; }
 
     // ---------- user balance ----------
     function deposit(address token, uint256 amount) external nonReentrant {
         require(!paused, "paused");
         require(amount > 0, "zero amount");
         uint256 before = _bal(token);
+        require(depositCap[token] == 0 || before + amount <= depositCap[token], "deposit cap reached");
         _safeTransferFrom(token, msg.sender, address(this), amount);
         require(_bal(token) - before == amount, "token took a fee");
         available[token][msg.sender] += amount;
@@ -174,13 +181,14 @@ contract P2PEscrowC {
     // ---------- orders ----------
     /// The seller signs this exact order (buyer, token, amounts). Anyone may send the signature.
     function lockWithSig(bytes32 orderId, address seller, address buyer, address token, uint256 amount, uint256 fee,
-                         bool fromReserved, uint256 deadline, uint8 v, bytes32 r, bytes32 s) external {
+                         bool fromReserved, uint256 payBy, uint256 deadline, bytes calldata sig) external {
         require(!paused, "paused");
         require(block.timestamp <= deadline, "signature expired");
         require(orders[orderId].status == Status.None, "order exists");
         require(amount > 0 && amount <= type(uint128).max && fee <= type(uint128).max, "bad amount");
         require(seller != address(0) && buyer != address(0) && seller != buyer, "bad parties");
-        require(_signer(keccak256(abi.encode(LOCK_TYPEHASH, orderId, buyer, token, amount, fee, fromReserved, deadline)), v, r, s) == seller,
+        require(payBy > block.timestamp && payBy <= block.timestamp + 1 days, "bad pay-by time");
+        require(_signerOf(keccak256(abi.encode(LOCK_TYPEHASH, orderId, buyer, token, amount, fee, fromReserved, payBy, deadline)), sig) == seller,
             "bad signature");
         uint256 total = amount + fee;
         if (fromReserved) {
@@ -190,7 +198,7 @@ contract P2PEscrowC {
             require(available[token][seller] >= total, "not enough free balance");
             available[token][seller] -= total;
         }
-        orders[orderId] = Order(token, seller, buyer, uint128(amount), uint128(fee), uint64(block.timestamp), 0, false, Status.Locked);
+        orders[orderId] = Order(token, seller, buyer, uint128(amount), uint128(fee), uint64(block.timestamp), 0, uint64(payBy), false, Status.Locked);
         emit Locked(orderId, token, seller, buyer, amount, fee);
     }
 
@@ -205,6 +213,7 @@ contract P2PEscrowC {
         require(o.status == Status.Locked, "not locked");
         require(who == o.buyer, "not the buyer");
         require(o.claimedAt == 0, "already claimed");
+        require(block.timestamp <= o.payBy, "pay time is over");
         o.claimedAt = uint64(block.timestamp);
         emit Claimed(orderId);
     }
@@ -251,7 +260,7 @@ contract P2PEscrowC {
     /// Give the money back to the seller.
     ///  - arbiter: only an order in dispute
     ///  - operator: only if the buyer never said "I paid" (toReserved = back into the ad)
-    ///  - seller: only if the buyer never said "I paid" and SELF_REFUND_AFTER has passed
+    ///  - seller: only if the buyer never said "I paid" and the pay-by time has passed
     function refund(bytes32 orderId, bool toReserved) external {
         Order storage o = orders[orderId];
         require(o.status == Status.Locked, "not locked");
@@ -261,7 +270,7 @@ contract P2PEscrowC {
             require(o.claimedAt == 0, "buyer already claimed payment");
         } else if (msg.sender == o.seller) {
             require(o.claimedAt == 0, "buyer already claimed payment");
-            require(block.timestamp >= o.lockedAt + SELF_REFUND_AFTER, "too early");
+            require(block.timestamp > o.payBy, "too early");
             require(!toReserved, "seller refunds to free balance");
         } else {
             revert("not allowed");
@@ -287,6 +296,11 @@ contract P2PEscrowC {
         address a = ecrecover(keccak256(abi.encodePacked("\x19\x01", DOMAIN_SEPARATOR, structHash)), v, r, s);
         require(a != address(0), "bad signature");
         return a;
+    }
+
+    function _signerOf(bytes32 structHash, bytes calldata sig) private view returns (address) {
+        require(sig.length == 65, "bad signature");
+        return _signer(structHash, uint8(sig[64]), bytes32(sig[0:32]), bytes32(sig[32:64]));
     }
 
     function _bal(address token) private view returns (uint256) {

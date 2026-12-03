@@ -196,8 +196,10 @@ export async function updateAd(user, id, b) {
     }
     const whole = Math.floor(Number(remaining) * Number(price));
     const minHtg = blank(b.min_order_htg) ? String(Math.max(1, Math.min(500, whole))) : num(b.min_order_htg, 'Minimum order');
-    const maxHtg = blank(b.max_order_htg) ? String(Math.max(Number(minHtg), whole)) : num(b.max_order_htg, 'Maximum order');
+    let maxHtg = blank(b.max_order_htg) ? String(Math.max(Number(minHtg), whole)) : num(b.max_order_htg, 'Maximum order');
     if (Number(maxHtg) < Number(minHtg)) throw bad('Maximum order must be at least the minimum.');
+    // The biggest order can never be more than the whole ad (the form sends the old number when the amount or price goes down).
+    if (Number(maxHtg) > whole && whole >= Number(minHtg)) maxHtg = String(whole);
     if (whole < Number(minHtg)) throw bad(`The whole ad is worth ${whole} HTG. Make the minimum order lower than that, or the amount bigger.`, 'RANGE');
     let types = ad.pay_types, methods = ad.pay_methods, first = ad.payment_method_id, firstType = ad.pay_type;
     if (ad.side === 'SELL' && b.payment_method_ids) {

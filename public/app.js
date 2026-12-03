@@ -1413,7 +1413,10 @@ const CHAIN_ADD = {
 };
 async function eth(provider) {
   const p = provider || walletProvider();
-  if (!p) throw new Error('No wallet found. Install a wallet like MetaMask.');
+  if (!p) { // a normal browser (Safari, Chrome): no wallet here. Show the one-tap way into Binance Wallet.
+    if (typeof binanceOpen === 'function') binanceOpen();
+    throw new Error(t('This browser has no wallet. Open this page in Binance Wallet (the box that just opened).'));
+  }
   const [account] = await p.request({ method: 'eth_requestAccounts' });
   const want = '0x' + Number(cfg.chain.chain_id).toString(16);
   const hex = (x) => '0x' + BigInt(x).toString(16); // some wallets answer 0x0a, others 0xa

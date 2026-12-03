@@ -260,7 +260,7 @@ async function withdrawView(app) {
   const u = me.user, chain = cfg.chain, fee = Number(cfg.withdraw_fee || 1);
   const asset = h('select', {}, h('option', {}, 'USDT'), h('option', {}, 'USDC'));
   const amt = h('input', { inputmode: 'decimal', placeholder: '0.00' });
-  const saved = u.payout_network === 'ARBITRUM' && u.payout_addr ? u.payout_addr : '';
+  const saved = u.payout_network === cfg.network && u.payout_addr ? u.payout_addr : '';
   // Coming from an order with "send it to …": prefill that address and the amount.
   let pre = null; try { pre = JSON.parse(sessionStorage.getItem('sendTo') || 'null'); sessionStorage.removeItem('sendTo'); } catch {}
   const to = h('input', { placeholder: '0x… (Arbitrum One)', value: (pre && pre.to) || saved || u.wallet_addr || '' });
@@ -359,12 +359,15 @@ async function adsView(app) {
   paintPms();
   // Buying USDT: the address or UID they type is where it goes. No connected wallet.
   const recvUid = h('input', { placeholder: t('Binance UID, or any other UID'), value: me.user.binance_uid || '' });
-  const recvAddr = h('input', { placeholder: t('Binance, Coinbase, or any USDT address'), value: me.user.payout_network === 'ARBITRUM' ? me.user.payout_addr || '' : '' });
+  const recvAddr = h('input', { placeholder: t('Binance, Coinbase, or any USDT address'), value: me.user.payout_network === cfg.network ? me.user.payout_addr || '' : '' });
   const buyBox = h('div', { class: 'hidden' }, h('label', {}, 'I can pay with (tick all you want)'),
     h('div', { class: 'ticks' }, ['MONCASH', 'NATCASH', 'BANK'].map((tp) => tick(tp, PAY_NAME[tp]))),
     h('div', { class: 'recvbox' }, h('label', {}, t('Where do you want to receive the USDT?')),
       h('p', { class: 'mute small' }, t('Write any address or UID. You do not connect a wallet. Only someone selling USDT does.')),
-      recvUid, recvAddr));
+      recvUid, recvAddr,
+      // Say the network plainly: an address on the wrong network can lose the money.
+      h('div', { class: 'warn-note', style: 'margin-top:8px' }, h('b', {}, t('Network:') + ' ' + ((cfg.chain && cfg.chain.label) || cfg.network)), ' ',
+        t('The address must be on this network. In Binance: Deposit, USDT, then pick this network and copy the address.'))));
   // Sell ads: lock the USDT now, or post fast and lock when a buyer orders.
   let lockMode = 'NOW';
   const lockSeg = h('div', { class: 'lockpick' });
@@ -417,9 +420,9 @@ async function adsView(app) {
     const b = readForm();
     if (side === 'BUY') {
       const uid = recvUid.value.trim(), addr = recvAddr.value.trim();
-      const oldAddr = me.user.payout_network === 'ARBITRUM' ? me.user.payout_addr || '' : '';
+      const oldAddr = me.user.payout_network === cfg.network ? me.user.payout_addr || '' : '';
       if ((uid || addr) && (uid !== (me.user.binance_uid || '') || addr !== oldAddr))
-        await api('PUT', '/me/payout', { binance_uid: uid || me.user.binance_uid || '', network: addr ? 'ARBITRUM' : undefined, address: addr || undefined });
+        await api('PUT', '/me/payout', { binance_uid: uid || me.user.binance_uid || '', network: addr ? cfg.network : undefined, address: addr || undefined });
     }
     let made;
     try { made = await api('POST', '/ads', b); }

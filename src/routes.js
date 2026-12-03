@@ -65,6 +65,7 @@ api.get('/config', wrap(async () => {
   // What the buyer pays per order: the network fee, plus the same again for the cover fund (see services/cover.js).
   ...(await (async () => { const f = await cover.buyerFee(); return { lock_fee: String(Number(f.total)), network_fee: String(Number(f.net)), cover_fee: String(Number(f.cover)) }; })()),
   buyer_strikes: { max: config.buyerStrikeMax, hours: config.buyerStrikeHours, pause_hours: config.buyerBanHours },
+  option_c: evm.optionC(), release_window_hours: evm.releaseWindowSec() / 3600,
   bands: { diaspora: live.diaspora, public: live.public, bank: live.bank, swap: live.swap, sender: live.sender, business_month: config.businessMonth, agent_month: config.agentMonth },
   match_lock_min: config.matchLockMin,
   site_url: config.siteUrl,
@@ -381,9 +382,25 @@ api.post('/ads/:id/status', wrap(async (req) => ads.setAdStatus(req.user, req.pa
 api.post('/orders', wrap(async (req) => orders.createOrder(req.user, req.body || {})));
 api.get('/orders', wrap(async (req) => orders.myOrders(req.user.id)));
 api.get('/orders/:id', wrap(async (req) => orders.getOrderView(req.user, req.params.id)));
-api.post('/orders/:id/paid', wrap(async (req) => orders.markPaid(req.user, req.params.id)));
+api.post('/orders/:id/paid', wrap(async (req) => orders.markPaid(req.user, req.params.id, req.body || {})));
 api.post('/orders/:id/cancel', wrap(async (req) => orders.buyerCancel(req.user, req.params.id)));
-api.post('/orders/:id/lock', wrap(async (req) => orders.sellerLock(req.user, req.params.id)));
+api.post('/orders/:id/lock', wrap(async (req) => orders.sellerLock(req.user, req.params.id, req.body || {})));
+// Option C: what the seller (lock), the buyer ("I paid") or either person (dispute) signs in their wallet.
+api.get('/orders/:id/typed-data/:kind', wrap(async (req) => {
+  if (isMock()) throw bad('Only needed on a real chain.');
+  const kind = req.params.kind;
+  if (!['lock', 'claim', 'dispute'].includes(kind)) throw bad('Unknown signature.');
+  const o = await orders.getOrderRaw(req.params.id);
+  if (!o || (o.buyer_id !== req.user.id && o.seller_id !== req.user.id)) throw notFound('Order not found.');
+  if (kind === 'lock' && o.seller_id !== req.user.id) throw forbidden('Only the seller locks.');
+  if (kind === 'claim' && o.buyer_id !== req.user.id) throw forbidden('Only the buyer says "I paid".');
+  // Long enough for the app to send it again if the network is busy.
+  const deadline = Math.floor(Date.now() / 1000) + (kind === 'lock' ? 3 * 86400 : 7 * 86400);
+  const t = await evm.orderTypedData(o, kind, deadline);
+  const signer = kind === 'lock' ? t.signer : kind === 'claim' ? o.buyer_addr : (o.seller_id === req.user.id ? o.seller_addr : o.buyer_addr);
+  const name = signer ? (await q('SELECT name FROM user_wallets WHERE lower(addr)=lower($1)', [signer])).rows[0]?.name || null : null;
+  return { domain: t.domain, types: t.types, primaryType: t.primaryType, value: t.value, deadline, signer, signer_name: name };
+}));
 api.get('/orders/:id/release-typed-data', wrap(async (req) => {
   if (isMock()) throw bad('Only needed on a real chain.');
   const o = await orders.getOrderRaw(req.params.id);
@@ -395,7 +412,7 @@ api.get('/orders/:id/release-typed-data', wrap(async (req) => {
   return { ...evm.releaseTypedData(o, deadline), deadline, signer, signer_name: name };
 }));
 api.post('/orders/:id/confirm', wrap(async (req) => orders.sellerConfirm(req.user, req.params.id, req.body || {})));
-api.post('/orders/:id/dispute', wrap(async (req) => orders.openDispute(req.user, req.params.id, req.body?.reason)));
+api.post('/orders/:id/dispute', wrap(async (req) => orders.openDispute(req.user, req.params.id, req.body?.reason, req.body || {})));
 api.get('/orders/:id/chat', wrap(async (req) => orders.getChat(req.user, req.params.id)));
 api.post('/orders/:id/chat', wrap(async (req) => orders.postChat(req.user, req.params.id, req.body?.body)));
 api.post('/orders/:id/rate', wrap(async (req) => orders.rate(req.user, req.params.id, req.body?.stars, req.body?.comment)));

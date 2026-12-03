@@ -73,6 +73,10 @@ export const config = {
   evmStartBlock: num('EVM_START_BLOCK', 0),
   evmConfirmations: num('EVM_CONFIRMATIONS', 3),     // blocks to wait before a deposit counts
   operatorKey: str('OPERATOR_PRIVATE_KEY', ''),      // app key: reserve, lock, cancel unpaid orders
+  // Option C: the seller signs every lock, the buyer signs "I paid", a deadline releases, an independent firm decides disputes.
+  // 'auto' = on when the contract at EVM_ESCROW_ADDRESS is P2PEscrowC. 'on' also turns it on in test mode.
+  optionC: str('OPTION_C', 'auto'),
+  releaseWindowHours: num('RELEASE_WINDOW_HOURS', 12),  // test mode; on a chain the contract's own window is used
   arbiterKey: str('ARBITER_PRIVATE_KEY', ''),        // optional. Better: keep it off the server (see README)
   tokenUsdt: str('TOKEN_USDT', ''),
   tokenUsdc: str('TOKEN_USDC', ''),

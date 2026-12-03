@@ -26,6 +26,7 @@ export const escrow = {
   refund: (o) => impl().refund(o),
   // The rest only matter on a real chain. In MOCK they do nothing.
   claimed: (o) => impl().claimed?.(o),
+  dispute: (o, sig, deadline) => impl().dispute?.(o, sig, deadline),
   syncReserve: (userId, asset) => impl().syncReserve?.(userId, asset),
   tick: () => impl().tick?.(),
 };

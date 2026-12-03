@@ -517,3 +517,12 @@ ALTER TABLE orders ADD COLUMN pay_reminded boolean NOT NULL DEFAULT false;
 ALTER TABLE users ADD COLUMN buyer_blocked_until timestamptz;
 CREATE TABLE cover_fund (id bigserial PRIMARY KEY, order_id uuid NOT NULL REFERENCES orders(id), kind text NOT NULL CHECK (kind IN ('IN','OUT')),
   user_id uuid REFERENCES users(id), amount numeric(18,6) NOT NULL, created_at timestamptz NOT NULL DEFAULT now(), UNIQUE (order_id, kind));
+
+-- Option C: the seller signs the lock, the buyer signs "I paid", the order releases by itself at auto_release_at unless disputed.
+ALTER TABLE orders ADD COLUMN lock_sig text;
+ALTER TABLE orders ADD COLUMN lock_deadline bigint;
+ALTER TABLE orders ADD COLUMN claim_sig text;
+ALTER TABLE orders ADD COLUMN claim_deadline bigint;
+ALTER TABLE orders ADD COLUMN claimed_chain boolean NOT NULL DEFAULT false;
+ALTER TABLE orders ADD COLUMN auto_release_at timestamptz;
+ALTER TABLE orders ADD COLUMN release_by text;

@@ -1558,3 +1558,11 @@ main:has(.hfoot) ~ .sitefoot { display:none; }
 .ng-n { font-size:28px; color:#08794C; }
 .ng-s { display:flex; flex-wrap:wrap; gap:6px; margin:10px 0; }
 .ng textarea { width:100%; font:inherit; font-size:14px; border:1px solid var(--line); border-radius:10px; padding:10px; margin:4px 0 8px; }
+
+/* Resevwa Goud: all at once or in parts */
+.ssplit-t { margin:16px 0 8px; font-size:15px; }
+.ssplit-box { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:14px; }
+@media (max-width:560px) { .ssplit-box { grid-template-columns:1fr; } }
+.ssplit { text-align:left; display:flex; flex-direction:column; gap:4px; padding:12px; border:2px solid var(--line); border-radius:12px; background:transparent; color:inherit; font:inherit; cursor:pointer; }
+.ssplit span { color:var(--mute); font-size:13px; line-height:1.4; }
+.ssplit.on { border-color:var(--good); background:color-mix(in srgb, var(--good) 10%, transparent); }

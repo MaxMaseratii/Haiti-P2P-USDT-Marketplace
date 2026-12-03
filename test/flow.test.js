@@ -1109,6 +1109,19 @@ test('Resevwa Goud: the app sets the price, one flat fee, Entrepreneurs see it f
   assert.ok((await ok('GET', '/ads?side=SELL', null, tk('pub'))).some((x) => x.id === ad.id));
   const o = await ok('POST', '/orders', { ad_id: ad.id, amount: ad.remaining }, tk('pub'));
   assert.ok(o.id);
+  // "Fast: in parts": two people each pay a part. Each part pays only its 0.5%; the flat part comes out with the last part.
+  const sad = await ok('POST', '/ads', { side: 'SELL', usd: '50', allow_split: true, payment_method_id: pm.id }, tk('snd'));
+  assert.equal(sad.allow_split, true);
+  assert.ok(Number(sad.min_order_htg) <= Math.ceil(Number(sad.total_amount) * Number(sad.price_htg) / 5) + 1, 'up to 5 parts');
+  await ok('POST', '/payment-methods', { type: 'NATCASH', account_name: 'Entre One', account_ref: '37950011' }, tk('ent1'));
+  await ok('POST', '/payment-methods', { type: 'NATCASH', account_name: 'Entre Two', account_ref: '37950012' }, tk('ent2'));
+  const half = (Math.floor(Number(sad.total_amount) / 2 * 100) / 100).toFixed(2);
+  const p1 = await ok('POST', '/orders', { ad_id: sad.id, amount: half }, tk('ent1'));
+  assert.equal(Number(p1.fee_amount).toFixed(6), (Math.floor(Number(half) * 0.005 * 1e6) / 1e6).toFixed(6), 'a part pays its 0.5% only');
+  const rest = (await pool.query('SELECT remaining, reserved FROM ads WHERE id=$1', [sad.id])).rows[0];
+  const p2 = await ok('POST', '/orders', { ad_id: sad.id, amount: rest.remaining }, tk('ent2'));
+  assert.equal(Number(p2.fee_amount).toFixed(6), (Number(rest.reserved) - Number(rest.remaining)).toFixed(6), 'the last part takes the rest, flat part included');
+  assert.ok(Number(p2.fee_amount) > Number(sad.flat_fee), 'the flat part is paid once');
   // the sender abroad cannot buy USDT here (only Entrepreneurs abroad can)
   await signup('snd2', '+447700900112', 'Sender Two'); await kyc('snd2', { plain: true });
   await ok('PUT', '/me/survey', { country: 'United Kingdom', city: 'Leeds', sent_before: false }, tk('snd2'));

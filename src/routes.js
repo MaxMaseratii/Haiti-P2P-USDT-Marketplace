@@ -495,6 +495,7 @@ admin.get('/overview', wrap(async () => {
       fee_rate: config.feeRate, commit: (process.env.RENDER_GIT_COMMIT || '').slice(0, 7) || null, started_at: started, owner_code_set: /^\d{6}$/.test(config.adminLoginCode) } };
 }));
 admin.get('/insights', wrap(async () => insights.insights()));
+admin.get('/growth', wrap(async () => { const g = await import('./owner/growth-plan.js'); return { market: g.market, plan: g.plan }; }));
 admin.post('/nudge', wrap(async (req) => insights.nudge(req.user, req.body?.group, req.body?.message)));
 admin.get('/orders', wrap(async (req) => (await q(
   `SELECT o.id, o.state, o.asset, o.amount::text, o.total_htg::text, o.price_htg::text, o.created_at, o.updated_at, o.pay_reference,

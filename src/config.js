@@ -14,6 +14,7 @@ export const config = {
   sellerReplyMin: num('SELLER_REPLY_MIN', 30),
   evidenceHours: num('EVIDENCE_HOURS', 24),
   feeRate: str('FEE_RATE', '0.005'),
+  senderExtraPct: str('SENDER_EXTRA_PCT', '0'),       // Resevwa Goud: extra % the diaspora pays on top (e.g. 1 = $101 for $100). It all goes into a better price for the buyer.
   diasporaFlat: str('SENDER_FEE_USDT', '0.5'),         // Resevwa Goud: the one fee the sender sees, per send, any amount (the 0.5% sits inside the amount)
   senderPrice: Number(str('SENDER_PRICE_HTG', '135')),  // Resevwa Goud price for 1 USDT. It goes up only if the daily bank rate needs more.
   firstLookMin: Number(str('FIRST_LOOK_MIN', '30')),    // a new Resevwa Goud offer: Entrepreneurs see it first this long (3 or more available)

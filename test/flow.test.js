@@ -1070,6 +1070,12 @@ test('Resevwa Goud: the app sets the price, one flat fee, Entrepreneurs see it f
   const q = await ok('GET', '/send/quote?usd=50', null, tk('snd'));
   assert.equal(q.over_limit, false); assert.ok((await ok('GET', '/send/quote?usd=150', null, tk('snd'))).over_limit, 'first 5 exchanges: up to 100 USDT each');
   assert.equal(q.price, 138); assert.equal(q.fee_usdt, '0.50');
+  // $100 = $100: with nothing here yet, the card total is exactly the dollars the family gets
+  const q100 = await ok('GET', '/send/quote?usd=100', null, tk('snd'));
+  assert.equal(q100.total_usd, '100.00', 'pay $100, family gets $100');
+  assert.ok(Number(q100.fee_usdt) >= 0.5, 'Ayiti P2P keeps at least the flat part');
+  assert.ok(Math.abs(Number(q100.hold_usdt) - (Number(q100.post_usdt) + Math.floor(Number(q100.post_usdt) * 0.005 * 1e6) / 1e6 + Number(q100.flat_usdt))) < 1e-6, 'offer + 0.5% + kept part = what is held');
+  assert.ok(Number(q100.buy_usdt) - Number(q100.binance_fee) + 1e-9 >= Number(q100.hold_usdt), '$100 on the card is enough');
   assert.equal(q.family_htg, Math.round(50 * q.bank));
   assert.ok(Number(q.post_usdt) * q.price >= q.family_htg, 'the offer covers the gourdes');
   assert.ok(Number(q.buy_usdt) >= Number(q.hold_usdt), 'buy enough to hold the offer');
@@ -1084,7 +1090,8 @@ test('Resevwa Goud: the app sets the price, one flat fee, Entrepreneurs see it f
   await signup('ent2', '+50937000962', 'Entre Two'); await kyc('ent2');
   await ok('GET', '/me', null, tk('ent1')); await ok('GET', '/me', null, tk('ent2'));
   await pool.query(`UPDATE users SET last_seen_at=NULL WHERE (book='ENTREPRENEUR' OR business_status='APPROVED') AND id NOT IN ($1,$2)`, [U.ent1.id, U.ent2.id]);
-  const ad = await ok('POST', '/ads', { side: 'SELL', price_htg: '150', amount: q.post_usdt, payment_method_id: pm.id }, tk('snd'));
+  const ad = await ok('POST', '/ads', { side: 'SELL', price_htg: '150', usd: '50', amount: '1', payment_method_id: pm.id }, tk('snd')); // the app sets the amount from the dollars
+  assert.equal(Number(ad.total_amount).toFixed(2), q.post_usdt);
   assert.equal(Number(ad.price_htg), 138, 'the app sets the price'); assert.equal(ad.sender, true); assert.equal(ad.allow_split, false);
   assert.equal(ad.first_look_min, 10);
   assert.equal(Number(ad.reserved).toFixed(2), (Number(q.post_usdt) + Math.floor(Number(q.post_usdt) * 0.005 * 1e6) / 1e6 + 0.5).toFixed(2), 'amount + 0.5% + 0.5 flat');

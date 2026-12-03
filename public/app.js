@@ -1292,10 +1292,11 @@ function renderOrder(col, v) {
         : [h('p', { class: 'mute' }, 'For example MonCash, NatCash or the bank sent the money back after the crypto was unlocked. Tell us: we can block the person and help you.'),
           h('button', { class: 'btn alt sm', onclick: () => openReportWindow(v) }, 'Report a problem')]) : null,
     h('div', { class: 'card' }, h('h3', { class: 'ct' }, 'Order details'),
-      kv([['Price', money(o.price_htg) + ' HTG per ' + o.asset], ['You ' + (r === 'SELLER' ? 'sell' : 'buy'), usd(o.amount) + ' ' + o.asset], ['Total', money(o.total_htg) + ' HTG'],
-        // The seller sees one fee only: the flat Resevwa Goud fee on a send. The 0.5% sits inside the amount.
-        ...(r !== 'BUYER' && (Number(o.fee_amount) - Math.trunc(Number(o.amount) * Number(cfg.fee_rate || 0) * 1e6) / 1e6) > 0.001
-          ? [['Fee', '$' + usd(Number(o.fee_amount) - Math.trunc(Number(o.amount) * Number(cfg.fee_rate || 0) * 1e6) / 1e6)]] : []),
+      // Resevwa Goud: the person who pays the dollars sees no rate and no fee, only what the family must receive.
+      kv(o.sender && r === 'SELLER'
+        ? [[t('Family receives'), money(o.total_htg) + ' HTG' + (cfg.bands?.bank ? ' (≈ $' + money(Number(o.total_htg) / Number(cfg.bands.bank), 0) + ')' : '')],
+          [t('Check before you confirm'), t('the exact gourdes arrived in the account')], ['Order number', o.id.slice(0, 8).toUpperCase()]]
+        : [['Price', money(o.price_htg) + ' HTG per ' + o.asset], ['You ' + (r === 'SELLER' ? 'sell' : 'buy'), usd(o.amount) + ' ' + o.asset], ['Total', money(o.total_htg) + ' HTG'],
         ...(o.payout_where ? [['USDT goes to', o.payout_where]] : []),
         ...(Number(o.lock_fee) > 0 && r !== 'SELLER' ? [['Lock fee', usd(o.lock_fee) + ' ' + o.asset], ['Buyer gets', usd(Number(o.amount) - Number(o.lock_fee)) + ' ' + o.asset]] : []),
         ['Order number', o.id.slice(0, 8).toUpperCase()]])),

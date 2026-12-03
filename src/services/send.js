@@ -16,12 +16,28 @@ export async function quote(usdIn, user) {
   const usd = Number(usdIn);
   if (!(usd >= 5 && usd <= 5000)) throw bad('Write the dollars: from 5 to 5,000.', 'USD');
   await refreshBands();
-  const bank = bankRate(), price = senderPrice();
-  const familyHtg = Math.round(usd * bank);
-  const post = up2(familyHtg / price);                          // USDT we offer
-  const feeRate = Number(config.feeRate), flat = Number(config.diasporaFlat);
-  const hold = up2(post + Math.floor(post * feeRate * 1e6) / 1e6 + flat); // what the offer holds in the account
+  const bank = bankRate(), familyHtg = Math.round(usd * bank);
+  const feeRate = Number(config.feeRate), minFlat = Number(config.diasporaFlat);
   const binanceFee = Number(CHAIN_INFO[config.escrowNetwork]?.binance_fee ?? 0.3);
+  const down2 = (x) => Math.floor(x * 100 + 1e-9) / 100;
+  const fee05 = (p) => Math.floor(p * feeRate * 1e6) / 1e6;
+  // "$100 = $100": the person pays exactly the dollars the family gets (plus SENDER_EXTRA_PCT, 0 today).
+  // What those dollars buy on the card, after the Binance withdraw fee, is what this send holds here.
+  const extra = Math.max(0, Number(config.senderExtraPct) || 0) / 100;
+  const target = up2(usd * (1 + extra));
+  const fits = down2(down2(target * CARD) - binanceFee);
+  let price = senderPrice();
+  let post = up2(familyHtg / price);                               // USDT we offer
+  if (extra > 0) {                                                 // the extra dollars all go into a lower price for the buyer
+    const plus = down2(usd * extra * CARD);
+    price = Math.max(1, Math.floor((familyHtg / (post + plus)) * 100) / 100);
+    post = up2(familyHtg / price);
+  }
+  // Ayiti P2P keeps what is left after the offer and its 0.5%: about 0.5 to 0.9 USDT. Never shown as a fee.
+  const left = Math.floor((fits - post - fee05(post)) * 1e6) / 1e6;
+  const round = left >= minFlat;                                   // false only if the bank rate jumped: then old way
+  const flat = round ? left : minFlat;
+  const hold = round ? fits : up2(post + fee05(post) + flat);  // flat = fits - offer - 0.5%, so this adds up exactly
   let have = 0, maxPost = null;
   if (user?.id) {
     have = Number(await wallet.available({ query: q }, user.id, 'USDT')) || 0;
@@ -31,12 +47,13 @@ export async function quote(usdIn, user) {
     maxPost = Math.min(Number(lim?.max_order_htg || Infinity) / price, done < 5 ? config.newSellerCapUsdt : Infinity);
   }
   const need = Math.max(0, hold - have);
-  const buy = need > 0 ? up2(need + binanceFee) : 0;     // USDT to have in Binance (covers its withdrawal fee)
-  const card = buy > 0 ? up2(buy / CARD) : 0;           // dollars on the card in Binance, all fees included
+  let buy = need > 0 ? up2(need + binanceFee) : 0;       // USDT to have in Binance (covers its withdrawal fee)
+  let card = buy > 0 ? up2(buy / CARD) : 0;              // dollars on the card in Binance, all fees included
+  if (round && have <= 1e-9) { buy = down2(target * CARD); card = target; } // nothing here yet: exactly $100 for $100
   const maxUsd = maxPost != null && Number.isFinite(maxPost) ? Math.floor((Math.floor(maxPost * 100) / 100) * price / bank) : null;
   return {
     usd, bank: Number(bank.toFixed(4)), price, family_htg: familyHtg,
-    post_usdt: post.toFixed(2), hold_usdt: hold.toFixed(2), fee_usdt: flat.toFixed(2),
+    post_usdt: post.toFixed(2), hold_usdt: hold.toFixed(2), fee_usdt: flat.toFixed(2), flat_usdt: flat.toFixed(6),
     have_usdt: have.toFixed(2), max_usd: maxUsd, over_limit: maxPost != null && post > maxPost + 1e-9,
     buy_usdt: buy.toFixed(2), card_usd: card.toFixed(2), total_usd: (buy > 0 ? card : 0).toFixed(2), binance_fee: binanceFee, network: CHAIN_INFO[config.escrowNetwork]?.binance || config.escrowNetwork,
   };

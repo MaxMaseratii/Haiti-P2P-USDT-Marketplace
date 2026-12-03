@@ -70,7 +70,7 @@ export const config = {
   tokenUsdt: str('TOKEN_USDT', ''),
   tokenUsdc: str('TOKEN_USDC', ''),
   escrowNetwork: str('ESCROW_NETWORK', 'ARBITRUM'),
-  termsVersion: '2026-11-17',                          // bump when the terms change: everybody must accept again
+  termsVersion: '2026-12-03',                          // bump when the terms change: everybody must accept again
   disputeWaitMin: num('DISPUTE_WAIT_MIN', 20),        // after "I paid", wait this long before a dispute can open (payments can be slow)
   delayHoldMin: num('DELAY_HOLD_MIN', 120),           // "payment network delay": each press adds this much time
   delayMaxHours: num('DELAY_MAX_HOURS', 24),          // ...up to this long after "I paid"

@@ -324,7 +324,7 @@ async function notesView(app) {
       r.ads.length ? h('div', { class: 'notes' }, r.ads.map((a) => h('button', { type: 'button', class: 'note' + (a.is_new ? ' new' : ''), onclick: () => { marketSide = a.side; go('market'); } },
         h('span', { class: 'nic ' + (a.side === 'SELL' ? 'sell' : 'buy') }, icon('megaphone')),
         h('span', { class: 'nbody' }, h('b', {}, a.owner_name), ' ', a.side === 'SELL' ? t('sells') : t('buys'), ` ${usd2(a.remaining)} ${a.asset} @ ${money(a.price_htg)} HTG`,
-          a.side === 'SELL' ? h('span', { class: 'badge ' + (a.lock_mode === 'MATCH' ? 'warnb' : 'ok') }, a.lock_mode === 'MATCH' ? t('Locks when you order') : t('USDT locked')) : null,
+          a.side === 'SELL' ? h('span', { class: 'badge ' + (a.lock_mode === 'MATCH' ? 'warnb' : 'ok') }, a.lock_mode === 'MATCH' ? t('Locks when you order') : t(cfg.option_c ? 'USDT set aside' : 'USDT locked')) : null,
           a.is_new ? h('span', { class: 'pill good' }, t('New')) : null),
         h('small', { class: 'mute' }, ago(a.created_at)))))
         : h('p', { class: 'mute' }, t('No ads right now.'))),
@@ -693,10 +693,10 @@ function repBadges(a, noLoc) {
 function lockBadge(a) {
   if (a.side !== 'SELL') return null;
   // The seller's USDT is already in their account: it locks by itself the moment you order.
-  if (a.lock_mode === 'MATCH' && a.funded) return h('span', { class: 'badge softok', title: t('The USDT is in the seller\'s account. It locks by itself when you order.') }, h('i', { class: 'livedot' }), h('span', {}, t('Money available, ready to lock')));
+  if (a.lock_mode === 'MATCH' && a.funded) return h('span', { class: 'badge softok', title: t(cfg.option_c ? 'The USDT is in the seller\'s account. The seller approves the lock after you order. Pay only when the order says it is locked.' : 'The USDT is in the seller\'s account. It locks by itself when you order.') }, h('i', { class: 'livedot' }), h('span', {}, t('Money available, ready to lock')));
   return a.lock_mode === 'MATCH'
     ? h('span', { class: 'badge warnb', title: t('The seller locks the USDT after you order. Pay only when the order says it is locked.') }, icon('clock'), h('span', {}, t('Locks when you order')))
-    : h('span', { class: 'badge ok', title: t('The USDT is already locked. You can pay as soon as you order.') }, icon('lock'), h('span', {}, t('USDT locked')));
+    : h('span', { class: 'badge ok', title: t(cfg.option_c ? 'The USDT is set aside for this ad. The seller approves the lock after you order. Pay only when the order says it is locked.' : 'The USDT is already locked. You can pay as soon as you order.') }, icon('lock'), h('span', {}, t(cfg.option_c ? 'USDT set aside' : 'USDT locked')));
 }
 const whoLine = (a) => `${a.trades} trade${a.trades === 1 ? '' : 's'}` + (a.rating ? ` · ${a.rating}★` : '');
 

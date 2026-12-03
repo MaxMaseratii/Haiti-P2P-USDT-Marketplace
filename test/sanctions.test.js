@@ -26,6 +26,9 @@ test('UK list CSV: finds the header row (after a date line) and joins Name 1 to 
 test('Canada XML: given + last name, entities and aliases', () => {
   const xml = '<data-set><record><Country>Haiti</Country><LastName>Cherizier</LastName><GivenName>Jimmy</GivenName><Aliases>Barbecue; Babekyou</Aliases></record><record><EntityOrShip>Gang Company SA</EntityOrShip></record></data-set>';
   assert.deepEqual(parseCa(xml), ['Jimmy Cherizier', 'Barbecue', 'Babekyou', 'Gang Company SA']);
+  // the format the government publishes now: two-language tag names
+  const now = '<data-set><record><Country-Pays>Haiti / Haïti</Country-Pays><LastName-NomDeFamille>Cherizier</LastName-NomDeFamille><GivenName-Prenom>Jimmy</GivenName-Prenom><Aliases-Alias>Barbecue</Aliases-Alias></record><record><EntityOrShip-EntiteOuNavire>Gang Company SA</EntityOrShip-EntiteOuNavire></record></data-set>';
+  assert.deepEqual(parseCa(now), ['Jimmy Cherizier', 'Barbecue', 'Gang Company SA']);
 });
 
 test('CSV reader keeps commas and quotes inside a cell', () => {

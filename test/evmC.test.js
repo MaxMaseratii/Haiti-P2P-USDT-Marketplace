@@ -226,3 +226,20 @@ test('option C: the buyer says "I paid" straight on the chain: the app follows a
   assert.equal(await state(o.id), 'COMPLETED');
   assert.equal((await reconcile()).ok, true);
 });
+
+test('option C: the dispute judge decides straight on the chain (own wallet): the app follows both ways', { skip: SKIP }, async () => {
+  for (const toBuyer of [false, true]) {
+    const o = await ok('POST', '/orders', { ad_id: adId, amount: '5' }, tk('buyer'));
+    await ok('POST', `/orders/${o.id}/lock`, await sign(o.id, 'lock', 'seller'), tk('seller'));
+    await ok('POST', `/orders/${o.id}/paid`, await sign(o.id, 'claim', 'buyer'), tk('buyer'));
+    await ok('POST', `/orders/${o.id}/dispute`, { reason: 'The money never arrived in my MonCash.', ...(await sign(o.id, 'dispute', 'seller')) }, tk('seller'));
+    const b0 = Number((await dbBal('buyer')).a);
+    const e = esc.connect(W.arbiter);
+    await (await (toBuyer ? e.release(ethers.id(o.id)) : e.refund(ethers.id(o.id), false))).wait();
+    await tick();
+    assert.equal(await state(o.id), toBuyer ? 'COMPLETED' : 'REFUNDED');
+    assert.equal((await pool.query('SELECT status FROM disputes WHERE order_id=$1', [o.id])).rows[0].status, toBuyer ? 'RESOLVED_BUYER' : 'RESOLVED_SELLER');
+    assert.equal((Number((await dbBal('buyer')).a) - b0).toFixed(2), toBuyer ? '5.00' : '0.00');
+    assert.equal((await reconcile()).ok, true);
+  }
+});

@@ -1302,3 +1302,30 @@ test('a login from a new kind of device sends an alert; the same device again do
   assert.equal((await login(iphone)).status, 200);
   assert.equal(await count(), 1, 'same device: no new alert');
 });
+
+test('sanctions download: lists arrive in small pieces, names are saved in batches, the new list replaces the old one', async () => {
+  const s = await import('../src/services/sanctions.js');
+  const people = Array.from({ length: 30 }, (_, i) => `Pers${String.fromCharCode(97 + (i % 26))}${String.fromCharCode(97 + Math.floor(i / 26))} Listed`);
+  const files = {
+    UN: '<CONSOLIDATED_LIST>' + people.map((p) => `<INDIVIDUAL><FIRST_NAME>${p.split(' ')[0]}</FIRST_NAME><SECOND_NAME>Listed</SECOND_NAME></INDIVIDUAL>`).join('') + '</CONSOLIDATED_LIST>',
+    OFAC: people.map((p, i) => `${i},"LISTED, ${p.split(' ')[0]}","individual","HAITI"`).join('\r\n') + '\r\n',
+    UK: 'Report Date: today\nLast Updated,Name 6,Name 1\n' + people.map((p) => `x,Listed,${p.split(' ')[0]}`).join('\n') + '\n',
+  };
+  const chunked = (text) => new Response(new ReadableStream({ start(c) { for (let i = 0; i < text.length; i += 37) c.enqueue(new TextEncoder().encode(text.slice(i, i + 37))); c.close(); } }));
+  const fetcher = async (u) => {
+    if (u.includes('un.org')) return chunked(files.UN);
+    if (u.includes('SDN') || u.includes('sdn')) return chunked(files.OFAC);
+    if (u.includes('fcdo')) return chunked(files.UK);
+    return new Response('nope', { status: 404 });
+  };
+  const rep = await s.refresh({ fetcher });
+  const by = Object.fromEntries(rep.map((r) => [r.source, r]));
+  assert.equal(by.UN.names, 30); assert.equal(by.OFAC.names, 30); assert.equal(by.UK.names, 30);
+  assert.ok(by.CA.error && by.OFAC_ALT.error, 'a failed list is reported, not half-loaded');
+  assert.ok(await s.check('Persaa Jean Listed'), 'a listed person is found with a middle name');
+  assert.equal(await s.check('Persaa Other'), null);
+  assert.equal((await pool.query("SELECT COUNT(*)::int n FROM sanctions_names WHERE source LIKE '%~new'")).rows[0].n, 0, 'no half lists left');
+  const st = await s.status();
+  assert.ok(st.find((x) => x.source === 'UN' && x.names === 30 && !x.error));
+  await pool.query('DELETE FROM sanctions_names'); await pool.query('DELETE FROM sanctions_sources');
+});

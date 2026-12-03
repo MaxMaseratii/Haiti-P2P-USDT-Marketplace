@@ -502,6 +502,7 @@ CREATE INDEX track_events_kind ON track_events (kind, at);
 
 -- Official sanctions lists (UN, OFAC, UK, Canada), refreshed every day.
 CREATE TABLE sanctions_names (source text NOT NULL, norm text NOT NULL, PRIMARY KEY (source, norm));
+CREATE INDEX sanctions_words ON sanctions_names USING gin (string_to_array(norm, ' '));
 CREATE TABLE sanctions_sources (source text PRIMARY KEY, label text, names int NOT NULL DEFAULT 0, ok_at timestamptz, error text, error_at timestamptz);
 -- Safety: the kinds of device each account logs in from (a new one sends an alert).
 CREATE TABLE login_devices (user_id uuid NOT NULL REFERENCES users(id), device text NOT NULL, first_at timestamptz NOT NULL DEFAULT now(), last_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (user_id, device));

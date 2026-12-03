@@ -427,7 +427,8 @@ test('buy USDT with a card (Transak): server-only calls, token kept, link for th
   config.transakSecret = '';
 });
 
-test('owner as seller pays no platform fee; everyone else still pays 0.5%', async () => {
+test('owner as seller pays no platform fee when OWNER_NO_FEE=on; everyone else still pays 0.5%', async () => {
+  const { config } = await import('../src/config.js'); config.ownerNoFee = true;
   await signup('owner', '+50937000555', 'Owner Seller');
   await kyc('owner');
   await pool.query("UPDATE users SET role='ADMIN', tier=3 WHERE id=$1", [U.owner.id]);
@@ -448,4 +449,8 @@ test('owner as seller pays no platform fee; everyone else still pays 0.5%', asyn
   assert.ok(sellerAd, 'the normal seller has an ad');
   const o3 = await ok('POST', '/orders', { ad_id: sellerAd.id, amount: '10', pay_type: 'MONCASH' }, tk('fb3'));
   assert.equal(await fee(o3.id), 0.05, 'normal seller still pays 0.5%');
+  config.ownerNoFee = false;
+  // switch off (the default): the owner pays the fee like everyone
+  const o4 = await ok('POST', '/ads', { side: 'SELL', lock_mode: 'MATCH', price_htg: '140', amount: '50', payment_method_ids: [pm.id] }, tk('owner'));
+  assert.equal(Number(o4.fee_rate), 0.005, 'owner ad has the normal fee when the switch is off');
 });

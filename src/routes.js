@@ -52,6 +52,7 @@ api.get('/config', wrap(async () => {
   pay_window_min: config.payWindowMin,
   pay_grace_min: config.payGraceMin,
   fee_rate: config.feeRate,
+  owner_no_fee: config.ownerNoFee,
   diaspora_flat: config.diasporaFlat,
   mock_otp: isMockSms() ? '000000' : null,
   code_channel: config.smsProvider === 'email' ? 'email' : 'sms',

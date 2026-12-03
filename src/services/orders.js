@@ -153,8 +153,8 @@ export async function createOrder(user, { ad_id, amount, payment_method_id, pay_
       const flatNow = ad.sender && ad.allow_split !== false && ad.side === 'SELL' && !match ? 0 : (ad.flat_fee || 0);
       fee = (await c.query('SELECT (trunc($1::numeric * $2::numeric, 6) + COALESCE($3::numeric, 0))::text AS f', [amt, ad.fee_rate, flatNow])).rows[0].f;
     }
-    // The owner pays no platform fee when he is the seller (his own ads, his own test trades).
-    if ((await c.query('SELECT role FROM users WHERE id=$1', [sellerId])).rows[0]?.role === 'ADMIN' && !(ad.side === 'SELL' && !match && isLast)) fee = '0';
+    // OWNER_NO_FEE=on: the owner pays no platform fee when he is the seller (his own ads, his own test trades).
+    if (config.ownerNoFee && (await c.query('SELECT role FROM users WHERE id=$1', [sellerId])).rows[0]?.role === 'ADMIN' && !(ad.side === 'SELL' && !match && isLast)) fee = '0';
     if (Number(fee) < 0) throw conflict('Ad reserve is off. Contact support.', 'RESERVE');
     // Affiliate credit pays the seller fee: the order simply has a lower fee.
     const creditUsed = await referrals.useCredit(c, sellerId, fee);

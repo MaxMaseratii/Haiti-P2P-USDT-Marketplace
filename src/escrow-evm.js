@@ -35,6 +35,23 @@ const ABI = [
   'function nonces(address) view returns (uint256)',
   'function withdrawWithSig(address user, address token, uint256 amount, address to, uint256 fee, uint256 maxFee, uint256 deadline, uint8 v, bytes32 r, bytes32 s)',
 ];
+// Option C contract (contracts/src/P2PEscrowC.sol): the seller signs the lock, the buyer signs "I paid",
+// a deadline releases, the arbiter decides only disputes. Same names as above where they mean the same thing.
+const ABI_C = [
+  ...ABI.filter((f) => !/function (orders|lock|markClaimed)\(/.test(f)),
+  'function orders(bytes32) view returns (address token, address seller, address buyer, uint128 amount, uint128 fee, uint64 lockedAt, uint64 claimedAt, bool disputed, uint8 status)',
+  'function releaseWindow() view returns (uint256)',
+  'function lockWithSig(bytes32 orderId, address seller, address buyer, address token, uint256 amount, uint256 fee, bool fromReserved, uint256 deadline, uint8 v, bytes32 r, bytes32 s)',
+  'function claimWithSig(bytes32 orderId, uint256 deadline, uint8 v, bytes32 r, bytes32 s)',
+  'function disputeWithSig(bytes32 orderId, uint256 deadline, uint8 v, bytes32 r, bytes32 s)',
+  'function finish(bytes32 orderId)',
+  'function pendingArbiter() view returns (address)',
+  'function pendingArbiterAt() view returns (uint64)',
+];
+let kindC = false, windowSec = 0;
+// Is Option C on? Test mode: only when OPTION_C=on. Real chain: when the contract is P2PEscrowC (or OPTION_C=on).
+export const optionC = () => (config.escrowMode === 'MOCK' ? config.optionC === 'on' : (config.optionC === 'on' || (config.optionC !== 'off' && kindC)));
+export const releaseWindowSec = () => (config.escrowMode === 'MOCK' || !windowSec ? config.releaseWindowHours * 3600 : windowSec);
 const ERC20 = ['function decimals() view returns (uint8)', 'function balanceOf(address) view returns (uint256)'];
 const LOCKED = 1n, RELEASED = 2n, REFUNDED = 3n;
 
@@ -47,14 +64,14 @@ function get() {
     { staticNetwork: true, cacheTimeout: -1, pollingInterval: 1000 });
   const operator = new ethers.Wallet(config.operatorKey, provider);
   const arbiter = config.arbiterKey ? new ethers.Wallet(config.arbiterKey, provider) : null;
-  const base = new ethers.Contract(config.evmContract, ABI, provider);
+  const base = new ethers.Contract(config.evmContract, kindC ? ABI_C : ABI, provider);
   const tokens = { USDT: config.tokenUsdt, ...(config.tokenUsdc ? { USDC: config.tokenUsdc } : {}) };
   const assetOf = Object.fromEntries(Object.entries(tokens).map(([a, t]) => [t.toLowerCase(), a]));
   ctx = { provider, operator, arbiter, base, op: base.connect(operator), arb: arbiter ? base.connect(arbiter) : null, tokens, assetOf };
   return ctx;
 }
 export const appWalletAddress = () => (ctx ? ctx.operator.address : null);
-export const resetEvm = () => { ctx?.provider.destroy(); ctx = null; logsProv?.destroy(); logsProv = null; span = 2000; };
+export const resetEvm = () => { ctx?.provider.destroy(); ctx = null; kindC = false; windowSec = 0; logsProv?.destroy(); logsProv = null; span = 2000; };
 
 // Send one transaction at a time so nonces never collide.
 let queue = Promise.resolve();
@@ -174,10 +191,20 @@ export async function orderSeller(order) {
 
 // ---------- start up ----------
 export async function initEvm() {
-  const { base, provider, tokens } = get();
+  const { provider, tokens } = get();
   const net = await provider.getNetwork();
   if (Number(net.chainId) !== config.evmChainId) throw new Error('RPC chain id does not match EVM_CHAIN_ID');
   if ((await provider.getCode(config.evmContract)) === '0x') throw new Error('No contract at EVM_ESCROW_ADDRESS');
+  // Which contract is it? P2PEscrowC has releaseWindow(). Rebuild the contract object with the right list of functions.
+  try {
+    windowSec = Number(await new ethers.Contract(config.evmContract, ['function releaseWindow() view returns (uint256)'], provider).releaseWindow());
+    kindC = windowSec > 0;
+  } catch { kindC = false; windowSec = 0; }
+  if (kindC) {
+    const c = get();
+    c.base = new ethers.Contract(config.evmContract, ABI_C, c.provider);
+    c.op = c.base.connect(c.operator); c.arb = c.arbiter ? c.base.connect(c.arbiter) : null;
+  }
   const found = [];
   for (const [asset, t] of Object.entries(tokens)) {
     const d = Number(await new ethers.Contract(t, ERC20, provider).decimals());
@@ -209,7 +236,7 @@ export async function initEvm() {
     await q(`INSERT INTO chain_state (key, value) VALUES ('escrow_contract', $1) ON CONFLICT (key) DO NOTHING`, [config.evmContract]);
   }
   // Fees land on the contract under feeRecipient. Tie that address to the platform account.
-  const fr = await base.feeRecipient();
+  const fr = await get().base.feeRecipient();
   await q('UPDATE users SET wallet_addr=NULL WHERE lower(wallet_addr)=lower($1) AND id<>$2', [fr, config.platformUserId]);
   await q('UPDATE users SET wallet_addr=$1 WHERE id=$2', [fr, config.platformUserId]);
   await q('DELETE FROM user_wallets WHERE lower(addr)=lower($1) AND user_id<>$2', [fr, config.platformUserId]);
@@ -244,6 +271,40 @@ export function verifyReleaseSig(order, sellerAddr, sig, deadline) {
   let who;
   try { who = ethers.verifyTypedData(t.domain, t.types, t.value, sig); } catch { throw bad('Bad signature.', 'SIG'); }
   if (who.toLowerCase() !== sellerAddr.toLowerCase()) throw bad('The signature is not from the seller wallet.', 'SIG');
+}
+
+// ---------- Option C signatures (EIP-712): seller lock, buyer "I paid", a dispute ----------
+const domainC = () => ({ name: 'P2PEscrow', version: '1', chainId: config.evmChainId, verifyingContract: config.evmContract });
+const LOCK_T = { Lock: [{ name: 'orderId', type: 'bytes32' }, { name: 'buyer', type: 'address' }, { name: 'token', type: 'address' },
+  { name: 'amount', type: 'uint256' }, { name: 'fee', type: 'uint256' }, { name: 'fromReserved', type: 'bool' }, { name: 'deadline', type: 'uint256' }] };
+const CLAIM_T = { Claim: [{ name: 'orderId', type: 'bytes32' }, { name: 'deadline', type: 'uint256' }] };
+const DISPUTE_T = { Dispute: [{ name: 'orderId', type: 'bytes32' }, { name: 'deadline', type: 'uint256' }] };
+// What the seller locks: the buyer gets the amount minus the buyer lock fee; the fee wallet gets the seller fee plus it.
+async function lockPlan(order) {
+  const ad = (await q('SELECT side, lock_mode, wallet_addr FROM ads WHERE id=$1', [order.ad_id])).rows[0];
+  const fromReserved = ad.side === 'SELL' && ad.lock_mode !== 'MATCH';
+  const total = human(units(order.amount) + units(order.fee_amount));
+  const seller = fromReserved ? (ad.wallet_addr || await addrOf(order.seller_id))
+    : (await sellerWalletFor(order.seller_id, order.asset, total)) || await addrOf(order.seller_id);
+  return { seller, buyer: await buyerAddr(order), fromReserved, token: tokenOf(order.asset),
+    amount: units(order.amount) - units(order.lock_fee || '0'), fee: units(order.fee_amount) + units(order.lock_fee || '0') };
+}
+export async function orderTypedData(order, kind, deadline) {
+  if (kind === 'lock') {
+    const p = await lockPlan(order);
+    return { domain: domainC(), types: LOCK_T, primaryType: 'Lock', signer: p.seller,
+      value: { orderId: oid(order), buyer: p.buyer, token: p.token, amount: p.amount.toString(), fee: p.fee.toString(), fromReserved: p.fromReserved, deadline } };
+  }
+  const types = kind === 'claim' ? CLAIM_T : DISPUTE_T;
+  return { domain: domainC(), types, primaryType: kind === 'claim' ? 'Claim' : 'Dispute', value: { orderId: oid(order), deadline } };
+}
+// Check a signature. Returns the wallet that signed (the caller checks it is the right person).
+export async function verifyOrderSig(order, kind, sig, deadline) {
+  const now = Math.floor(Date.now() / 1000);
+  if (!Number.isInteger(deadline) || deadline < now + 60 || deadline > now + 14 * 86400) throw bad('This signature expired. Try again.', 'SIG');
+  const t = await orderTypedData(order, kind, deadline);
+  let who; try { who = ethers.verifyTypedData(t.domain, t.types, t.value, sig); } catch { throw bad('Bad signature.', 'SIG'); }
+  return { who, plan: t };
 }
 
 // ---------- gasless withdraw (EIP-712). The user signs, the app key sends and pays the gas. ----------
@@ -310,6 +371,7 @@ export async function relayWithdraw(userId, asset, amount, to, deadline, signatu
 export const adapter = {
   async lock(order) {
     const { op } = get();
+    if (kindC) return lockC(order);
     const co = await chainOrder(order);
     if (co.status === LOCKED) {
       await q('UPDATE orders SET seller_addr=$2, buyer_addr=$3 WHERE id=$1 AND seller_addr IS NULL', [order.id, co.seller, co.buyer]);
@@ -335,6 +397,13 @@ export const adapter = {
   async claimed(order) {
     const { op } = get();
     const o = await chainOrder(order);
+    if (kindC) {
+      if (o.status !== LOCKED || o.claimedAt > 0n) return true;
+      if (!order.claim_sig) throw new Error('No buyer signature for "I paid"');
+      const s = ethers.Signature.from(order.claim_sig);
+      await send(op, 'claimWithSig', oid(order), BigInt(order.claim_deadline), s.v, s.r, s.s);
+      return true;
+    }
     if (o.status === LOCKED && !o.claimed) await send(op, 'markClaimed', oid(order));
   },
 
@@ -343,6 +412,8 @@ export const adapter = {
     const o = await chainOrder(order);
     if (o.status === RELEASED) return { txHash: 'chain:already-released' };
     if (o.status !== LOCKED) throw new Error('Order is not locked on chain');
+    // Option C: the deadline passed with no dispute. Anyone may finish; the money can only go to the buyer.
+    if (kindC && order.release_by === 'DEADLINE') return { txHash: await send(op, 'finish', oid(order)) };
     if (order.release_sig && Number(order.release_deadline) > Math.floor(Date.now() / 1000)) {
       const s = ethers.Signature.from(order.release_sig);
       return { txHash: await send(op, 'releaseWithSig', oid(order), BigInt(order.release_deadline), s.v, s.r, s.s) };
@@ -361,6 +432,16 @@ export const adapter = {
     if (order.refund_reason !== 'DISPUTE_SELLER_WINS') return { txHash: await send(op, 'refund', oid(order), false) };
     if (arb) return { txHash: await send(arb, 'refund', oid(order), false) };
     throw new Error('Waiting for an arbiter refund');
+  },
+
+  // Option C: open a dispute on the chain with the signature of the person who opens it.
+  async dispute(order, sig, deadline) {
+    const { op } = get();
+    if (!kindC) return null;
+    const o = await chainOrder(order);
+    if (o.disputed) return 'chain:already-disputed';
+    const s = ethers.Signature.from(sig);
+    return send(op, 'disputeWithSig', oid(order), BigInt(deadline), s.v, s.r, s.s);
   },
 
   // Keep chain "reserved" equal to the open SELL ads' reserve in the database.
@@ -401,6 +482,24 @@ export const adapter = {
   },
 };
 
+// Option C lock: only with the seller's signature on this exact order.
+async function lockC(order) {
+  const { op } = get();
+  const co = await chainOrder(order);
+  if (co.status === LOCKED) {
+    await q('UPDATE orders SET seller_addr=$2, buyer_addr=$3 WHERE id=$1', [order.id, co.seller, co.buyer]);
+    return { txHash: 'chain:already-locked' };
+  }
+  if (co.status !== 0n) throw new Error('Order is already finished on chain');
+  if (!order.lock_sig) throw new Error('Waiting for the seller to sign the lock');
+  const p = await lockPlan(order);
+  const s = ethers.Signature.from(order.lock_sig);
+  const txHash = await send(op, 'lockWithSig', oid(order), p.seller, p.buyer, p.token, p.amount, p.fee, p.fromReserved,
+    BigInt(order.lock_deadline), s.v, s.r, s.s);
+  await q('UPDATE orders SET seller_addr=$2, buyer_addr=$3 WHERE id=$1', [order.id, p.seller, p.buyer]);
+  return { txHash };
+}
+
 // ---------- deposits and withdrawals ----------
 const getState = async (k) => (await q('SELECT value FROM chain_state WHERE key=$1', [k])).rows[0]?.value;
 const setState = (k, v) => q(`INSERT INTO chain_state (key,value) VALUES ($1,$2) ON CONFLICT (key) DO UPDATE SET value=$2`, [k, String(v)]);
@@ -412,7 +511,8 @@ export async function chainStatus() {
   const fees = {};
   for (const [asset, t] of Object.entries(tokens)) fees[asset] = human(await base.available(t, feeTo));
   const ethLeft = Number(ethers.formatEther(eth));
-  return { chain_id: config.evmChainId, contract: config.evmContract, owner, arbiter: arb, fee_wallet: feeTo, paused,
+  const optC = kindC ? { option_c: true, release_window_hours: windowSec / 3600, pending_arbiter: await base.pendingArbiter(), pending_arbiter_at: Number(await base.pendingArbiterAt()) } : { option_c: false };
+  return { ...optC, chain_id: config.evmChainId, contract: config.evmContract, owner, arbiter: arb, fee_wallet: feeTo, paused,
     app_wallet: operator.address, app_wallet_matches: op.toLowerCase() === operator.address.toLowerCase(),
     app_wallet_eth: ethLeft.toFixed(6), app_wallet_low: ethLeft < 0.0008, fees_waiting: fees,
     explorer: (() => { const b = (CHAIN_INFO[config.escrowNetwork]?.explorer || {})[config.evmChainId]; return b ? b + '/address/' + config.evmContract : null; })() };

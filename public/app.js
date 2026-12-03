@@ -1098,7 +1098,7 @@ function openDisputeWindow(v) {
     h('label', {}, 'Proof (you can also add it later)'), kind, pick.el),
   [{ label: 'Cancel' }, { label: 'Submit dispute', cls: 'danger', run: async () => {
     if (text.value.trim().length < 10) throw new Error('Write at least a few words about what happened.');
-    await api('POST', `/orders/${o.id}/dispute`, { reason: `${reason.value}: ${text.value.trim()}` });
+    await api('POST', `/orders/${o.id}/dispute`, { reason: `${reason.value}: ${text.value.trim()}`, ...(await signOrder(o.id, 'dispute')) });
     if (pick.files().length) await uploadFiles(o.id, pick.files(), kind.value).catch((e) => toast('Dispute opened, but a file failed: ' + e.message, true));
     toast('Dispute opened. A staff agent will review it.'); route();
   } }]);
@@ -1191,15 +1191,17 @@ function guide(v) {
       `Open your ${v.payment ? (v.payment.bank_name || PAY_NAME[v.payment.type] || v.payment.type) : 'payment'} app or bank.`, `Send exactly ${money(o.total_htg)} HTG to the account below.`,
       `Write the code ${o.pay_reference} in the payment note.`, 'Come back and press "I have paid".',
       t('Pay before the time is up. After that, do NOT pay: the order is cancelled and it counts against you.')],
-    actions: [h('button', { class: 'btn good', id: 'paidbtn', onclick: act(async () => { await api('POST', `/orders/${o.id}/paid`); route(); }) }, 'I have paid'),
+    actions: [h('button', { class: 'btn good', id: 'paidbtn', onclick: act(async () => { await api('POST', `/orders/${o.id}/paid`, await signOrder(o.id, 'claim')); route(); }) }, 'I have paid'),
       h('button', { class: 'btn alt', onclick: () => openCancelWindow(v) }, 'Cancel order')] };
   if (seller && s === 'AWAITING_PAYMENT') return { tone: 'wait', title: 'Waiting for the buyer to pay', text: `Your USDT is locked and safe. The buyer must send ${money(o.total_htg)} HTG to your account. Do not release anything yet.`, actions: [] };
+  if (buyer && s === 'PAID_CLAIMED' && v.option_c && o.auto_release_at) return { tone: 'wait', title: 'Waiting for the seller to confirm', text: tf('The seller is checking their account. If the seller neither releases nor opens a dispute before {t}, the USDT comes to you by itself.', { t: new Date(o.auto_release_at).toLocaleString() }), actions: [dispBtn] };
   if (buyer && s === 'PAID_CLAIMED') return { tone: 'wait', title: 'Waiting for the seller to confirm', text: 'The seller is checking their account. When they confirm, the USDT comes to you. If they do not answer in time, a dispute opens by itself.', actions: [dispBtn] };
   if (seller && s === 'PAID_CLAIMED' && v.payment && v.payment.is_receiver) return { tone: o.receiver_said === 'RECEIVED' ? 'go' : 'wait',
     title: o.receiver_said === 'RECEIVED' ? `${v.payment.account_name} got the money ✓` : o.receiver_said === 'NOT_RECEIVED' ? `${v.payment.account_name} says it did NOT arrive` : `Waiting for ${v.payment.account_name} to confirm`,
     text: o.receiver_said === 'RECEIVED' ? 'The account owner confirmed in the app. Unlock the crypto to finish.' : o.receiver_said === 'NOT_RECEIVED' ? 'Check with them. If the money never came, open a dispute. Do not unlock.' : `${v.payment.account_name} owns the receiving account. We asked them to check and confirm in the app. You can also check with them and unlock yourself.`,
     actions: [h('button', { class: 'btn good', onclick: () => openReleaseWindow(v) }, 'Unlock the crypto'), dispBtn] };
-  if (seller && s === 'PAID_CLAIMED') return { tone: 'go', title: `Did ${money(o.total_htg)} HTG arrive in your account?`, text: `Check your ${v.payment ? (v.payment.bank_name || PAY_NAME[v.payment.type] || v.payment.type) : 'payment'} app or bank. Look for the code ${o.pay_reference}. Release only if you see the money.`,
+  if (seller && s === 'PAID_CLAIMED') return { tone: 'go', title: `Did ${money(o.total_htg)} HTG arrive in your account?`, text: `Check your ${v.payment ? (v.payment.bank_name || PAY_NAME[v.payment.type] || v.payment.type) : 'payment'} app or bank. Look for the code ${o.pay_reference}. Release only if you see the money.`
+      + (v.option_c && o.auto_release_at ? ' ' + tf('If the money did not arrive, open a dispute before {t}. After that the USDT goes to the buyer by itself.', { t: new Date(o.auto_release_at).toLocaleString() }) : ''),
     actions: [h('button', { class: 'btn good', onclick: () => openReleaseWindow(v) }, 'Yes, I received it. Unlock the crypto'), delayBtn, dispBtn] };
   if (s === 'DISPUTED') return { tone: 'bad', title: 'Dispute open. A staff agent is deciding', text: 'Add your proof below. Keep chatting here, politely. Do not send money outside the app.', actions: [] };
   if (s === 'RELEASING') return { tone: 'wait', title: 'Sending the USDT', text: 'This takes a moment.', actions: [] };
@@ -1226,7 +1228,7 @@ function guide(v) {
     const need = Number(v.lock_need);
     const have = Number(((me.wallet || []).find((w) => w.asset === o.asset) || {}).available || 0);
     const linked = !cfg.chain || !!me.user.wallet_addr, enough = have >= need; // test mode needs no wallet
-    const lockBtn = h('button', { class: 'btn good', onclick: act(async () => { await api('POST', `/orders/${o.id}/lock`); toast('Locked. The buyer can pay now.'); route(); }) }, 'Lock it now');
+    const lockBtn = h('button', { class: 'btn good', onclick: act(async () => { await api('POST', `/orders/${o.id}/lock`, await signOrder(o.id, 'lock')); toast('Locked. The buyer can pay now.'); route(); }) }, 'Lock it now');
     const tick = (done) => done ? h('b', { class: 'nt good-tick' }, '✓ ') : null;
     const bin = typeof RAMPS !== 'undefined' && RAMPS.find((r) => r.id === 'binance');
     return { tone: 'go', title: `Lock ${v.lock_need} ${o.asset} now`, steps: [
@@ -1244,6 +1246,11 @@ function guide(v) {
         linked ? lockBtn : null].filter(Boolean) };
   }
   if (s === 'ORDER_CREATED' && v.lock_mode === 'MATCH' && buyer) return { tone: 'wait', title: 'Waiting for the seller to lock the USDT', text: 'Do NOT pay yet. The seller must lock the USDT first. We will tell you (here and by message) the moment it is locked. If they do not lock in time, the order is cancelled and you can review them.',
+    actions: [h('button', { class: 'btn alt', onclick: () => openCancelWindow(v) }, 'Cancel order')] };
+  // Option C: every lock is signed by the seller in their own wallet.
+  if (s === 'ORDER_CREATED' && v.option_c && seller) return { tone: 'go', title: t('Approve the lock in your wallet'), text: tf('A buyer wants {n} {a}. Your wallet asks you to approve this exact lock. Nothing moves without your approval. The buyer pays only after it is locked.', { n: usd(o.amount), a: o.asset }),
+    actions: [h('button', { class: 'btn good', onclick: act(async () => { await api('POST', `/orders/${o.id}/lock`, await signOrder(o.id, 'lock')); toast('Locked. The buyer can pay now.'); route(); }) }, t('Approve the lock'))] };
+  if (s === 'ORDER_CREATED' && v.option_c && buyer) return { tone: 'wait', title: t('Waiting for the seller to approve the lock'), text: t('Do NOT pay yet. The seller approves the lock in their own wallet. We tell you the moment it is locked. If they do not approve in time, the order is cancelled.'),
     actions: [h('button', { class: 'btn alt', onclick: () => openCancelWindow(v) }, 'Cancel order')] };
   return { tone: 'wait', title: 'Locking the USDT', text: 'One moment.', actions: [] };
 }
@@ -1293,7 +1300,7 @@ function renderOrder(col, v) {
     o.state === 'ORDER_CREATED' && v.lock_mode === 'MATCH'
       ? h('div', { class: 'alertbar' }, '⏳ ', h('b', {}, 'Not locked yet.'), r === 'BUYER' ? ' Do not send any money until this page says the USDT is locked.' : ' Lock the USDT before the timer ends.')
     : ['ORDER_CREATED', 'AWAITING_PAYMENT', 'PAID_CLAIMED', 'DISPUTED', 'RELEASING'].includes(o.state)
-      ? h('div', { class: 'escrow' }, h('b', {}, '🔒 ' + usd(o.amount) + ' ' + o.asset + ' is locked'), h('span', {}, 'Nobody can touch it until the seller confirms the money arrived, the order is cancelled, or our team decides.')) : null,
+      ? h('div', { class: 'escrow' }, h('b', {}, '🔒 ' + usd(o.amount) + ' ' + o.asset + ' is locked'), h('span', {}, v.option_c ? t('Only the seller can release it. If the seller does nothing after "I paid", it goes to the buyer at the release time. Disputes go to the dispute team.') : 'Nobody can touch it until the seller confirms the money arrived, the order is cancelled, or our team decides.')) : null,
     pay, dispute,
     o.state === 'COMPLETED' && r !== 'STAFF' ? h('div', { class: 'card' }, h('h3', { class: 'ct' }, 'A problem after the trade?'),
       v.my_report ? h('p', { class: 'mute' }, `You reported this order (${new Date(v.my_report.created_at).toLocaleString()}). Our team is looking at it.`)
@@ -1447,6 +1454,20 @@ async function signRelease(orderId) {
   const data = { domain: td.domain, types: { EIP712Domain: [
     { name: 'name', type: 'string' }, { name: 'version', type: 'string' }, { name: 'chainId', type: 'uint256' }, { name: 'verifyingContract', type: 'address' }],
     ...td.types }, primaryType: 'Release', message: td.value };
+  const sig = await walletProvider().request({ method: 'eth_signTypedData_v4', params: [account, JSON.stringify(data)] });
+  return { sig, deadline: td.deadline };
+}
+// Option C: the seller signs the lock, the buyer signs "I paid", either person signs a dispute, in their own wallet.
+// Returns {} in test mode or when Option C is off (nothing to sign).
+async function signOrder(orderId, kind) {
+  if (!cfg.chain || !cfg.option_c) return {};
+  const account = await eth();
+  const td = await api('GET', `/orders/${orderId}/typed-data/${kind}`);
+  if (td.signer && !sameAddr(td.signer, account))
+    throw new Error(t('Switch your wallet app to this wallet, then press again:') + ' ' + (td.signer_name || walletName(td.signer) || 'Wallet') + ' (' + shortAddr(td.signer) + ')');
+  const data = { domain: td.domain, types: { EIP712Domain: [
+    { name: 'name', type: 'string' }, { name: 'version', type: 'string' }, { name: 'chainId', type: 'uint256' }, { name: 'verifyingContract', type: 'address' }],
+    ...td.types }, primaryType: td.primaryType, message: td.value };
   const sig = await walletProvider().request({ method: 'eth_signTypedData_v4', params: [account, JSON.stringify(data)] });
   return { sig, deadline: td.deadline };
 }

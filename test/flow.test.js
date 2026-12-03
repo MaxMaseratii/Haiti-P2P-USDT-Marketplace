@@ -1393,3 +1393,61 @@ test('buyers who do not pay: double lock fee feeds the cover fund, sellers get t
     await ok('POST', '/orders', { ad_id: a.id, amount: '10' }, tk('cvB'));
   } finally { config.lockFee = '0'; config.coverFee = false; }
 });
+
+test('option C (test mode): the seller approves every lock; no dispute = released by itself; a dispute stops it; no approval = cancelled', async () => {
+  const { config } = await import('../src/config.js');
+  const { runTimers } = await import('../src/services/orders.js');
+  await signup('ocS', '+50937009201', 'Option Seller'); await kyc('ocS');
+  await signup('ocB', '+50937009202', 'Option Buyer'); await kyc('ocB');
+  await pool.query(`UPDATE users SET tier=3 WHERE id = ANY($1)`, [[U.ocS.id, U.ocB.id]]); // several open orders at once
+  const pm = await ok('POST', '/payment-methods', { type: 'MONCASH', account_name: 'Option Seller', account_ref: '37920101' }, tk('ocS'));
+  await ok('POST', '/payment-methods', { type: 'MONCASH', account_name: 'Option Buyer', account_ref: '37920102' }, tk('ocB'));
+  await ok('POST', '/wallet/dev-deposit', { asset: 'USDT', amount: '200' }, tk('ocS'));
+  const a = await ok('POST', '/ads', { side: 'SELL', pay_type: 'MONCASH', price_htg: '140', amount: '100', min_order_htg: '1000', max_order_htg: '100000', payment_method_id: pm.id }, tk('ocS'));
+  const st = async (id) => (await pool.query('SELECT state, no_lock_fault FROM orders WHERE id=$1', [id])).rows[0];
+  config.optionC = 'on';
+  try {
+    assert.equal((await ok('GET', '/config')).option_c, true);
+    // 1. waits for the seller, then released by itself after the release time
+    const o = await ok('POST', '/orders', { ad_id: a.id, amount: '10' }, tk('ocB'));
+    assert.equal(o.state, 'ORDER_CREATED');
+    assert.equal((await call('POST', `/orders/${o.id}/paid`, null, tk('ocB'))).status, 409);
+    assert.equal((await call('POST', `/orders/${o.id}/lock`, {}, tk('ocB'))).status, 404, 'only the seller');
+    await ok('POST', `/orders/${o.id}/lock`, {}, tk('ocS'));
+    assert.equal((await st(o.id)).state, 'AWAITING_PAYMENT');
+    await ok('POST', `/orders/${o.id}/paid`, null, tk('ocB'));
+    const v = await ok('GET', `/orders/${o.id}`, null, tk('ocB'));
+    assert.equal(v.option_c, true);
+    assert.ok(new Date(v.order.auto_release_at) > new Date(Date.now() + 11 * 3600e3), 'release time about 12 hours later');
+    await runTimers();
+    assert.equal((await st(o.id)).state, 'PAID_CLAIMED');
+    await pool.query(`UPDATE orders SET auto_release_at = now() - interval '1 minute', state_deadline = now() - interval '1 minute' WHERE id=$1`, [o.id]);
+    await runTimers();
+    assert.equal((await st(o.id)).state, 'COMPLETED');
+    assert.equal((await bal('ocB')).a, '10.000000');
+
+    // 2. a dispute before the release time stops it
+    const d = await ok('POST', '/orders', { ad_id: a.id, amount: '10' }, tk('ocB'));
+    await ok('POST', `/orders/${d.id}/lock`, {}, tk('ocS'));
+    await ok('POST', `/orders/${d.id}/paid`, null, tk('ocB'));
+    await ok('POST', `/orders/${d.id}/dispute`, { reason: 'The money never arrived.' }, tk('ocS'));
+    await pool.query(`UPDATE orders SET auto_release_at = now() - interval '1 minute', state_deadline = now() - interval '1 minute' WHERE id=$1`, [d.id]);
+    await runTimers();
+    assert.equal((await st(d.id)).state, 'DISPUTED');
+
+    // 3. too late for a dispute after the release time
+    const l = await ok('POST', '/orders', { ad_id: a.id, amount: '10' }, tk('ocB'));
+    await ok('POST', `/orders/${l.id}/lock`, {}, tk('ocS'));
+    await ok('POST', `/orders/${l.id}/paid`, null, tk('ocB'));
+    await pool.query(`UPDATE orders SET auto_release_at = now() - interval '1 minute' WHERE id=$1`, [l.id]);
+    const late = await call('POST', `/orders/${l.id}/dispute`, { reason: 'The money never arrived.' }, tk('ocS'));
+    assert.equal(late.status, 409); assert.equal(late.body.code, 'TOO_LATE');
+
+    // 4. the seller never approves: cancelled, and it counts against the seller
+    const n = await ok('POST', '/orders', { ad_id: a.id, amount: '10' }, tk('ocB'));
+    await pool.query(`UPDATE orders SET state_deadline = now() - interval '1 minute' WHERE id=$1`, [n.id]);
+    await runTimers();
+    const r = await st(n.id);
+    assert.equal(r.state, 'CANCELLED_TIMEOUT'); assert.equal(r.no_lock_fault, true);
+  } finally { config.optionC = 'auto'; }
+});

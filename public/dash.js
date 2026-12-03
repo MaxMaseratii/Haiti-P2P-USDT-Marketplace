@@ -381,7 +381,7 @@ async function adsView(app) {
       h('b', {}, t(title)), h('small', {}, t(sub)));
     lockSeg.replaceChildren(h('label', {}, t('When do you lock the USDT?')),
       h('div', { class: 'lockopts' },
-        opt('NOW', 'Lock now (more trust)', 'Your USDT is locked when you post. Buyers see "USDT locked" and can pay right away.'),
+        opt('NOW', 'Lock now (more trust)', cfg.option_c ? 'Your USDT is set aside for this ad when you post. For each order you approve the lock in your wallet, then the buyer pays.' : 'Your USDT is locked when you post. Buyers see "USDT locked" and can pay right away.'),
         opt('MATCH', 'Lock when a buyer orders (faster)', `Post without USDT. When a buyer orders you have ${cfg.match_lock_min || 30} minutes to deposit and lock. If you miss it, the buyer can review you, and 3 misses in 30 days pauses these ads for 7 days.`)));
     feeTxt.textContent = sendOnly ? t('Your family receives the exact dollars. You do not need to look at fees.') : side === 'BUY' ? t('Buy ads lock nothing. The seller locks for each order.') : lockMode === 'MATCH' ? t('Nothing is locked now. You lock for each order.') : t('Sell ads lock your USDT now.');
   };

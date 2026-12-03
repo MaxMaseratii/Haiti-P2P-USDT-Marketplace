@@ -708,6 +708,11 @@ export async function runTimers() {
 // ---------- Option C: keep the database in step with the chain ----------
 // People can act straight on the chain, without the app: the buyer can say "I paid", either side can open a dispute,
 // the seller can release or (after the pay-by time) take the money back. The chain decides; the app follows it and tells people.
+// The dispute judge decided on the chain: close the open dispute the same way.
+async function closeDisputeFromChain(c, o, status) {
+  if (o.state !== 'DISPUTED') return;
+  await c.query(`UPDATE disputes SET status=$2, decision_note='Decided on the chain by the dispute key', decided_at=now() WHERE order_id=$1 AND status='OPEN'`, [o.id, status]);
+}
 export async function syncFromChain() {
   const out = { chainClaimed: 0, chainDisputed: 0, chainReleased: 0, chainRefunded: 0 };
   const rows = (await q(`SELECT * FROM orders WHERE state IN ('AWAITING_PAYMENT','PAID_CLAIMED','DISPUTED') AND lock_sig IS NOT NULL`)).rows;
@@ -716,10 +721,10 @@ export async function syncFromChain() {
     const releaseAt = ch.claimedAt ? new Date((ch.claimedAt + evm.releaseWindowSec()) * 1000) : null;
     try {
       if (ch.status === 2) {                      // released on the chain (by the seller's own wallet)
-        await tx(async (c) => { const x = await lockOrder(c, o.id); if (['PAID_CLAIMED', 'DISPUTED'].includes(x.state)) await beginRelease(c, x, null, 'Released on the chain'); });
+        await tx(async (c) => { const x = await lockOrder(c, o.id); if (['PAID_CLAIMED', 'DISPUTED'].includes(x.state)) { await closeDisputeFromChain(c, x, 'RESOLVED_BUYER'); await beginRelease(c, x, null, 'Released on the chain'); } });
         await confirmRelease(o.id); out.chainReleased++;
       } else if (ch.status === 3) {               // refunded on the chain (seller after the pay-by time, or the dispute firm)
-        await tx(async (c) => { const x = await lockOrder(c, o.id); if (['AWAITING_PAYMENT', 'DISPUTED'].includes(x.state)) await beginRefund(c, x, x.state === 'DISPUTED' ? 'DISPUTE_SELLER_WINS' : 'PAY_TIMEOUT', null, 'Returned to the seller on the chain'); });
+        await tx(async (c) => { const x = await lockOrder(c, o.id); if (['AWAITING_PAYMENT', 'DISPUTED'].includes(x.state)) { await closeDisputeFromChain(c, x, 'RESOLVED_SELLER'); await beginRefund(c, x, x.state === 'DISPUTED' ? 'DISPUTE_SELLER_WINS' : 'PAY_TIMEOUT', null, 'Returned to the seller on the chain'); } });
         await confirmRefund(o.id); out.chainRefunded++;
       } else if (ch.status === 1 && ch.claimedAt) {
         await tx(async (c) => {

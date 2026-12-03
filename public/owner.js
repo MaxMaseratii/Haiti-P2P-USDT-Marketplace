@@ -22,6 +22,15 @@
     'function feeRecipient() view returns (address)', 'function paused() view returns (bool)', 'function available(address,address) view returns (uint256)',
     'function withdraw(address token, uint256 amount)', 'function release(bytes32 orderId)', 'function refund(bytes32 orderId, bool toReserved)',
     'function setPaused(bool p)', 'function orders(bytes32) view returns (address token, address seller, address buyer, uint128 amount, uint128 fee, uint64 lockedAt, bool claimed, uint8 status)'];
+  // The Option C contract (seller-signed locks) stores an order differently, and its judge decides only orders in dispute.
+  const ESC_C_ABI = ['function releaseWindow() view returns (uint256)',
+    'function orders(bytes32) view returns (address token, address seller, address buyer, uint128 amount, uint128 fee, uint64 lockedAt, uint64 claimedAt, uint64 payBy, bool disputed, uint8 status)'];
+  async function orderOnChain(c, oid) {
+    let isC = false;
+    try { isC = (await new ethers.Contract(c.target, ESC_C_ABI, c.runner).releaseWindow()) > 0n; } catch { isC = false; }
+    if (!isC) return { o: await c.orders(oid), isC };
+    return { o: await new ethers.Contract(c.target, ESC_C_ABI, c.runner).orders(oid), isC };
+  }
   const $ = (id) => document.getElementById(id);
   const say = (id, msg, cls = '') => { const e = $(id); e.textContent = msg; e.className = 'log ' + cls; };
   const errText = (e) => e?.shortMessage || e?.info?.error?.message || e?.reason || e?.message || String(e);
@@ -188,8 +197,9 @@
   const decide = (toBuyer) => async () => {
     const c = await esc(); const id = String($('ordId').value || '').trim();
     if (!/^[0-9a-f-]{36}$/i.test(id)) throw new Error('Paste the full order number (36 characters).');
-    const oid = ethers.id(id); const o = await c.orders(oid);
+    const oid = ethers.id(id); const { o, isC } = await orderOnChain(c, oid);
     if (o.status !== 1n) throw new Error('This order is not locked on-chain (status ' + o.status + ').');
+    if (isC && !o.disputed) throw new Error('This order is not in dispute on-chain. With this contract the judge can only decide an order after the seller or the buyer opened a dispute.');
     if ((await c.arbiter()).toLowerCase() !== me.toLowerCase()) throw new Error('Connect the dispute judge wallet.');
     say('ordLog', `${toBuyer ? 'Unlocking to the buyer' : 'Returning to the seller'}: ${ethers.formatUnits(o.amount, tokDec())}. Confirm in your wallet…`);
     await (await (toBuyer ? c.release(oid) : c.refund(oid, false))).wait();

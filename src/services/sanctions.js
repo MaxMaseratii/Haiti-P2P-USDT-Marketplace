@@ -76,10 +76,13 @@ function ukReader(emit) {
   });
 }
 // Canada XML: <record> with <GivenName>, <LastName>, <EntityOrShip>, <Aliases>.
+// Canada XML: tags are two-language names like <GivenName-Prenom>, <LastName-NomDeFamille>, <EntityOrShip-EntiteOuNavire>,
+// <Aliases-Alias> (older files used the short English names). Match the start of the tag name.
+const caTags = (b, t) => [...b.matchAll(new RegExp(`<${t}[A-Za-z-]*>([^<]*)</${t}[A-Za-z-]*>`, 'gi'))].map((m) => clean(m[1])).filter(Boolean);
 const caReader = (emit) => xmlReader('record', (_, b) => {
-  emit([tagOf(b, 'GivenName'), tagOf(b, 'LastName')].filter(Boolean).join(' '));
-  emit(tagOf(b, 'EntityOrShip'));
-  for (const a of tagOf(b, 'Aliases').split(/[;,]/)) emit(a.trim());
+  emit([caTags(b, 'GivenName')[0], caTags(b, 'LastName')[0]].filter(Boolean).join(' '));
+  for (const a of caTags(b, 'Aliases')) for (const x of a.split(/[;,]/)) emit(x.trim());
+  for (const e of caTags(b, 'EntityOrShip')) emit(e);
 });
 
 // Whole-text helpers (used by the tests): same readers, fed at once.

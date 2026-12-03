@@ -1262,6 +1262,10 @@ test('owner insights: page events are saved, the dashboard adds them up, nudges 
   assert.ok(d.sources.some((s) => s.k === 'facebook.com')); assert.ok(d.calcs.some((c) => c.k === '$100–199'));
   assert.ok(Array.isArray(d.groups) && d.groups.length >= 5); assert.ok(Array.isArray(d.ideas));
   assert.equal((await call('GET', '/admin/insights', null, tk('ins1'))).status, 403, 'owner only');
+  // Growth plan + market-share numbers: owner only, never a public file
+  const gp = await ok('GET', '/admin/growth', null, tk('admin'));
+  assert.ok(gp.plan.length > 10 && gp.market.years.length === 3);
+  assert.equal((await call('GET', '/admin/growth', null, tk('ins1'))).status, 403, 'growth plan is owner only');
   const g = d.groups.find((x) => x.id === 'asleep');
   await ok('POST', '/admin/nudge', { group: 'no_id', message: 'Test reminder' }, tk('admin'));
   const again = await ok('POST', '/admin/nudge', { group: 'no_id' }, tk('admin'));

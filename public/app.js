@@ -2158,15 +2158,111 @@ async function referralsCard() {
 
 // ---------- Owner insights: who uses the app, where they spend time, what they look for, who to nudge ----------
 async function adminView(app, part) {
-  part = ['insights', 'nudge', 'settings'].includes(part) ? part : 'insights';
+  part = ['insights', 'nudge', 'growth', 'settings'].includes(part) ? part : 'insights';
   app.append(h('div', { class: 'ins-head' },
     h('div', {}, h('h1', {}, 'Owner dashboard'), h('p', { class: 'mute' }, 'Live numbers from Ayiti P2P. Use them to decide your next ads.')),
-    h('div', { class: 'ins-tabs' }, [['insights', 'chart', 'Insights'], ['nudge', 'bell', 'Nudge people'], ['settings', 'gear', 'Settings']].map(([k, ic, l]) =>
+    h('div', { class: 'ins-tabs' }, [['insights', 'chart', 'Insights'], ['nudge', 'bell', 'Nudge people'], ['growth', 'megaphone', 'Growth plan'], ['settings', 'gear', 'Settings']].map(([k, ic, l]) =>
       h('button', { type: 'button', class: k === part ? 'on' : '', onclick: () => go('admin/' + k) }, icon(ic), h('span', {}, l))))));
   if (part === 'settings') return adminSettings(app);
+  if (part === 'growth') return app.append(growthBody(await api('GET', '/admin/growth')));
   const d = await api('GET', '/admin/insights');
   if (part === 'nudge') return app.append(nudgeCards(d));
   return app.append(insightsBody(d));
+}
+// ---------- Admin > Growth plan: the market-share calculator + the plan (content comes from an ADMIN-only route) ----------
+function growthBody(g) {
+  const M = g.market;
+  const usd = (n) => n >= 1e9 ? '$' + (n / 1e9).toFixed(2) + 'B' : n >= 1e6 ? '$' + (n / 1e6).toFixed(n >= 1e8 ? 0 : 1) + 'M' : n >= 1e4 ? '$' + Math.round(n / 1e3) + 'K' : '$' + Math.round(n).toLocaleString('en-US');
+  const cnt = (n) => n >= 1e6 ? (n / 1e6).toFixed(2) + 'M' : n >= 1e4 ? Math.round(n / 1e3) + 'K' : Math.round(n).toLocaleString('en-US');
+  let market = (M.years[1] || M.years[0]).usd;
+  const SHARES = [1, 5, 10, 20, 30, 40, 50];
+  const ctl = {};
+  const slider = (id, label, min, max, step, val, fmt, note) => {
+    const out = h('output', {});
+    const el = h('input', { type: 'range', min, max, step, value: val, id: 'gr-' + id });
+    ctl[id] = { el, out, fmt };
+    el.addEventListener('input', paint);
+    return h('div', { class: 'gr-inp' }, h('label', { for: 'gr-' + id }, h('span', {}, label), out), el, note ? h('small', {}, note) : null);
+  };
+  const v = (id) => Number(ctl[id].el.value);
+  const model = (pct) => {
+    const vol = market * pct / 100, cap = v('cap'), ag = v('agents') / 100;
+    const transfers = vol / v('avg'), senders = transfers / v('freq'), entre = Math.ceil(vol / 12 / cap);
+    const dFee = vol * v('take') / 100, rFee = vol * v('resell') / 100 * 0.005, subs = entre * 12 * (ag * 3 + (1 - ag) * 2);
+    return { vol, transfers, senders, entre, dFee, rFee, subs, total: dFee + rFee + subs, entreProfit: vol * v('margin') / 100 };
+  };
+  const share = h('input', { type: 'range', min: 0.5, max: 60, step: 0.5, value: 20, class: 'gr-share' });
+  share.addEventListener('input', paint);
+  const big = h('b', { class: 'gr-big' });
+  const presets = h('div', { class: 'gr-pre' }, SHARES.map((p) => h('button', { type: 'button', 'data-p': p, onclick: () => { share.value = p; paint(); } }, p + '%')));
+  const years = h('div', { class: 'gr-seg' }, M.years.map((y) => h('button', { type: 'button', 'data-m': y.usd, title: y.src, onclick: () => { market = y.usd; paint(); } }, y.label)));
+  const title = h('h3', {}), fig = h('div', { class: 'gr-fig' }), kpis = h('div', { class: 'gr-kpis' }), rows = h('div', { class: 'gr-rows' }), tbl = h('table', { class: 'gr-tbl' });
+  const inputs = h('div', { class: 'gr-inputs' },
+    h('div', { class: 'gr-inp' }, h('label', {}, h('span', {}, 'Money sent to Haiti each year')), years, h('small', {}, M.years.map((y) => y.src).join(' · '))),
+    slider('avg', 'Average exchange', 100, 300, 5, M.avg, (x) => '$' + x, 'Reported: $160 (Aug 2025) to $227 (US, 2025).'),
+    slider('freq', 'Exchanges per person a year', 6, 24, 1, M.freq, (x) => x, 'Haitians in the US: about 16 a year.'),
+    slider('take', 'Ayiti P2P keeps on a diaspora exchange', 0.5, 2, 0.05, M.take, (x) => x.toFixed(2) + '%', 'Today: 0.5% + the part kept from $100 = $100.'),
+    slider('resell', 'USDT the Entrepreneurs resell in the app', 0, 100, 5, M.resell, (x) => x + '%', 'Each resale pays 0.5% again.'),
+    slider('cap', 'Volume one Entrepreneur handles a month', 5000, 100000, 5000, M.cap, (x) => usd(x), '$20,000 = about 7 exchanges of $100 a day.'),
+    slider('agents', 'Entrepreneurs who are agents', 0, 100, 5, M.agents, (x) => x + '%', 'Agents pay $3 a month, others $2.'),
+    slider('margin', 'Entrepreneur profit per dollar', 0.5, 5, 0.1, M.margin, (x) => x.toFixed(1) + '%', 'Buy about 138, resell 142, minus 0.5%.'));
+  function chart() {
+    const W = Math.max(300, fig.clientWidth || 640), H = 300, L = 60, R = 16, T = 22, B = 30, s = Number(share.value);
+    const yMax = Math.max(1, Math.ceil(model(60).total / 5e6) * 5e6);
+    const x = (p) => L + p / 60 * (W - L - R), y = (n) => T + (1 - n / yMax) * (H - T - B);
+    let d = `M${x(0)},${y(0)}`; for (let p = 0; p <= 60; p += 1) d += ` L${x(p).toFixed(1)},${y(model(p).total).toFixed(1)}`; d += ` L${x(60)},${y(0)} Z`;
+    const m = model(s), cx = x(s), cy = y(m.total), end = cx > W - 150;
+    const ticks = [0, 1, 2, 3, 4].map((i) => yMax / 4 * i);
+    fig.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" role="img" aria-label="Yearly income by market share">`
+      + `<rect x="${x(20)}" y="${T}" width="${x(50) - x(20)}" height="${H - T - B}" fill="#e6f5c8"/><text x="${(x(20) + x(50)) / 2}" y="${T + 16}" text-anchor="middle" fill="#0F6B4F" font-size="13" font-weight="600">Goal: 20–50%</text>`
+      + ticks.map((t) => `<line x1="${L}" x2="${W - R}" y1="${y(t)}" y2="${y(t)}" stroke="#dfe7e3"/><text x="${L - 6}" y="${y(t) + 4}" text-anchor="end" font-size="12" fill="#5b6b64">${usd(t)}</text>`).join('')
+      + [0, 10, 20, 30, 40, 50, 60].map((p) => `<text x="${x(p)}" y="${H - 8}" text-anchor="middle" font-size="12" fill="#5b6b64">${p}%</text>`).join('')
+      + `<path d="${d}" fill="#0F6B4F" opacity=".9"/><line x1="${cx}" x2="${cx}" y1="${cy}" y2="${y(0)}" stroke="#D21034" stroke-width="2" stroke-dasharray="4 4"/>`
+      + `<circle cx="${cx}" cy="${cy}" r="7" fill="#D21034" stroke="#fff" stroke-width="3"/><text x="${cx + (end ? -12 : 12)}" y="${Math.max(T + 34, cy - 10)}" text-anchor="${end ? 'end' : 'start'}" font-size="14" font-weight="700" fill="currentColor">${usd(m.total)} a year</text></svg>`;
+  }
+  function paint() {
+    const s = Number(share.value), m = model(s);
+    big.textContent = s + '%';
+    presets.querySelectorAll('button').forEach((b) => b.classList.toggle('on', Number(b.dataset.p) === s));
+    years.querySelectorAll('button').forEach((b) => b.classList.toggle('on', Number(b.dataset.m) === market));
+    Object.values(ctl).forEach((c) => { c.out.textContent = c.fmt(Number(c.el.value)); });
+    title.textContent = `At ${s}% you earn about ${usd(m.total)} a year, ${usd(m.total / 12)} a month`;
+    kpis.replaceChildren(...[[usd(m.total / 12), 'your income a month', 'main'], [usd(m.vol / 12), 'exchanged a month'], [cnt(m.senders), 'diaspora users needed'],
+      [cnt(m.transfers / 12), 'exchanges a month'], [m.entre.toLocaleString('en-US'), 'Entrepreneurs needed (jobs)'], [usd(m.entreProfit / 12), 'Entrepreneurs earn a month']]
+      .map(([b, l, c]) => h('div', { class: 'gr-kpi ' + (c || '') }, h('b', {}, b), h('span', {}, l))));
+    const parts = [['Diaspora exchanges', m.dFee, '#0F6B4F'], ['Entrepreneur resales (0.5%)', m.rFee, '#00209F'], ['Monthly Entrepreneur fees', m.subs, '#D21034']];
+    const pm = Math.max(1, ...parts.map((p) => p[1]));
+    rows.replaceChildren(h('small', { class: 'mute' }, 'Where your yearly income comes from'), ...parts.map(([l, n, c]) => h('div', { class: 'gr-row' }, h('span', {}, l), h('i', { style: `width:${Math.max(2, 100 * n / pm)}%;background:${c}` }), h('em', {}, usd(n)))));
+    const list = [...new Set([...SHARES, s])].sort((a, b) => a - b);
+    tbl.replaceChildren(h('thead', {}, h('tr', {}, ['Share', 'Exchanged / yr', 'Users', 'Exchanges / mo', 'Entrepreneurs', 'Income / yr', 'Income / mo'].map((x) => h('th', {}, x)))),
+      h('tbody', {}, list.map((p) => { const r = model(p); return h('tr', { class: (p >= 20 && p <= 50 ? 'goal ' : '') + (p === s ? 'now' : '') },
+        [p + '%', usd(r.vol), cnt(r.senders), cnt(r.transfers / 12), r.entre.toLocaleString('en-US'), usd(r.total), usd(r.total / 12)].map((x) => h('td', {}, x))); })));
+    chart();
+  }
+  // The plan: simple blocks with **bold**.
+  const rich = (t) => String(t).split('**').map((x, i) => (i % 2 ? h('b', {}, x) : x));
+  const block = (b) => b.h2 ? h('h2', {}, b.h2) : b.p ? h('p', {}, ...rich(b.p))
+    : b.ul ? h('ul', {}, b.ul.map((x) => h('li', {}, ...rich(x)))) : b.ol ? h('ol', {}, b.ol.map((x) => h('li', {}, ...rich(x))))
+    : b.table ? h('div', { class: 'scroll' }, h('table', { class: 'gr-tbl' }, h('thead', {}, h('tr', {}, b.table[0].map((x) => h('th', {}, x)))), h('tbody', {}, b.table.slice(1).map((r) => h('tr', {}, r.map((x) => h('td', {}, x)))))))
+    : b.phases ? h('div', { class: 'gr-phases' }, b.phases.map((ph, i) => h('div', { class: 'gr-ph' + (i === b.phases.length - 1 ? ' main' : '') },
+      h('b', {}, ph.name), h('small', {}, ph.when), h('ul', {}, ph.lines.map((l) => h('li', {}, l))), ph.gate ? h('div', { class: 'gr-gate' }, '◆ Gate: ' + ph.gate) : null)))
+    : null;
+  const calc = h('div', { class: 'card gr-card', id: 'gr-calc' },
+    h('div', { class: 'gr-top' }, h('div', {}, h('h2', {}, 'Market share calculator'), h('p', { class: 'mute' }, 'Move the slider: income, users and Entrepreneurs needed all follow.')), big),
+    share, presets,
+    h('div', { class: 'gr-grid' }, h('div', {}, title, h('p', { class: 'mute small' }, 'Green zone = goal (20–50%). The red dot = the share you picked.'), fig), h('div', {}, kpis, rows)),
+    h('h3', {}, 'Change the numbers'), inputs,
+    h('h3', {}, 'Every share at a glance'), h('div', { class: 'scroll' }, tbl),
+    h('p', { class: 'mute small' }, 'Income does not subtract costs (servers, affiliate rewards, ads). Lock and withdraw fees only cover the network cost.'));
+  const planCard = h('div', { class: 'card gr-card gr-plan', id: 'gr-plan' }, h('h2', {}, 'Growth plan: 5–10% of the diaspora exchange'), ...g.plan.map(block),
+    h('h2', {}, 'Sources'), h('ul', {}, M.sources.map(([t, u]) => h('li', {}, h('a', { href: u, target: '_blank', rel: 'noopener' }, t)))));
+  const jump = h('div', { class: 'gr-jump' },
+    h('button', { type: 'button', class: 'btn alt sm', onclick: () => document.getElementById('gr-calc').scrollIntoView({ behavior: 'smooth' }) }, 'Market share calculator'),
+    h('button', { type: 'button', class: 'btn alt sm', onclick: () => document.getElementById('gr-plan').scrollIntoView({ behavior: 'smooth' }) }, 'Growth plan'));
+  const wrap = h('div', { class: 'ins gr' }, jump, calc, planCard);
+  setTimeout(paint, 0);
+  window.addEventListener('resize', () => { if (document.body.contains(fig)) chart(); });
+  return wrap;
 }
 const nf0 = (n) => Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 0 });
 const nf2 = (n) => Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 2 });

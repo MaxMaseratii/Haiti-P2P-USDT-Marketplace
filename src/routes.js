@@ -234,6 +234,13 @@ api.post('/t', wrap(async (req) => {
 }));
 
 // Help: anyone can write to the team (logged in or not). Logged in = we know who it is.
+api.get('/help/image/:key', async (req, res, next) => {
+  try {
+    const f = await help.image(req.params.key);
+    res.set({ 'Content-Type': f.mime, 'X-Content-Type-Options': 'nosniff', 'Content-Disposition': 'inline', 'Cache-Control': 'private, no-store', 'Content-Security-Policy': "default-src 'none'; sandbox" });
+    res.send(f.data);
+  } catch (e) { next(e); }
+});
 api.post('/help/ask', otp.ipLimit, wrap(async (req) => {
   const h = req.headers.authorization || '', tk = h.startsWith('Bearer ') ? readToken(h.slice(7)) : null;
   const user = tk ? (await q('SELECT * FROM users WHERE id=$1 AND NOT banned AND (tokens_after IS NULL OR tokens_after <= to_timestamp($2::double precision / 1000))', [tk.uid, Number(tk.iat) || 0])).rows[0] : null;

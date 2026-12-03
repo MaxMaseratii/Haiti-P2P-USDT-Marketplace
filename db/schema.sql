@@ -527,3 +527,8 @@ ALTER TABLE orders ADD COLUMN claimed_chain boolean NOT NULL DEFAULT false;
 ALTER TABLE orders ADD COLUMN auto_release_at timestamptz;
 ALTER TABLE orders ADD COLUMN release_by text;
 ALTER TABLE orders ADD COLUMN lock_pay_by bigint;  -- Option C: last moment (chain time) the buyer may say "I paid"
+
+-- Help messages can carry one picture of the screen.
+ALTER TABLE support_tickets ADD COLUMN image bytea;
+ALTER TABLE support_tickets ADD COLUMN image_mime text;
+ALTER TABLE support_tickets ADD COLUMN image_key text;

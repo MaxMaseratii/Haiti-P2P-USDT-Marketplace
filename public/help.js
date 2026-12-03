@@ -7,6 +7,7 @@
   const T = (o) => o[L()] || o.en;
   const fee = () => (Number((typeof cfg !== 'undefined' && cfg.fee_rate) || 0.005) * 100).toFixed(1);
   const lockFee = () => (typeof cfg !== 'undefined' && cfg.lock_fee) || 'the real network cost';
+  const net = () => (typeof cfg !== 'undefined' && cfg.chain && cfg.chain.binance) || 'BNB Smart Chain (BEP20)';
   const wFee = () => (typeof cfg !== 'undefined' && cfg.withdraw_fee) || 'the real network cost';
 
   // Each answer: words that point to it (any language, no accents needed), the question, the answer.
@@ -43,14 +44,36 @@
       a: { ht: 'Kòd la ale nan imèl ou. Gade nan "Spam" oswa "Promotions". Tann 1 minit anvan ou mande yon lòt. Pou konekte, ou ka mete telefòn ou OSWA imèl ou.',
         fr: 'Le code va à votre e-mail. Regardez dans « Spam » ou « Promotions ». Attendez 1 minute avant d\'en redemander un. Pour vous connecter, entrez votre téléphone OU votre e-mail.',
         en: 'The code goes to your email. Check "Spam" or "Promotions". Wait 1 minute before asking for another one. To log in you can use your phone OR your email.' } },
-    { k: 'deposit depoze depot arbitrum network rezo adres address wallet potfey send usdt binance', q: { ht: 'Kijan pou m depoze USDT?', fr: 'Comment déposer des USDT ?', en: 'How do I deposit USDT?' },
-      a: { ht: 'Nan Tablo → Depo: peze "Konekte wallet mwen", epi "Transfere/voye de wallet ou a kont ou nan Ayiti P2P". Swiv etap yo pou depoze USDT oswa USDC sou rezo Arbitrum One. Tcheke rezo a byen: si ou voye sou yon lòt rezo, lajan an ka pèdi.',
-        fr: 'Dans Tableau de bord → Dépôt : connectez votre wallet, puis suivez les étapes pour déposer des USDT ou USDC sur le réseau Arbitrum One. Vérifiez bien le réseau : un envoi sur un autre réseau peut être perdu.',
-        en: 'In Dashboard → Deposit: connect your wallet, then follow the steps to deposit USDT or USDC on the Arbitrum One network. Check the network carefully: money sent on another network can be lost.' } },
-    { k: 'withdraw retire retrait sortir send out voye kripto binance', q: { ht: 'Kijan pou m fè retrè kripto mwen?', fr: 'Comment retirer ma crypto ?', en: 'How do I take my crypto out?' },
-      a: { ht: `Nan Tablo → Retrè. Ou siyen nan aplikasyon an, nou peye gaz rezo a pou ou, epi frè a se ${wFee()} USDT. Kripto a ale nan wallet ou chwazi a (oswa adrès Binance ou sou Arbitrum One).`,
-        fr: `Dans Tableau de bord → Retrait. Vous signez dans l'application, nous payons les frais du réseau, et le frais est de ${wFee()} USDT. La crypto va vers le wallet choisi (ou votre adresse Binance sur Arbitrum One).`,
-        en: `In Dashboard → Withdraw. You sign in the app, we pay the network gas for you, and the fee is ${wFee()} USDT. The crypto goes to the wallet you choose (or your Binance address on Arbitrum One).` } },
+    { k: 'no wallet okenn wallet pa jwenn aucun portefeuille metamask safari chrome navigate browser install enstale', q: { ht: 'Li di "Nou pa jwenn okenn wallet"', fr: 'Il dit « aucun wallet trouvé »', en: 'It says "no wallet found"' },
+      a: { ht: `Safari ak Chrome pa gen wallet. Wallet ou anndan aplikasyon Binance lan. Fè etap la la:\n1. Kopye lyen sa a: ayitip2p.com\n2. Louvri aplikasyon Binance. Peze Wallet anba, epi onglè Wallet anlè a (pa Exchange).\n3. Peze ba rechèch la, kole lyen an, epi louvri l.\n4. Konekte, epi fini etap la la.`,
+        fr: `Safari et Chrome n'ont pas de wallet. Votre wallet est dans l'app Binance. Faites l'étape là :\n1. Copiez ce lien : ayitip2p.com\n2. Ouvrez l'app Binance. Touchez Wallet en bas, puis l'onglet Wallet en haut (pas Exchange).\n3. Touchez la barre de recherche, collez le lien et ouvrez-le.\n4. Connectez-vous et finissez l'étape là.`,
+        en: `Safari and Chrome have no wallet. Your wallet is inside the Binance app. Do the step there:\n1. Copy this link: ayitip2p.com\n2. Open the Binance app. Tap Wallet at the bottom, then the Wallet tab at the top (not Exchange).\n3. Tap the search bar, paste the link and open it.\n4. Log in and finish the step there.` } },
+    { k: 'binance open louvri ouvrir connect konekte connecter link lyen lien paste kole coller copy kopye copier search rechech discover', q: { ht: 'Kijan pou m louvri Ayiti P2P nan Binance Wallet?', fr: 'Comment ouvrir Ayiti P2P dans Binance Wallet ?', en: 'How do I open Ayiti P2P in Binance Wallet?' },
+      a: { ht: `1. Kopye lyen sa a: ayitip2p.com\n2. Louvri aplikasyon Binance. Peze Wallet anba, epi onglè Wallet anlè a (pa Exchange).\n3. Peze ba rechèch la, kole lyen an, epi louvri l.\n4. Konekte, epi fini etap la la.`, fr: `1. Copiez ce lien : ayitip2p.com\n2. Ouvrez l'app Binance. Touchez Wallet en bas, puis l'onglet Wallet en haut (pas Exchange).\n3. Touchez la barre de recherche, collez le lien et ouvrez-le.\n4. Connectez-vous et finissez l'étape là.`, en: `1. Copy this link: ayitip2p.com\n2. Open the Binance app. Tap Wallet at the bottom, then the Wallet tab at the top (not Exchange).\n3. Tap the search bar, paste the link and open it.\n4. Log in and finish the step there.` } },
+    { k: 'wrong wallet move mauvais not linked pa lye lie pas computer odinate ordinateur 0x switch chanje', q: { ht: 'Li di "Move wallet" oswa "wallet la pa lye"', fr: 'Il dit « mauvais wallet » ou « wallet non lié »', en: 'It says "wrong wallet" or "wallet not linked"' },
+      a: { ht: 'Navigatè sa a gen yon lòt wallet (pa egzanp MetaMask sou òdinatè a). Se pa wallet ki nan kont ou a. Fè etap la sou telefòn ou, nan Binance Wallet, ak wallet ou te konekte a.',
+        fr: 'Ce navigateur a un autre wallet (par exemple MetaMask sur l\'ordinateur). Ce n\'est pas celui de votre compte. Faites l\'étape sur votre téléphone, dans Binance Wallet, avec le wallet connecté à votre compte.',
+        en: 'This browser has another wallet (for example MetaMask on the computer). It is not the one in your account. Do the step on your phone, in Binance Wallet, with the wallet you connected.' } },
+    { k: 'insufficient balance ensifizan solde insuffisant contract call arbitrum network rezo reseau bridge pon wrong', q: { ht: 'Wallet la di "insufficient balance" men mwen gen USDT', fr: 'Le wallet dit « insufficient balance » mais j\'ai des USDT', en: 'The wallet says "insufficient balance" but I have USDT' },
+      a: { ht: `USDT ou a gen dwa sou yon lòt rezo (pa egzanp Arbitrum). Ayiti P2P mache sou ${net()}.\n1. Nan Binance Wallet, peze USDT epi gade non rezo a.\n2. Si se pa ${net()}, peze Bridge pou mete USDT a sou BNB Smart Chain. Chwazi vrè USDT a (pa USDT.z).\n3. Ou bezwen yon ti BNB tou pou frè rezo a (apeprè 1 santim).`,
+        fr: `Vos USDT sont peut-être sur un autre réseau (par exemple Arbitrum). Ayiti P2P marche sur ${net()}.\n1. Dans Binance Wallet, touchez USDT et regardez le nom du réseau.\n2. Si ce n'est pas ${net()}, touchez Bridge pour mettre les USDT sur BNB Smart Chain. Choisissez le vrai USDT (pas USDT.z).\n3. Il faut aussi un peu de BNB pour les frais du réseau (environ 1 centime).`,
+        en: `Your USDT may be on another network (for example Arbitrum). Ayiti P2P works on ${net()}.\n1. In Binance Wallet, tap USDT and look at the network name.\n2. If it is not ${net()}, tap Bridge to move the USDT to BNB Smart Chain. Pick the real USDT (not USDT.z).\n3. You also need a little BNB for the network fee (about 1 cent).` } },
+    { k: 'password modpas mot de passe verification code kod binance warning avetisman avertissement red wouj rouge security sekirite', q: { ht: 'Binance montre yon mesaj wouj sou modpas', fr: 'Binance montre un message rouge sur le mot de passe', en: 'Binance shows a red message about my password' },
+      a: { ht: 'Se yon avètisman Binance mete sou tout sit. Li di: pa janm antre modpas Binance ou. Ayiti P2P pa janm mande l. Ou pa bezwen fè anyen, kontinye nòmalman.',
+        fr: 'C\'est un avertissement que Binance met sur tous les sites. Il dit : n\'entrez jamais votre mot de passe Binance. Ayiti P2P ne le demande jamais. Rien à faire, continuez normalement.',
+        en: 'It is a warning Binance puts on every site. It says: never enter your Binance password. Ayiti P2P never asks for it. Nothing to do, carry on.' } },
+    { k: 'bnb gas gaz fre frais fee network rezo reseau poukisa why pourquoi', q: { ht: 'Poukisa m bezwen BNB?', fr: 'Pourquoi faut-il du BNB ?', en: 'Why do I need BNB?' },
+      a: { ht: `Rezo ${net()} mande yon ti frè pou chak konfimasyon nan wallet ou. Li peye an BNB, apeprè 1 santim. Premye fwa a, nou mete yon ti BNB nan wallet ou pou depo a ka pase.`,
+        fr: `Le réseau ${net()} demande un petit frais à chaque confirmation dans votre wallet. Il se paie en BNB, environ 1 centime. La première fois, nous mettons un peu de BNB dans votre wallet pour que le dépôt passe.`,
+        en: `The ${net()} network asks a small fee for each confirmation in your wallet. It is paid in BNB, about 1 cent. The first time, we put a little BNB in your wallet so the deposit works.` } },
+    { k: 'deposit depoze depot network rezo adres address wallet potfey usdt', q: { ht: 'Kijan pou m depoze USDT?', fr: 'Comment déposer des USDT ?', en: 'How do I deposit USDT?' },
+      a: { ht: `Nan Tablo → Depo. Louvri paj la nan Binance Wallet, peze bouton vèt la, epi konfime de fwa nan wallet ou. USDT a dwe sou rezo ${net()}. Yon lòt rezo pa mache.`,
+        fr: `Dans Tableau de bord → Dépôt. Ouvrez la page dans Binance Wallet, touchez le bouton vert, puis confirmez deux fois dans votre wallet. Les USDT doivent être sur le réseau ${net()}. Un autre réseau ne marche pas.`,
+        en: `In Dashboard → Deposit. Open the page in Binance Wallet, press the green button, then confirm two times in your wallet. The USDT must be on the ${net()} network. Another network does not work.` } },
+    { k: 'withdraw retire retrait sortir take out kripto', q: { ht: 'Kijan pou m fè retrè kripto mwen?', fr: 'Comment retirer ma crypto ?', en: 'How do I take my crypto out?' },
+      a: { ht: `Nan Tablo → Retrè. Ou siyen nan wallet ou, nou peye gaz rezo a pou ou, epi frè a se ${wFee()} USDT. Kripto a ale nan wallet ou chwazi a, sou rezo ${net()}.`,
+        fr: `Dans Tableau de bord → Retrait. Vous signez dans votre wallet, nous payons les frais du réseau, et le frais est de ${wFee()} USDT. La crypto va vers le wallet choisi, sur le réseau ${net()}.`,
+        en: `In Dashboard → Withdraw. You sign in your wallet, we pay the network gas for you, and the fee is ${wFee()} USDT. The crypto goes to the wallet you choose, on the ${net()} network.` } },
     { k: 'usdt usdc kisa what quoi dola dollar stablecoin', q: { ht: 'Kisa USDT ak USDC ye?', fr: 'C\'est quoi USDT et USDC ?', en: 'What are USDT and USDC?' },
       a: { ht: 'Se dola dijital. 1 USDT oswa 1 USDC fèt pou vo apeprè 1 dola ameriken. Ou ka kenbe yo, voye yo nenpòt kote, oswa chanje yo pou goud isit la.',
         fr: 'Ce sont des dollars numériques. 1 USDT ou 1 USDC vaut environ 1 dollar américain. Vous pouvez les garder, les envoyer partout, ou les échanger contre des gourdes ici.',
@@ -109,6 +132,12 @@
     mine: { ht: 'Mesaj ou yo', fr: 'Vos messages', en: 'Your messages' },
     wait: { ht: 'N ap reponn ou talè.', fr: 'Réponse bientôt.', en: 'Answer coming soon.' },
     team: { ht: 'Ekip la', fr: 'L\'équipe', en: 'The team' },
+    stuck: { ht: '📷 Mwen bloke: montre yon foto ekran mwen', fr: '📷 Je suis bloqué : montrer une photo de mon écran', en: '📷 I am stuck: show a picture of my screen' },
+    pic: { ht: '📷 Ajoute yon foto ekran an', fr: '📷 Ajouter une photo de l\'écran', en: '📷 Add a picture of the screen' },
+    picOk: { ht: '✓ Foto a ajoute. Ekip la ap wè l.', fr: '✓ Photo ajoutée. L\'équipe la verra.', en: '✓ Picture added. The team will see it.' },
+    picTip: { ht: 'Ou ka kole yon foto tou (peze lontan, epi "Kole").', fr: 'Vous pouvez aussi coller une photo (appui long, puis « Coller »).', en: 'You can also paste a picture (press and hold, then "Paste").' },
+    picAsk: { ht: 'Kisa foto a montre? Chwazi youn pou yon repons touswit:', fr: 'Que montre la photo ? Choisissez pour une réponse tout de suite :', en: 'What does the picture show? Pick one for an answer right away:' },
+    picDef: { ht: 'Mwen bloke. Gade foto ekran mwen.', fr: 'Je suis bloqué. Regardez la photo de mon écran.', en: 'I am stuck. Look at the picture of my screen.' },
     close: { ht: 'Fèmen', fr: 'Fermer', en: 'Close' },
     btn: { ht: 'Èd', fr: 'Aide', en: 'Help' },
   };
@@ -124,19 +153,50 @@
       h('button', { type: 'button', class: 'hb-chip strong', onclick: () => { row.remove(); toPerson(asked); } }, T(TX.person)));
     log.append(row); log.scrollTop = log.scrollHeight;
   }
-  function toPerson(prefill) {
+  // A picture made small in the browser (max 1280 px, JPEG), so it goes fast on a slow phone.
+  const shrink = (file) => new Promise((ok, no) => {
+    const img = new Image(), url = URL.createObjectURL(file);
+    img.onload = () => {
+      const k = Math.min(1, 1280 / Math.max(img.width, img.height)), c = document.createElement('canvas');
+      c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+      let q = 0.8, d = c.toDataURL('image/jpeg', q);
+      while (d.length > 1200000 && q > 0.4) { q -= 0.1; d = c.toDataURL('image/jpeg', q); }
+      ok(d);
+    };
+    img.onerror = () => no(new Error('Could not read that picture.')); img.src = url;
+  });
+  function toPerson(prefill, wantPic) {
     const msg = h('textarea', { rows: 3, maxlength: 1500, placeholder: T(TX.ph) }, prefill || '');
     const loggedIn = typeof token !== 'undefined' && token && typeof me !== 'undefined' && me;
     const em = loggedIn ? null : h('input', { type: 'email', placeholder: T(TX.email), autocomplete: 'email' });
-    const box = h('div', { class: 'hb-form' }, h('p', {}, T(TX.write)), msg, em,
+    let image = null;
+    const file = h('input', { type: 'file', accept: 'image/*', hidden: true });
+    const thumb = h('div', { class: 'hb-pic' });
+    const tips = h('div', {});
+    const take = async (f) => {
+      if (!f || !/^image\//.test(f.type)) return;
+      try { image = await shrink(f); } catch (e) { return toast(e.message, true); }
+      thumb.replaceChildren(h('img', { src: image, alt: '' }), h('span', {}, T(TX.picOk)));
+      if (!msg.value.trim()) msg.value = T(TX.picDef);
+      // Most pictures show one of a few wallet problems: offer the answer now, the team still gets the picture.
+      tips.replaceChildren(h('p', { class: 'mute small' }, T(TX.picAsk)), chipsOf(KB().slice(0, 5)));
+      log.scrollTop = log.scrollHeight;
+    };
+    file.addEventListener('change', () => take(file.files[0]));
+    msg.addEventListener('paste', (e) => { const f = [...((e.clipboardData || {}).files || [])][0]; if (f) { e.preventDefault(); take(f); } });
+    const box = h('div', { class: 'hb-form' }, h('p', {}, T(TX.write)), msg, em, file,
+      h('button', { type: 'button', class: 'hb-chip strong', onclick: () => file.click() }, T(TX.pic)),
+      h('p', { class: 'mute small' }, T(TX.picTip)), thumb, tips,
       h('button', { type: 'button', class: 'btn sm', onclick: async (ev) => {
         ev.target.disabled = true;
         try {
-          await api('POST', '/help/ask', { message: msg.value, contact: em ? em.value : undefined, lang: L(), page: location.hash.slice(1, 40) });
+          await api('POST', '/help/ask', { message: msg.value, contact: em ? em.value : undefined, lang: L(), page: location.hash.slice(1, 40), image: image || undefined });
           box.remove(); say(T(TX.sent));
         } catch (e) { toast(e.message, true); ev.target.disabled = false; }
       } }, T(TX.send)));
-    log.append(box); log.scrollTop = log.scrollHeight; msg.focus();
+    log.append(box); log.scrollTop = log.scrollHeight;
+    if (wantPic) file.click(); else msg.focus();
   }
   async function myMessages() {
     if (!(typeof token !== 'undefined' && token)) return;
@@ -157,7 +217,9 @@
       h('div', { class: 'hb-head' }, h('span', { class: 'hb-av' }, icon('headset')), h('b', {}, T(TX.title)), h('button', { type: 'button', class: 'hb-x', 'aria-label': T(TX.close), onclick: () => panel.classList.remove('on') }, '✕')),
       log, h('div', { class: 'hb-in' }, input, h('button', { type: 'button', class: 'btn sm', onclick: go }, T(TX.send))));
     document.body.append(panel);
-    say(T(TX.hi)); log.append(chipsOf(KB().slice(0, 8))); myMessages();
+    say(T(TX.hi));
+    log.append(h('div', { class: 'hb-chips' }, h('button', { type: 'button', class: 'hb-chip strong', onclick: () => toPerson('', true) }, T(TX.stuck))));
+    log.append(chipsOf(KB().slice(0, 8))); myMessages();
     setTimeout(() => input.focus(), 50);
   }
   function mount() {

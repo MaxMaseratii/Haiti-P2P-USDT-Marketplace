@@ -98,6 +98,12 @@ async function accountHome(app) {
     orders.length > 6 || orders.length ? h('button', { type: 'button', class: 'linkbtn', onclick: () => go('orders') }, 'See all') : null, seg, olist);
   if (open.filter(isTurn).length) ordersCard.querySelector('.dch > div').append(h('p', { class: 'dturn' }, icon('bolt'), ' ', h('span', {}, 'An order is waiting for you.')));
 
+  // An order in progress is the first thing on the page: nobody has to look for it.
+  const nowCard = open.length ? h('div', { class: 'card dnow' + (open.some(isTurn) ? ' turn' : '') },
+    h('div', { class: 'dnow-h' }, h('span', { class: 'livedot' }), ' ', h('b', {}, t('An order is in progress'))),
+    h('div', { class: 'olist' }, open.slice(0, 3).map(orderLine)),
+    h('button', { type: 'button', class: 'btn good big-btn', onclick: () => go('order/' + open[0].id) }, t('Open the order'), ' →')) : null;
+
   // My ads.
   const live = myAds.filter((a) => a.status !== 'CLOSED');
   const adsCard = dcard('My ads', live.length ? null : 'Sell or buy at your own price.', h('button', { type: 'button', class: 'linkbtn', onclick: () => go('ads') }, 'See all'),
@@ -130,6 +136,7 @@ async function accountHome(app) {
   app.append(
     Object.assign(pageHead(h('span', {}, h('span', {}, 'Hello'), ', ' + first)), { className: 'phead home' }),
     ...(check ? [check] : []),
+    ...(nowCard ? [nowCard] : []),
     bal, quick,
     ...(resume ? [resume] : []),
     ...(todoCard ? [todoCard] : []),
@@ -877,20 +884,10 @@ function binanceBuyUrl() {
   return base + '/crypto/buy/USD/USDT';
 }
 // Opens the Binance app browser. The country website path /cedefi/dapp-browser crashes ("something went wrong").
-function binanceWalletLink(dappUrl) {
-  const path = '/webview/webview?type=default&needLogin=false&url=' + btoa(dappUrl);
-  return 'https://app.binance.com/en/web3wallet?_dp=' + encodeURIComponent(btoa(path));
-}
 function binanceSitePicker(redraw) {
   const sites = [['auto', t('My country')], ['gb', 'United Kingdom'], ['fr', 'France'], ['us', 'United States'], ['com', 'Binance.com']];
   return h('div', { class: 'chips' }, sites.map(([id, label]) =>
     h('button', { type: 'button', class: 'chip' + (binanceChoice() === id ? ' on' : ''), onclick: () => { localStorage.setItem('ayiti_binance_site', id); redraw(); } }, label)));
-}
-// Two ways into the Binance app browser. The first is the one that has worked; the second is the app's own "mini app" link.
-function binanceAltLink(dappUrl) {
-  const q = btoa('url=' + dappUrl + '&defaultChainId=' + ((cfg.chain && cfg.chain.chain_id) || 56));
-  const bnc = 'bnc://app.binance.com/mp/app?appId=xtvnQYtwNTrjuKBnCRxN4H&startPagePath=L3BhZ2VzL2Jyb3dzZXIvaW5kZXg=&startPageQuery=' + q;
-  return 'https://app.binance.com/en/download?_dp=' + btoa(bnc);
 }
 // The address to open inside Binance: it logs that browser in by itself (a code that works once, 3 minutes)
 // and brings the exchange in progress, so the person only presses the confirmations.
@@ -904,18 +901,19 @@ async function binanceTarget() {
   return base + '/bw/' + code + (flow && flow.length < 1500 ? '/' + flow : '');
 }
 async function binanceOpen() {
-  // The links are made before the window shows, so the tap itself opens the app (phones only open apps on a real tap).
+  // No jump into the app: that showed a dark page people could not read. The person copies the link and pastes it in Binance Wallet.
   const url = await binanceTarget();
-  return modal(t('Connect Binance Wallet'), h('div', { class: 'walletnote' },
-    h('p', {}, t('One tap opens Ayiti P2P inside your Binance app, already logged in. There you press Connect and sign once. It is free.')),
-    // The Binance Wallet browser link first. (The older plain-webview link now only shows "press and hold the URL to copy".)
-    h('a', { class: 'btn good big-btn', href: binanceAltLink(url) }, t('Open in Binance')),
-    h('p', { class: 'mute small' }, t('Do you see a dark page that says "press and hold the URL to copy"? Go back and do it by hand, here:')),
-    h('div', { class: 'bz-more' }, h('b', {}, t('Do it by hand')),
-      h('ol', { class: 'steps' }, h('li', {}, t('Open the Binance app.')), h('li', {}, t('Tap Wallet at the bottom, then the Wallet tab at the top (not Exchange).')),
-        h('li', {}, t('Tap Discover (the browser) and tap the search bar.')), h('li', {}, t('Type ayitip2p.com, open it and log in.')),
-        h('li', {}, t('Press Connect my wallet and sign once. It is free.'))),
-      h('div', { class: 'addr' }, h('code', {}, 'ayitip2p.com'), copyBtn('ayitip2p.com')))),
+  const cp = h('button', { type: 'button', class: 'btn good big-btn' }, icon('copy'), ' ', h('span', {}, t('Copy the link')));
+  cp.onclick = async () => { await copyText(url); cp.replaceChildren('✓ ' + t('Copied. Now open Binance.')); };
+  const st = (title, text, extra) => h('li', {}, h('b', {}, title), text ? h('span', {}, ' ' + text) : null, extra || null);
+  return modal(t('Finish in Binance Wallet'), h('div', { class: 'walletnote' },
+    h('p', {}, t('Your wallet is inside the Binance app. This step is done there. It takes 1 minute.')),
+    h('ol', { class: 'steps bwsteps' },
+      st(t('Copy the link.'), '', cp),
+      st(t('Open the Binance app.'), t('Tap Wallet at the bottom, then the Wallet tab at the top (not Exchange).')),
+      st(t('Tap the search bar and paste the link.'), t('Then open it.')),
+      st(t('Finish there.'), t('You are already logged in. Press the green button and confirm in your wallet.'))),
+    h('p', { class: 'mute small' }, t('Paste does not work? Type this in the search bar:') + ' ', h('b', {}, 'ayitip2p.com'))),
     [{ label: t('Close') }]);
 }
 
@@ -935,8 +933,8 @@ async function binanceConnectView(app) {
     return;
   }
   if (!p) {
-    box.append(h('p', {}, t('This page works inside the Binance app. Open it there with one tap.')),
-      h('button', { class: 'btn big-btn good', onclick: () => binanceOpen() }, t('Open in Binance')));
+    box.append(h('p', {}, t('This page works inside the Binance app. Copy the link and paste it there.')),
+      h('button', { class: 'btn big-btn good', onclick: () => binanceOpen() }, t('Finish in Binance Wallet')));
     return;
   }
   const btn = h('button', { class: 'btn big-btn good' }, t('Connect my wallet'));

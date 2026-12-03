@@ -14,6 +14,7 @@ import * as reservations from './reservations.js';
 import * as evm from '../escrow-evm.js';
 import * as notes from './notes.js';
 import { matchBan } from './ads.js';
+import * as cover from './cover.js';
 
 const mins = (m) => new Date(Date.now() + m * 60000);
 const hours = (h) => new Date(Date.now() + h * 3600000);
@@ -79,11 +80,12 @@ export async function createOrder(user, { ad_id, amount, payment_method_id, pay_
       if (!takesAll) throw bad(`This ad is sold all at once. Take all ${Number(ad.remaining)} ${ad.asset}.`, 'NO_SPLIT');
     } else if ((Number(total) < Number(ad.min_order_htg) && !takesAll) || Number(total) > Number(ad.max_order_htg))
       throw bad(`Order must be between ${ad.min_order_htg} and ${ad.max_order_htg} HTG.`, 'RANGE');
-    // The buyer pays the real network cost of locking and releasing. A set LOCK_FEE_USDT replaces it.
+    // The buyer pays the real network cost of locking and releasing (a set LOCK_FEE_USDT replaces it), twice:
+    // one part pays this order, the other goes into the cover fund for sellers whose buyer does not pay.
     // It comes out of the USDT they get. It is not a flat fee, so a small resale can still profit.
-    let lockFee = evm.isFixed(config.lockFee) ? String(Number(config.lockFee)) : '0';
-    if (!evm.isFixed(config.lockFee) && !isMock()) lockFee = await evm.liveNetworkFee('lock');
-    if (Number(amt) <= Number(lockFee) * 2) throw bad(`Order is too small. The buyer lock fee is ${lockFee} ${ad.asset}.`, 'RANGE');
+    const bf = await cover.buyerFee();
+    const lockFee = bf.total, coverFee = bf.cover;
+    if (Number(amt) <= Number(lockFee) * 2) throw bad(`Order is too small. The buyer lock fee is ${Number(lockFee)} ${ad.asset}.`, 'RANGE');
 
     // Payment account the buyer will pay into.
     const accepted = ad.pay_types || [ad.pay_type];
@@ -106,6 +108,12 @@ export async function createOrder(user, { ad_id, amount, payment_method_id, pay_
 
     const buyer = buyerId === user.id ? user : owner;
     const seller = sellerId === user.id ? user : owner;
+    // A buyer who left too many orders unpaid cannot buy for a while.
+    const paused = cover.pausedUntil((await c.query('SELECT buyer_blocked_until FROM users WHERE id=$1', [buyerId])).rows[0]);
+    if (paused) {
+      if (buyerId !== user.id) throw conflict('This ad is not available.', 'AD_GONE');
+      throw forbidden(`You did not pay ${config.buyerStrikeMax} orders in ${config.buyerStrikeHours} hours. You can buy again at ${paused.toISOString().slice(0, 16).replace('T', ' ')} (UTC).`, 'BUYER_PAUSED');
+    }
     // Real chain: the released USDT lands on the buyer's own signed wallet (see escrow-evm buyerAddr).
     // The seller of a lock-on-match ad may connect later, when locking (sellerLock checks it).
     const matchAd = ad.side === 'SELL' && ad.lock_mode === 'MATCH';
@@ -172,9 +180,9 @@ export async function createOrder(user, { ad_id, amount, payment_method_id, pay_
     const ref = crypto.randomBytes(4).toString('hex').toUpperCase().slice(0, 6);
     const o = (await c.query(
       `INSERT INTO orders (ad_id, buyer_id, seller_id, asset, amount, price_htg, total_htg, fee_amount,
-                           payment_method_id, pay_reference, state_deadline, lock_fee, payout_where, fee_credit_used, biz_fee)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING id`,
-      [ad.id, buyerId, sellerId, ad.asset, amt, ad.price_htg, total, fee, pmId, ref, mins(lockMin), lockFeeAll, where || null, creditUsed, bizFee])).rows[0];
+                           payment_method_id, pay_reference, state_deadline, lock_fee, payout_where, fee_credit_used, biz_fee, cover_fee)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING id`,
+      [ad.id, buyerId, sellerId, ad.asset, amt, ad.price_htg, total, fee, pmId, ref, mins(lockMin), lockFeeAll, where || null, creditUsed, bizFee, coverFee])).rows[0];
 
     await reservations.use(c, ad.id, user.id, o.id);
     const newRemaining = (await c.query('SELECT ($1::numeric - $2::numeric)::text AS r', [ad.remaining, amt])).rows[0].r;
@@ -340,6 +348,7 @@ export async function buyerCancel(user, orderId) {
     }
     if (o.state !== 'AWAITING_PAYMENT') throw conflict('You can only cancel before you press "I paid".', 'STATE');
     await beginRefund(c, o, 'BUYER_CANCEL', user.id, 'Buyer cancelled');
+    await cover.noShow(c, o, 'You cancelled after the USDT was locked.');
     return true;
   }).then((refund) => refund && confirmRefund(orderId));
   return getOrderRaw(orderId);
@@ -399,6 +408,7 @@ export async function confirmRelease(orderId) {
       await notes.add(c, o.buyer_id, 'BIZ_FEE', `Your Entrepreneur month (${Number(o.biz_fee).toFixed(2)} USDT) was taken from this purchase. Thank you!`, 'order/' + o.id);
     }
     if (Number(toBuyer.f) > 0) await wallet.credit(c, config.platformUserId, o.asset, toBuyer.f);
+    await cover.collect(c, o);
     await c.query(`UPDATE escrow_txs SET status='CONFIRMED', tx_hash=$2, confirmed_at=now() WHERE order_id=$1 AND kind='RELEASE'`, [orderId, txHash]);
     const dest = o.payout_where ? ' It goes to: ' + o.payout_where + '.' : '';
     await setState(c, orderId, 'RELEASING', 'COMPLETED', { note: 'USDT released to the buyer.' + dest });
@@ -562,6 +572,13 @@ export async function runTimers() {
     }).catch((e) => console.error('timer lock', id, e.message));
   }
 
+  // 1b. Payment time almost over: remind the buyer once.
+  for (const { id, buyer_id } of (await q(
+    `UPDATE orders SET pay_reminded=true WHERE state='AWAITING_PAYMENT' AND NOT pay_reminded
+       AND state_deadline > now() AND state_deadline <= now() + make_interval(mins => $1) RETURNING id, buyer_id`, [config.payReminderMin])).rows) {
+    await notes.urgent(buyer_id, 'PAY_SOON', `Less than ${config.payReminderMin} minutes left to pay. Pay now and press "I have paid". After the time is up, do not pay: the order is cancelled.`, 'order/' + id);
+  }
+
   // 2. Buyer never paid: refund after the window + grace.
   for (const { id } of (await q(
     `SELECT id FROM orders WHERE state='AWAITING_PAYMENT'
@@ -571,6 +588,7 @@ export async function runTimers() {
         const o = await lockOrder(c, id);
         if (o.state !== 'AWAITING_PAYMENT') return;
         await beginRefund(c, o, 'PAY_TIMEOUT', null, 'Payment window ended');
+        await cover.noShow(c, o, 'You did not pay in time. The order is cancelled.');
       });
       await confirmRefund(id);
       done.refunded++;

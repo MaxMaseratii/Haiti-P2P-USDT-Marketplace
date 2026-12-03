@@ -11,6 +11,13 @@ export const config = {
   lockTimeoutMin: num('LOCK_TIMEOUT_MIN', 10),
   payWindowMin: num('PAY_WINDOW_MIN', 30),
   payGraceMin: num('PAY_GRACE_MIN', 10),
+  payReminderMin: num('PAY_REMINDER_MIN', 10),          // remind the buyer this many minutes before the payment time ends
+  // The buyer pays the network fee twice: one part pays this order, the other goes into the cover fund.
+  // When a buyer does not pay, the seller gets one network fee back from the cover fund (as fee credit).
+  coverFee: str('COVER_FEE', 'on') !== 'off',
+  buyerStrikeMax: num('BUYER_STRIKE_MAX', 3),          // unpaid orders in the window below that pause buying
+  buyerStrikeHours: num('BUYER_STRIKE_HOURS', 24),
+  buyerBanHours: num('BUYER_BAN_HOURS', 24),           // how long buying stays paused
   sellerReplyMin: num('SELLER_REPLY_MIN', 30),
   evidenceHours: num('EVIDENCE_HOURS', 24),
   feeRate: str('FEE_RATE', '0.005'),
@@ -70,7 +77,7 @@ export const config = {
   tokenUsdt: str('TOKEN_USDT', ''),
   tokenUsdc: str('TOKEN_USDC', ''),
   escrowNetwork: str('ESCROW_NETWORK', 'ARBITRUM'),
-  termsVersion: '2026-12-03',                          // bump when the terms change: everybody must accept again
+  termsVersion: '2026-12-03.2',                          // bump when the terms change: everybody must accept again
   disputeWaitMin: num('DISPUTE_WAIT_MIN', 20),        // after "I paid", wait this long before a dispute can open (payments can be slow)
   delayHoldMin: num('DELAY_HOLD_MIN', 120),           // "payment network delay": each press adds this much time
   delayMaxHours: num('DELAY_MAX_HOURS', 24),          // ...up to this long after "I paid"

@@ -1047,6 +1047,9 @@ function tickClock(v) {
   if (left < 0 && v.order.state === 'AWAITING_PAYMENT') {
     const g = Math.round((end + v.grace_min * 60000 - Date.now()) / 1000);
     txt = g > 0 ? `grace ${Math.floor(g / 60)}:${String(g % 60).padStart(2, '0')}` : 'refund soon';
+    // Time is up: the buyer must not pay any more. The server refuses "I have paid" too.
+    const pb = $('#paidbtn');
+    if (pb && g <= 0 && !pb.disabled) { pb.disabled = true; pb.textContent = t('Time is up. Do not pay.'); pb.classList.replace('good', 'danger'); }
   }
   el.textContent = txt;
 }
@@ -1186,8 +1189,9 @@ function guide(v) {
   if (r === 'STAFF') return { tone: '', title: 'Staff view', text: 'You are reading this order as staff.', actions: [] };
   if (buyer && s === 'AWAITING_PAYMENT') return { tone: 'go', title: `Pay ${money(o.total_htg)} HTG now`, steps: [
       `Open your ${v.payment ? (v.payment.bank_name || PAY_NAME[v.payment.type] || v.payment.type) : 'payment'} app or bank.`, `Send exactly ${money(o.total_htg)} HTG to the account below.`,
-      `Write the code ${o.pay_reference} in the payment note.`, 'Come back and press "I have paid".'],
-    actions: [h('button', { class: 'btn good', onclick: act(async () => { await api('POST', `/orders/${o.id}/paid`); route(); }) }, 'I have paid'),
+      `Write the code ${o.pay_reference} in the payment note.`, 'Come back and press "I have paid".',
+      t('Pay before the time is up. After that, do NOT pay: the order is cancelled and it counts against you.')],
+    actions: [h('button', { class: 'btn good', id: 'paidbtn', onclick: act(async () => { await api('POST', `/orders/${o.id}/paid`); route(); }) }, 'I have paid'),
       h('button', { class: 'btn alt', onclick: () => openCancelWindow(v) }, 'Cancel order')] };
   if (seller && s === 'AWAITING_PAYMENT') return { tone: 'wait', title: 'Waiting for the buyer to pay', text: `Your USDT is locked and safe. The buyer must send ${money(o.total_htg)} HTG to your account. Do not release anything yet.`, actions: [] };
   if (buyer && s === 'PAID_CLAIMED') return { tone: 'wait', title: 'Waiting for the seller to confirm', text: 'The seller is checking their account. When they confirm, the USDT comes to you. If they do not answer in time, a dispute opens by itself.', actions: [dispBtn] };
@@ -1208,6 +1212,9 @@ function guide(v) {
       go('withdraw'); } }, h('span', {}, 'Send it to'), h('span', { class: 'nt' }, ' ' + (addr ? short(addr) : o.payout_where))) : null;
     return { tone: 'done', title: buyer ? 'Done. The USDT is yours' : 'Done. Trade complete', text: buyer && o.payout_where ? t('The USDT is in your Ayiti P2P account. Press the button to send it where you asked.') : 'Thank you. Please rate the other person.', actions: send ? [send] : [], rate: true };
   }
+  if (s === 'REFUNDED' && o.no_pay_fault) return { tone: '', title: 'Order closed', text: buyer
+      ? t('You did not pay in time, or you cancelled after the USDT was locked. This counts against you: 3 times in 24 hours stops buying for 24 hours.')
+      : t('The buyer did not pay. Your USDT is back.') + (Number(o.cover_paid) > 0 ? ' ' + tf('You got {n} USDT fee credit for the network cost. It pays your next fee.', { n: usd2(o.cover_paid) }) : ''), actions: [] };
   if (s === 'REFUNDED') return { tone: '', title: 'Order closed', text: 'The USDT went back to the seller. No money moved.', actions: [] };
   if (s === 'CANCELLED_TIMEOUT' && o.no_lock_fault) return { tone: '', title: 'Order cancelled', text: buyer
       ? 'The seller did not lock the USDT in time. You paid nothing. You can leave a review so others know.'

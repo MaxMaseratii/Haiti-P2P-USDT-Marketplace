@@ -136,6 +136,12 @@ for (const sql of [
   'CREATE TABLE IF NOT EXISTS sanctions_names (source text NOT NULL, norm text NOT NULL, PRIMARY KEY (source, norm))',
   "CREATE INDEX IF NOT EXISTS sanctions_words ON sanctions_names USING gin (string_to_array(norm, ' '))",
   'CREATE TABLE IF NOT EXISTS sanctions_sources (source text PRIMARY KEY, label text, names int NOT NULL DEFAULT 0, ok_at timestamptz, error text, error_at timestamptz)',
+  // Buyers who do not pay: the cover fund, the seller's compensation and the buyer's pause.
+  'ALTER TABLE orders ADD COLUMN IF NOT EXISTS cover_fee numeric(18,6) NOT NULL DEFAULT 0', 'ALTER TABLE orders ADD COLUMN IF NOT EXISTS cover_paid numeric(18,6) NOT NULL DEFAULT 0',
+  'ALTER TABLE orders ADD COLUMN IF NOT EXISTS no_pay_fault boolean NOT NULL DEFAULT false', 'ALTER TABLE orders ADD COLUMN IF NOT EXISTS pay_reminded boolean NOT NULL DEFAULT false',
+  'ALTER TABLE users ADD COLUMN IF NOT EXISTS buyer_blocked_until timestamptz',
+  `CREATE TABLE IF NOT EXISTS cover_fund (id bigserial PRIMARY KEY, order_id uuid NOT NULL REFERENCES orders(id), kind text NOT NULL CHECK (kind IN ('IN','OUT')),
+     user_id uuid REFERENCES users(id), amount numeric(18,6) NOT NULL, created_at timestamptz NOT NULL DEFAULT now(), UNIQUE (order_id, kind))`,
   // Safety: the kinds of device each account logs in from (a new one sends an alert).
   'CREATE TABLE IF NOT EXISTS login_devices (user_id uuid NOT NULL REFERENCES users(id), device text NOT NULL, first_at timestamptz NOT NULL DEFAULT now(), last_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (user_id, device))',
   `CREATE TABLE IF NOT EXISTS notifications (id bigserial PRIMARY KEY, user_id uuid NOT NULL REFERENCES users(id), kind text NOT NULL,

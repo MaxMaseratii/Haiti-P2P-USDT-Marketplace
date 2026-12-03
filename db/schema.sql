@@ -506,3 +506,14 @@ CREATE INDEX sanctions_words ON sanctions_names USING gin (string_to_array(norm,
 CREATE TABLE sanctions_sources (source text PRIMARY KEY, label text, names int NOT NULL DEFAULT 0, ok_at timestamptz, error text, error_at timestamptz);
 -- Safety: the kinds of device each account logs in from (a new one sends an alert).
 CREATE TABLE login_devices (user_id uuid NOT NULL REFERENCES users(id), device text NOT NULL, first_at timestamptz NOT NULL DEFAULT now(), last_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (user_id, device));
+
+-- Buyers who do not pay. The buyer pays the network fee twice on a finished order: the extra part goes into the
+-- cover fund. When a buyer does not pay, the seller gets one network fee back from the fund (as fee credit),
+-- and too many unpaid orders pause the buyer.
+ALTER TABLE orders ADD COLUMN cover_fee numeric(18,6) NOT NULL DEFAULT 0;   -- the extra part the buyer pays into the cover fund
+ALTER TABLE orders ADD COLUMN cover_paid numeric(18,6) NOT NULL DEFAULT 0;  -- what the seller got from the fund when the buyer did not pay
+ALTER TABLE orders ADD COLUMN no_pay_fault boolean NOT NULL DEFAULT false;  -- the buyer did not pay (timeout or cancel after the lock)
+ALTER TABLE orders ADD COLUMN pay_reminded boolean NOT NULL DEFAULT false;
+ALTER TABLE users ADD COLUMN buyer_blocked_until timestamptz;
+CREATE TABLE cover_fund (id bigserial PRIMARY KEY, order_id uuid NOT NULL REFERENCES orders(id), kind text NOT NULL CHECK (kind IN ('IN','OUT')),
+  user_id uuid REFERENCES users(id), amount numeric(18,6) NOT NULL, created_at timestamptz NOT NULL DEFAULT now(), UNIQUE (order_id, kind));

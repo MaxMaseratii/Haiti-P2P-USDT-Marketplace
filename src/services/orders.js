@@ -79,8 +79,8 @@ export async function createOrder(user, { ad_id, amount, payment_method_id, pay_
       throw bad(`Order must be between ${ad.min_order_htg} and ${ad.max_order_htg} HTG.`, 'RANGE');
     // The buyer pays the real network cost of locking and releasing. A set LOCK_FEE_USDT replaces it.
     // It comes out of the USDT they get. It is not a flat fee, so a small resale can still profit.
-    let lockFee = Number(config.lockFee) > 0 ? String(config.lockFee) : '0';
-    if (!(Number(config.lockFee) > 0) && !isMock()) lockFee = await evm.liveNetworkFee('lock');
+    let lockFee = evm.isFixed(config.lockFee) ? String(Number(config.lockFee)) : '0';
+    if (!evm.isFixed(config.lockFee) && !isMock()) lockFee = await evm.liveNetworkFee('lock');
     if (Number(amt) <= Number(lockFee) * 2) throw bad(`Order is too small. The buyer lock fee is ${lockFee} ${ad.asset}.`, 'RANGE');
 
     // Payment account the buyer will pay into.

@@ -102,13 +102,15 @@ async function oneTxUsdt() {
   gasCache = { at: now, one: Number.isFinite(one) && one > 0 ? one : 0.01 };
   return gasCache.one;
 }
+// A fee set on the server (any number, 0 too) wins over the live network cost. Empty = live cost.
+export const isFixed = (v) => v != null && String(v).trim() !== '' && Number.isFinite(Number(v)) && Number(v) >= 0;
 function asCents(n) {
   const x = Math.ceil(Number(n) * 100 - 1e-8) / 100;
   return x.toFixed(2);
 }
 export async function liveNetworkFee(kind) {
   const fixed = kind === 'lock' ? config.lockFee : config.withdrawFee;
-  if (Number(fixed) > 0) return asCents(fixed);
+  if (isFixed(fixed)) return asCents(fixed);
   const txs = kind === 'lock' ? 2 : 1;
   const cap = kind === 'lock' ? 0.5 : 0.25;
   try {
@@ -248,10 +250,14 @@ export function verifyReleaseSig(order, sellerAddr, sig, deadline) {
 const W_TYPES = { Withdraw: [{ name: 'token', type: 'address' }, { name: 'amount', type: 'uint256' }, { name: 'to', type: 'address' },
   { name: 'maxFee', type: 'uint256' }, { name: 'nonce', type: 'uint256' }, { name: 'deadline', type: 'uint256' }] };
 const wDomain = () => ({ name: 'P2PEscrow', version: '1', chainId: config.evmChainId, verifyingContract: config.evmContract });
-async function checkWithdraw(asset, amount, to) {
+// The fee each withdraw was signed with, by wallet + nonce. The live cost can change between
+// signing and sending; sending must use the exact fee the person signed, or the signature fails.
+const signedFee = new Map();
+async function checkWithdraw(asset, amount, to, signedKey) {
   let dest; try { dest = ethers.getAddress(String(to || '').trim()); } catch { throw bad('Wallet address looks wrong.'); }
   if (!/^\d+(\.\d{1,6})?$/.test(String(amount)) || Number(amount) <= 0) throw bad('Amount must be a number above 0.');
-  const feeStr = await liveNetworkFee('withdraw');
+  const kept = signedKey && signedFee.get(signedKey);
+  const feeStr = kept && Date.now() - kept.at < 3600 * 1000 ? kept.fee : await liveNetworkFee('withdraw');
   const fee = units(feeStr);
   if (units(amount) <= fee) throw bad(`The amount must be more than the ${feeStr} ${asset} network fee.`);
   return { dest, fee, feeStr };
@@ -276,14 +282,18 @@ export async function withdrawPrep(userId, asset, amount, to, from) {
   const { dest, fee, feeStr } = await checkWithdraw(asset, amount, to);
   const user = await withdrawFrom(userId, asset, amount, from);
   const nonce = await base.nonces(user);
+  const now = Date.now();
+  for (const [k, v] of signedFee) if (now - v.at > 3600 * 1000) signedFee.delete(k);
+  signedFee.set(user.toLowerCase() + ':' + nonce.toString(), { fee: feeStr, at: now });
   const deadline = Math.floor(Date.now() / 1000) + 15 * 60;
   return { domain: wDomain(), types: W_TYPES, primaryType: 'Withdraw', fee: feeStr,
     value: { token: tokenOf(asset), amount: units(amount).toString(), to: dest, maxFee: fee.toString(), nonce: nonce.toString(), deadline } };
 }
 export async function relayWithdraw(userId, asset, amount, to, deadline, signature, from) {
   const { op, base } = get();
-  const { dest, fee, feeStr } = await checkWithdraw(asset, amount, to);
   const user = await withdrawFrom(userId, asset, amount, from);
+  const signedKey = user.toLowerCase() + ':' + (await base.nonces(user)).toString();
+  const { dest, fee, feeStr } = await checkWithdraw(asset, amount, to, signedKey);
   const now = Math.floor(Date.now() / 1000);
   if (!Number.isInteger(deadline) || deadline < now || deadline > now + 3600) throw bad('This withdraw request expired. Try again.');
   const free = (await q('SELECT available FROM wallet_balances WHERE user_id=$1 AND asset=$2', [userId, asset])).rows[0]?.available || '0';

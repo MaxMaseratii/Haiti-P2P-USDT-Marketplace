@@ -302,7 +302,9 @@ test('gasless withdraw: buyer signs in the app, app key pays gas, fee goes to th
   // someone else's signature is refused
   const wrong = await new ethers.Wallet(KEYS.seller).signTypedData(td.domain, td.types, td.value);
   assert.equal((await call('POST', '/wallet/withdraw-gasless', { asset: 'USDT', amount: '10', to, deadline: td.value.deadline, signature: wrong }, tk('buyer'))).status, 400);
+  config.withdrawFee = '0.30'; // the live cost moved after the person signed: the signed fee still wins
   const r = await ok('POST', '/wallet/withdraw-gasless', { asset: 'USDT', amount: '10', to, deadline: td.value.deadline, signature: sig }, tk('buyer'));
+  config.withdrawFee = '0.25';
   assert.equal(r.receive, '9.75');
   assert.equal(await usdt.balanceOf(to) - before, units(9.75));
   assert.equal(await provider.getBalance(addr('buyer')), ethBefore, 'buyer paid no gas');

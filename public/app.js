@@ -884,7 +884,7 @@ function takeAd(a) {
     other.textContent = `= ${usd2(u2)} ${a.asset}` + (htg && (htg < minH - 0.01 || htg > maxH + 0.01) ? `  ·  must be ${money(minH, 0)} – ${money(maxH, 0)} HTG` : '');
     other.classList.toggle('badtxt', !!htg && (htg < minH - 0.01 || htg > maxH + 0.01));
     // Who pays what: the buyer pays the lock fee, the seller pays the platform fee.
-    const sellFee = Math.trunc(u2 * Number(cfg.fee_rate || 0) * 1e6) / 1e6;
+    const sellFee = me && me.user && me.user.role === 'ADMIN' ? 0 : Math.trunc(u2 * Number(cfg.fee_rate || 0) * 1e6) / 1e6;
     feeLine.replaceChildren(!u2 ? '' : a.side === 'SELL'
       ? h('span', {}, h('b', {}, `You get: ${usd2(Math.max(0, u2 - LF))} ${a.asset}`), ' ', h('span', { class: 'mute' }, `(${usd2(u2)} − ${usd2(LF)} `, h('span', {}, 'Lock fee'), ')'))
       : h('span', {}, h('b', {}, `You lock: ${usd2(u2 + sellFee)} ${a.asset}`)));

@@ -84,7 +84,7 @@ export async function createAd(user, b) {
       pmIds2 = pmIds; types = [...new Set(pms.map((p) => p.type))];
     }
     if (!types.length || types.some((t) => !TYPES.includes(t))) throw bad('Pick how you get paid: MONCASH, NATCASH or BANK.');
-    const feeRate = config.feeRate;
+    const feeRate = user.role === 'ADMIN' ? '0' : config.feeRate;   // the owner pays no platform fee on his own ads
     const flat = sq ? sq.flat_usdt : sender ? config.diasporaFlat : '0';
     // SELL ads hold the seller's USDT now: amount + 0.5%. A Resevwa Goud send also holds its one flat fee (0.5 USDT).
     // Entrepreneurs see a new Resevwa Goud offer first, then everyone.

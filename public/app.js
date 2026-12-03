@@ -2203,7 +2203,7 @@ function growthBody(g) {
     slider('freq', 'Exchanges per person a year', 6, 24, 1, M.freq, (x) => x, 'Haitians in the US: about 16 a year.'),
     slider('take', 'Ayiti P2P keeps on a diaspora exchange', 0.5, 2, 0.05, M.take, (x) => x.toFixed(2) + '%', 'Today: 0.5% + the part kept from $100 = $100.'),
     slider('resell', 'USDT the Entrepreneurs resell in the app', 0, 100, 5, M.resell, (x) => x + '%', 'Each resale pays 0.5% again.'),
-    slider('cap', 'Volume one Entrepreneur handles a month', 5000, 100000, 5000, M.cap, (x) => usd(x), '$20,000 = about 7 exchanges of $100 a day.'),
+    slider('cap', 'Volume one Entrepreneur handles a month', 500, 30000, 500, M.cap, (x) => usd(x), '$3,000 = about one $100 exchange a day. Most people in Haiti cannot hold more gourdes than that.'),
     slider('agents', 'Entrepreneurs who are agents', 0, 100, 5, M.agents, (x) => x + '%', 'Agents pay $3 a month, others $2.'),
     slider('margin', 'Entrepreneur profit per dollar', 0.5, 5, 0.1, M.margin, (x) => x.toFixed(1) + '%', 'Buy about 138, resell 142, minus 0.5%.'));
   function chart() {

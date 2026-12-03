@@ -1011,7 +1011,8 @@ function termsGate() {
 function modal(title, body, actions) {
   const back = h('div', { class: 'modal-back' });
   const close = () => back.remove();
-  const box = h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true' }, h('h2', {}, title), body,
+  const box = h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true' },
+    h('button', { type: 'button', class: 'modal-x', 'aria-label': t('Close'), onclick: () => close() }, '×'), h('h2', {}, title), body,
     h('div', { class: 'modal-actions' }, actions.map((a) => h('button', { class: 'btn ' + (a.cls || 'alt'),
       onclick: act(async () => { if (a.run && (await a.run()) === false) return; close(); }) }, a.label))));
   back.addEventListener('click', (e) => { if (e.target === back) close(); });
@@ -1231,19 +1232,19 @@ function guide(v) {
     const lockBtn = h('button', { class: 'btn good', onclick: act(async () => { await api('POST', `/orders/${o.id}/lock`, await signOrder(o.id, 'lock')); toast('Locked. The buyer can pay now.'); route(); }) }, 'Lock it now');
     const tick = (done) => done ? h('b', { class: 'nt good-tick' }, '✓ ') : null;
     const bin = typeof RAMPS !== 'undefined' && RAMPS.find((r) => r.id === 'binance');
+    // Only what is left to do. Steps already done are not shown again.
     return { tone: 'go', title: `Lock ${v.lock_need} ${o.asset} now`, steps: [
         `A buyer wants ${usd(o.amount)} ${o.asset} from your ad.`,
-        [tick(linked), 'Connect Binance Wallet (or another wallet).'],
-        [tick(enough), 'No USDT yet? Buy it in Binance: it is the cheapest. Withdraw it on Arbitrum to your wallet.'],
-        `Deposit ${v.lock_need} ${o.asset} in your Ayiti P2P account. You have ${usd2(have)}.`,
-        'Press "Lock it now". The buyer pays only after it is locked.',
-        'If time runs out, the order is cancelled and it counts against you.'],
+        !linked ? 'Connect Binance Wallet (or another wallet).' : null,
+        linked && !enough ? tf('You need {n} {a} in your account. You have {h}. Add the rest, then lock.', { n: v.lock_need, a: o.asset, h: usd2(have) }) : null,
+        linked && enough ? t('Press "Lock it now" and confirm in your wallet. The buyer pays only after it is locked.') : null,
+        'If time runs out, the order is cancelled and it counts against you.'].filter(Boolean),
       actions: [
         !linked && typeof binanceSwitch === 'function' ? binanceSwitch(route) : null,
         !linked ? h('button', { class: 'btn alt', onclick: () => connectWallet(route) }, t('Connect another wallet')) : null,
+        linked && !enough ? h('button', { class: 'btn good', onclick: () => go('deposit') }, 'Deposit USDT') : null,
         linked && !enough && bin ? h('button', { class: 'btn binbtn', onclick: () => rampGo(bin) }, t('Buy USDT on Binance')) : null,
-        linked && !enough ? h('button', { class: 'btn alt', onclick: () => go('deposit') }, 'Deposit USDT') : null,
-        linked ? lockBtn : null].filter(Boolean) };
+        linked && enough ? lockBtn : null].filter(Boolean) };
   }
   if (s === 'ORDER_CREATED' && v.lock_mode === 'MATCH' && buyer) return { tone: 'wait', title: 'Waiting for the seller to lock the USDT', text: 'Do NOT pay yet. The seller must lock the USDT first. We will tell you (here and by message) the moment it is locked. If they do not lock in time, the order is cancelled and you can review them.',
     actions: [h('button', { class: 'btn alt', onclick: () => openCancelWindow(v) }, 'Cancel order')] };
@@ -1415,7 +1416,7 @@ async function eth(provider) {
   const p = provider || walletProvider();
   if (!p) { // a normal browser (Safari, Chrome): no wallet here. Show the one-tap way into Binance Wallet.
     if (typeof binanceOpen === 'function') binanceOpen();
-    throw new Error(t('This browser has no wallet. Open this page in Binance Wallet (the box that just opened).'));
+    throw new Error(t('This browser has no wallet. Follow the steps in the box to finish in Binance Wallet.'));
   }
   const [account] = await p.request({ method: 'eth_requestAccounts' });
   const want = '0x' + Number(cfg.chain.chain_id).toString(16);

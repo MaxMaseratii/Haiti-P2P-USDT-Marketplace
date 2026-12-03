@@ -265,8 +265,8 @@ async function sendView(app) {
         wrongBox.hidden = false;
         wrongBox.replaceChildren(
           h('p', {}, T3(`This browser has ${nm} ${shortAddr(acc)}. Your account uses ${mine}.`, `Navigatè sa a gen ${nm} ${shortAddr(acc)}. Kont ou a itilize ${mine}.`, `Ce navigateur a ${nm} ${shortAddr(acc)}. Votre compte utilise ${mine}.`)),
-          h('p', {}, h('b', {}, T3('Open this page on your phone, in Binance Wallet.', 'Louvri paj sa a sou telefòn ou, nan Binance Wallet.', 'Ouvrez cette page sur votre téléphone, dans Binance Wallet.'))),
-          h('button', { type: 'button', class: 'btn big-btn good', onclick: () => binanceOpen() }, T3('Open in Binance', 'Louvri nan Binance', 'Ouvrir dans Binance')));
+          h('p', {}, h('b', {}, T3('Do this step in Binance Wallet, on your phone.', 'Fè etap sa a nan Binance Wallet, sou telefòn ou.', 'Faites cette étape dans Binance Wallet, sur votre téléphone.'))),
+          h('button', { type: 'button', class: 'btn big-btn good', onclick: () => binanceOpen() }, T3('Finish in Binance Wallet', 'Fini nan Binance Wallet', 'Finir dans Binance Wallet')));
       };
       showWallet();
       // A code to scan: Binance fills the address by itself. No typing, no mistake.
@@ -277,7 +277,7 @@ async function sendView(app) {
       } catch (e) { /* no code: the address below still works */ }
       body.append(card(h('h2', {}, T3('Bring the USDT here', 'Mete USDT a isit', 'Mettez les USDT ici')),
         h('p', {}, T3('Bought in Binance Wallet? The USDT is already in your wallet. Just press the green button.', 'Ou achte nan Binance Wallet? USDT a deja nan wallet ou. Jis peze bouton vèt la.', 'Acheté dans Binance Wallet ? Les USDT sont déjà dans votre wallet. Appuyez sur le bouton vert.')),
-        status, inWallet ? wline : null, wrongBox, inWallet ? go2 : h('button', { type: 'button', class: 'btn big-btn good', onclick: () => binanceOpen() }, T3('Open in Binance to finish', 'Louvri nan Binance pou fini', 'Ouvrir dans Binance pour finir')),
+        status, inWallet ? wline : null, wrongBox, inWallet ? go2 : h('button', { type: 'button', class: 'btn big-btn good', onclick: () => binanceOpen() }, T3('Finish in Binance Wallet', 'Fini nan Binance Wallet', 'Finir dans Binance Wallet')),
         h('p', { class: 'mute small' }, T3('Your wallet asks you to confirm two times: allow, then confirm. The first time, your wallet gets a tiny bit of gas from us.',
           'Wallet ou ap mande w konfime de fwa: otorize, epi konfime. Premye fwa a, wallet ou jwenn yon ti gaz nan men nou.',
           'Votre wallet demande deux confirmations : autoriser, puis confirmer. La première fois, votre wallet reçoit un peu de gaz de notre part.')),

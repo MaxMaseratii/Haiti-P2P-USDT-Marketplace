@@ -245,6 +245,30 @@ async function sendView(app) {
         }
         toast(T3('Still on the way. Open this page again in a minute.', 'Li toujou sou wout. Louvri paj la ankò nan yon minit.', 'Toujours en route. Rouvrez la page dans une minute.'));
       });
+      // Which wallet is open here? Say it before the button. A wrong wallet is caught here, not after a red error.
+      const mine = (walletName(addr) || T3('Your wallet', 'Wallet ou', 'Votre wallet')) + ' ' + shortAddr(addr);
+      const wline = h('div', { class: 'swallet' });
+      const wrongBox = h('div', { class: 'swrong', hidden: true });
+      const showWallet = async () => {
+        let p = null;
+        try { p = walletProvider(); } catch (e) { p = binanceProvider(); }
+        if (!p) return;
+        let acc = null;
+        try { acc = ((await p.request({ method: 'eth_accounts' })) || [])[0] || null; } catch (e) { /* not connected yet */ }
+        const nm = p.isBinance || (window.binancew3w && p === window.binancew3w.ethereum) ? 'Binance Wallet' : p.isMetaMask ? 'MetaMask' : T3('Another wallet', 'Yon lòt wallet', 'Un autre wallet');
+        if (!acc) { wline.replaceChildren(T3('Wallet: ', 'Wallet: ', 'Wallet : '), h('b', {}, mine)); return; }
+        const linked = sameAddr(addr, acc) || (me.wallets || []).some((w) => sameAddr(w.addr, acc));
+        if (linked) { wline.className = 'swallet sq-pos'; wline.replaceChildren('✓ ', T3('Wallet: ', 'Wallet: ', 'Wallet : '), h('b', {}, (walletName(acc) || nm) + ' ' + shortAddr(acc))); return; }
+        wline.className = 'swallet warn-txt';
+        wline.replaceChildren('✗ ', T3('Wrong wallet', 'Move wallet', 'Mauvais wallet'));
+        go2.style.display = 'none';
+        wrongBox.hidden = false;
+        wrongBox.replaceChildren(
+          h('p', {}, T3(`This browser has ${nm} ${shortAddr(acc)}. Your account uses ${mine}.`, `Navigatè sa a gen ${nm} ${shortAddr(acc)}. Kont ou a itilize ${mine}.`, `Ce navigateur a ${nm} ${shortAddr(acc)}. Votre compte utilise ${mine}.`)),
+          h('p', {}, h('b', {}, T3('Open this page on your phone, in Binance Wallet.', 'Louvri paj sa a sou telefòn ou, nan Binance Wallet.', 'Ouvrez cette page sur votre téléphone, dans Binance Wallet.'))),
+          h('button', { type: 'button', class: 'btn big-btn good', onclick: () => binanceOpen() }, T3('Open in Binance', 'Louvri nan Binance', 'Ouvrir dans Binance')));
+      };
+      showWallet();
       // A code to scan: Binance fills the address by itself. No typing, no mistake.
       let qrBox = null;
       try { const qr = qrcode(0, 'M'); qr.addData(addr); qr.make();
@@ -253,11 +277,11 @@ async function sendView(app) {
       } catch (e) { /* no code: the address below still works */ }
       body.append(card(h('h2', {}, T3('Bring the USDT here', 'Mete USDT a isit', 'Mettez les USDT ici')),
         h('p', {}, T3('Bought in Binance Wallet? The USDT is already in your wallet. Just press the green button.', 'Ou achte nan Binance Wallet? USDT a deja nan wallet ou. Jis peze bouton vèt la.', 'Acheté dans Binance Wallet ? Les USDT sont déjà dans votre wallet. Appuyez sur le bouton vert.')),
-        status, inWallet ? go2 : h('button', { type: 'button', class: 'btn big-btn good', onclick: () => binanceOpen() }, T3('Open in Binance to finish', 'Louvri nan Binance pou fini', 'Ouvrir dans Binance pour finir')),
+        status, inWallet ? wline : null, wrongBox, inWallet ? go2 : h('button', { type: 'button', class: 'btn big-btn good', onclick: () => binanceOpen() }, T3('Open in Binance to finish', 'Louvri nan Binance pou fini', 'Ouvrir dans Binance pour finir')),
         h('p', { class: 'mute small' }, T3('Your wallet asks you to confirm two times: allow, then confirm. The first time, your wallet gets a tiny bit of gas from us.',
           'Wallet ou ap mande w konfime de fwa: otorize, epi konfime. Premye fwa a, wallet ou jwenn yon ti gaz nan men nou.',
           'Votre wallet demande deux confirmations : autoriser, puis confirmer. La première fois, votre wallet reçoit un peu de gaz de notre part.')),
-        h('details', { class: 'sexch' }, h('summary', {}, T3('My USDT is in Binance Exchange (not in the wallet)', 'USDT mwen nan Binance Exchange (pa nan wallet la)', 'Mes USDT sont sur Binance Exchange (pas dans le wallet)')),
+        h('details', { class: 'sexch' }, h('summary', {}, T3('Other ways: my USDT is in Binance Exchange', 'Lòt fason: USDT mwen nan Binance Exchange', 'Autres façons : mes USDT sont sur Binance Exchange')),
         h('ol', { class: 'wsteps' },
           h('li', {}, T3('In Binance, press ', 'Nan Binance, peze ', 'Dans Binance, appuyez sur '), h('b', {}, 'Assets → USDT → Withdraw'), '.'),
           h('li', {}, T3('Press the scan icon and scan this code. The address fills by itself.', 'Peze ikòn eskane a epi eskane kòd sa a. Adrès la antre poukont li.', 'Appuyez sur l\'icône scanner et scannez ce code. L\'adresse se remplit toute seule.'),

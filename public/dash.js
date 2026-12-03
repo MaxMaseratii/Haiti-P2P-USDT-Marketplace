@@ -896,23 +896,26 @@ function binanceAltLink(dappUrl) {
 // and brings the exchange in progress, so the person only presses the confirmations.
 async function binanceTarget() {
   const base = (cfg.site_url || location.origin).replace(/\/$/, '');
-  const qs = new URLSearchParams();
-  try { const r = await api('POST', '/auth/handoff'); if (r && r.code) qs.set('h', r.code); } catch (e) { /* staff, or offline: they log in there */ }
-  try { const s = localStorage.getItem('sendFlow'); if (s) qs.set('s', btoa(s)); } catch {}
-  const q = qs.toString();
-  return base + '/' + (q ? '?' + q : '') + '#bw';
+  // A plain address, no "?" and no "#": the Binance link format breaks on those. The server turns /bw/... into the connect page.
+  let code = '-', flow = '';
+  try { const r = await api('POST', '/auth/handoff'); if (r && r.code) code = r.code; } catch (e) { /* staff, or offline: they log in there */ }
+  try { const s = localStorage.getItem('sendFlow'); if (s) flow = btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); } catch {}
+  if (!/^[A-Za-z0-9_-]+$/.test(code)) code = '-';
+  return base + '/bw/' + code + (flow && flow.length < 1500 ? '/' + flow : '');
 }
 async function binanceOpen() {
   // The links are made before the window shows, so the tap itself opens the app (phones only open apps on a real tap).
   const url = await binanceTarget();
   return modal(t('Connect Binance Wallet'), h('div', { class: 'walletnote' },
     h('p', {}, t('One tap opens Ayiti P2P inside your Binance app, already logged in. There you press Connect and sign once. It is free.')),
-    h('a', { class: 'btn good big-btn', href: binanceWalletLink(url) }, t('Open in Binance')),
-    h('a', { class: 'linkbtn', href: binanceAltLink(url) }, t('It did not open? Try this other link')),
-    h('details', { class: 'bz-more' }, h('summary', {}, t('Do it by hand')),
-      h('ol', { class: 'steps' }, h('li', {}, t('Open the Binance app.')), h('li', {}, t('Tap Wallet at the top. Choose Web3 Wallet.')),
-        h('li', {}, t('Tap the search bar or the Browser icon.')), h('li', {}, t('Type ayitip2p.com and log in.')),
-        h('li', {}, t('Choose the Arbitrum network. Turn the switch on and sign.'))))),
+    // The Binance Wallet browser link first. (The older plain-webview link now only shows "press and hold the URL to copy".)
+    h('a', { class: 'btn good big-btn', href: binanceAltLink(url) }, t('Open in Binance')),
+    h('p', { class: 'mute small' }, t('Do you see a dark page that says "press and hold the URL to copy"? Go back and do it by hand, here:')),
+    h('div', { class: 'bz-more' }, h('b', {}, t('Do it by hand')),
+      h('ol', { class: 'steps' }, h('li', {}, t('Open the Binance app.')), h('li', {}, t('Tap Wallet at the bottom, then the Wallet tab at the top (not Exchange).')),
+        h('li', {}, t('Tap Discover (the browser) and tap the search bar.')), h('li', {}, t('Type ayitip2p.com, open it and log in.')),
+        h('li', {}, t('Press Connect my wallet and sign once. It is free.'))),
+      h('div', { class: 'addr' }, h('code', {}, 'ayitip2p.com'), copyBtn('ayitip2p.com')))),
     [{ label: t('Close') }]);
 }
 

@@ -1451,3 +1451,16 @@ test('option C (test mode): the seller approves every lock; no dispute = release
     assert.equal(r.state, 'CANCELLED_TIMEOUT'); assert.equal(r.no_lock_fault, true);
   } finally { config.optionC = 'auto'; }
 });
+
+test('"Open in Binance" plain link: /bw/<code>/<flow> sends the app browser to the connect page with the login code', async () => {
+  const flow = Buffer.from('{"step":"pay","n":"é+/"}').toString('base64');
+  const url64 = flow.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const r = await fetch(`${url}/bw/abc123/${url64}`, { redirect: 'manual' });
+  assert.equal(r.status, 302);
+  const loc = new URL(r.headers.get('location'), url);
+  assert.equal(loc.hash, '#bw'); assert.equal(loc.searchParams.get('h'), 'abc123');
+  assert.equal(Buffer.from(loc.searchParams.get('s'), 'base64').toString(), '{"step":"pay","n":"é+/"}');
+  const plain = await fetch(`${url}/bw/-`, { redirect: 'manual' });
+  assert.equal(plain.headers.get('location'), '/#bw');
+  assert.equal((await fetch(`${url}/bw/<script>`, { redirect: 'manual' })).headers.get('location'), '/#bw');
+});

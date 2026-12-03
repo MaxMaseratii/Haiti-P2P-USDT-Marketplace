@@ -14,6 +14,7 @@ export const config = {
   sellerReplyMin: num('SELLER_REPLY_MIN', 30),
   evidenceHours: num('EVIDENCE_HOURS', 24),
   feeRate: str('FEE_RATE', '0.005'),
+  personalBuyMax: Number(process.env.PERSONAL_BUY_MAX_USDT || 500), // biggest buy ad a person without an Entrepreneur account can post
   senderExtraPct: str('SENDER_EXTRA_PCT', '0'),       // Resevwa Goud: extra % the diaspora pays on top (e.g. 1 = $101 for $100). It all goes into a better price for the buyer.
   diasporaFlat: str('SENDER_FEE_USDT', '0.5'),         // Resevwa Goud: the one fee the sender sees, per send, any amount (the 0.5% sits inside the amount)
   senderPrice: Number(str('SENDER_PRICE_HTG', '135')),  // Resevwa Goud price for 1 USDT. It goes up only if the daily bank rate needs more.

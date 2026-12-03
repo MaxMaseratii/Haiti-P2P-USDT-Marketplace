@@ -7,7 +7,7 @@ import { bad, forbidden, notFound, conflict, HttpError } from '../errors.js';
 import * as wallet from './wallet.js';
 import { AWAY_COLS } from './reservations.js';
 import { requireAbout } from './limits.js';
-import { senderPrice, checkEntrepreneurPrice } from '../bands.js';
+import { senderPrice, checkEntrepreneurPrice, checkPersonalBuyPrice } from '../bands.js';
 import * as biz from './entrepreneur.js';
 import * as sendq from './send.js';
 
@@ -28,8 +28,14 @@ export async function createAd(user, b) {
   // NatCash / MonCash / bank, the app sets the price). Entrepreneurs: Vann and Achte ads on the public prices.
   const isBiz = biz.isEntrepreneur(user);
   if (isBiz) await biz.requireActive(user);
-  else if (side !== 'SELL') throw forbidden('Buy and sell ads are for Entrepreneur accounts. To get gourdes in Haiti, use Resevwa Goud.', 'ENTREPRENEUR_ONLY');
-  const sender = !isBiz;
+  // Without an Entrepreneur account: a Resevwa Goud offer (SELL), or one buy ad from Haiti (BUY, 140 to 145).
+  const personal = !isBiz && side === 'BUY';
+  if (personal) {
+    if (user.book === 'DIASPORA') throw forbidden('People outside Haiti use Resevwa Goud. To buy USDT, open an Entrepreneur account.', 'ENTREPRENEUR_ONLY');
+    const open = (await q(`SELECT 1 FROM ads WHERE user_id=$1 AND side='BUY' AND status <> 'CLOSED' LIMIT 1`, [user.id])).rowCount;
+    if (open) throw conflict('You already have a buy ad. Change it or close it first. To post more, open an Entrepreneur account.', 'ONE_BUY_AD');
+  }
+  const sender = !isBiz && side === 'SELL';
   const asset = b.asset || 'USDT';
   // SELL ads: NOW = the USDT is locked when the ad is posted. MATCH = post now, lock when a buyer orders.
   const lockMode = side === 'SELL' && b.lock_mode === 'MATCH' && !sender ? 'MATCH' : 'NOW';
@@ -50,8 +56,10 @@ export async function createAd(user, b) {
   // Ayiti P2P keeps, so the person pays exactly those dollars ($100 = $100). Old callers send an amount.
   const sq = sender && !blank0(b.usd) ? await sendq.quote(b.usd, user) : null;
   const price = sq ? String(sq.price) : sender ? String(senderPrice()) : num(b.price_htg, 'Price', 2, 1e6);
-  if (!sender) checkEntrepreneurPrice(side, price);
+  if (personal) checkPersonalBuyPrice(price);
+  else if (!sender) checkEntrepreneurPrice(side, price);
   const amount = sq ? sq.post_usdt : num(b.amount, 'Amount', 6, 1e7);
+  if (personal && Number(amount) > config.personalBuyMax) throw bad(`A buy ad can be up to ${config.personalBuyMax} USDT. For more, open an Entrepreneur account.`, 'RANGE');
   // Smallest and biggest order are optional: empty = from 500 HTG (or less for a tiny ad) up to the whole ad.
   const wholeHtg = Math.floor(Number(amount) * Number(price));
   const blank = (v) => v === undefined || v === null || String(v).trim() === '';
@@ -87,10 +95,10 @@ export async function createAd(user, b) {
     if (side === 'SELL' && lockMode === 'NOW') await wallet.lock(c, user.id, asset, reserve);
     const r = await c.query(
       `INSERT INTO ads (user_id, side, asset, price_htg, total_amount, remaining, min_order_htg, max_order_htg,
-                        pay_type, payment_method_id, fee_rate, flat_fee, reserved, pay_types, pay_methods, lock_mode, wallet_addr, allow_split, sender, public_at)
-       VALUES ($1,$2,$3,$4,$5,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18, now() + make_interval(mins => $19)) RETURNING *`,
+                        pay_type, payment_method_id, fee_rate, flat_fee, reserved, pay_types, pay_methods, lock_mode, wallet_addr, allow_split, sender, public_at, personal)
+       VALUES ($1,$2,$3,$4,$5,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18, now() + make_interval(mins => $19), $20) RETURNING *`,
       [user.id, side, asset, price, amount, minHtg, maxHtg, types[0], pmIds2 ? pmIds2[0] : null, feeRate, flat, reserve, types, pmIds2, lockMode,
-        side === 'SELL' && lockMode === 'NOW' ? user.wallet_addr || null : null, allowSplit, sender, look.minutes]);
+        side === 'SELL' && lockMode === 'NOW' ? user.wallet_addr || null : null, allowSplit, sender, look.minutes, personal]);
     if (sender && look.minutes > 0) await biz.announce(c, r.rows[0], look.minutes);
     const names = (await c.query(`SELECT ${PAY_NAMES('a')} FROM ads a WHERE a.id=$1`, [r.rows[0].id])).rows[0].pay_names;
     return { ...r.rows[0], pay_names: names, first_look_min: look.minutes };
@@ -118,6 +126,11 @@ export async function listAds({ side, asset, pay_type, min_htg, business } = {},
   if (min_htg && /^\d{1,12}(\.\d{1,2})?$/.test(String(min_htg))) add('a.max_order_htg >= ?', min_htg);
   if (business) where.push("u.business_status = 'APPROVED'"); // Commercial Sellers only
   // New Resevwa Goud offers: Entrepreneurs (account in good standing) see them first, then everyone.
+  // A person's buy ad is filled by Entrepreneurs: only they (and the owner) see it.
+  if (!biz.isEntrepreneur(viewer)) {
+    if (viewer?.id) { args.push(viewer.id); where.push(`(NOT a.personal OR a.user_id = $${args.length})`); }
+    else where.push('NOT a.personal');
+  }
   if (!(await biz.state(viewer || {})).active) {
     if (viewer?.id) { args.push(viewer.id); where.push(`(a.public_at <= now() OR a.user_id = $${args.length})`); }
     else where.push('a.public_at <= now()');
@@ -173,7 +186,8 @@ export async function updateAd(user, id, b) {
     const blank = (v) => v === undefined || v === null || String(v).trim() === '';
     const price = blank(b.price_htg) ? ad.price_htg : num(b.price_htg, 'Price', 2, 1e6);
     if (!blank(b.price_htg) && ad.sender && Number(b.price_htg) !== Number(ad.price_htg)) throw bad('A Resevwa Goud price is set by the app. Close this one and send again to get today\'s price.', 'SENDER_PRICE');
-    if (!blank(b.price_htg) && !ad.sender) checkEntrepreneurPrice(ad.side, price);
+    if (!blank(b.price_htg) && ad.personal) checkPersonalBuyPrice(price);
+    else if (!blank(b.price_htg) && !ad.sender) checkEntrepreneurPrice(ad.side, price);
     const fixedAmount = ad.side === 'SELL' && ad.lock_mode !== 'MATCH';
     let remaining = ad.remaining;
     if (!blank(b.amount) && Number(b.amount) !== Number(ad.remaining)) {

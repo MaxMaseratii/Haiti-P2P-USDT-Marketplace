@@ -127,6 +127,7 @@ CREATE TABLE ads (
   pay_methods     uuid[],                -- SELL ads: all the seller's accounts the buyer may pay into
   fee_rate        numeric(7,5) NOT NULL DEFAULT 0,
   flat_fee        numeric(18,6) NOT NULL DEFAULT 0, -- diaspora sends: 1 USDT once, inside the lock
+  personal        boolean NOT NULL DEFAULT false,   -- a buy ad from a person without an Entrepreneur account (140-145, Entrepreneurs fill it)
   reserved        numeric(18,6) NOT NULL DEFAULT 0 CHECK (reserved >= 0), -- SELL ads: USDT held for this ad
   status          ad_status NOT NULL DEFAULT 'ACTIVE',
   created_at      timestamptz NOT NULL DEFAULT now(),

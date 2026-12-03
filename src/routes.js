@@ -60,6 +60,7 @@ api.get('/config', wrap(async () => {
   link_fee: config.linkFeeUsdt,
   networks: Object.entries(NETWORKS).map(([k, v]) => ({ id: k, label: v.label, fee: v.fee, auto: k === config.escrowNetwork })),
   withdraw_fee: isMock() ? (config.withdrawFee || '0') : await evm.liveNetworkFee('withdraw'),
+  personal_buy_max: config.personalBuyMax,
   lock_fee: isMock() ? (config.lockFee || '0') : await evm.liveNetworkFee('lock'),
   bands: { diaspora: live.diaspora, public: live.public, bank: live.bank, swap: live.swap, sender: live.sender, business_month: config.businessMonth, agent_month: config.agentMonth },
   match_lock_min: config.matchLockMin,

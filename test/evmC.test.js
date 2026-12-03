@@ -130,7 +130,7 @@ after(async () => {
 
 const sign = async (oid, kind, who, token) => {
   const td = await ok('GET', `/orders/${oid}/typed-data/${kind}`, null, tk(token || who));
-  return { sig: await new ethers.Wallet(KEYS[who]).signTypedData(td.domain, td.types, td.value), deadline: td.deadline };
+  return { sig: await new ethers.Wallet(KEYS[who]).signTypedData(td.domain, td.types, td.value), deadline: td.deadline, pay_by: td.pay_by };
 };
 const later = async (sec) => { await srv.chain.request({ method: 'evm_increaseTime', params: [sec] }); await srv.chain.request({ method: 'evm_mine', params: [] }); };
 let adId;
@@ -208,5 +208,21 @@ test('option C: the buyer cancels before paying: the USDT goes back into the ad'
   assert.equal(await state(o.id), 'REFUNDED');
   assert.equal((await esc.orders(ethers.id(o.id))).status, 3n);
   assert.equal((Number(await chainResv('seller')) - Number(r0)).toFixed(2), '10.05');
+  assert.equal((await reconcile()).ok, true);
+});
+
+test('option C: the buyer says "I paid" straight on the chain: the app follows and warns the seller; a release from the seller wallet finishes it', { skip: SKIP }, async () => {
+  const o = await ok('POST', '/orders', { ad_id: adId, amount: '5' }, tk('buyer'));
+  await ok('POST', `/orders/${o.id}/lock`, await sign(o.id, 'lock', 'seller'), tk('seller'));
+  await (await esc.connect(W.buyer).claim(ethers.id(o.id))).wait();   // no app involved
+  await tick();
+  const row = (await pool.query('SELECT state, claimed_chain, auto_release_at FROM orders WHERE id=$1', [o.id])).rows[0];
+  assert.equal(row.state, 'PAID_CLAIMED'); assert.equal(row.claimed_chain, true);
+  const lk = await esc.orders(ethers.id(o.id));
+  assert.equal(+new Date(row.auto_release_at), (Number(lk.claimedAt) + 12 * 3600) * 1000, 'the release time the chain uses');
+  assert.equal((await pool.query(`SELECT count(*)::int n FROM notifications WHERE user_id=$1 AND kind='PAID' AND link=$2`, [id('seller'), 'order/' + o.id])).rows[0].n, 1, 'the seller is told');
+  await (await esc.connect(W.seller).release(ethers.id(o.id))).wait();  // straight from the seller wallet
+  await tick();
+  assert.equal(await state(o.id), 'COMPLETED');
   assert.equal((await reconcile()).ok, true);
 });

@@ -143,7 +143,7 @@ for (const sql of [
   'ALTER TABLE orders ADD COLUMN IF NOT EXISTS claim_deadline bigint',
   'ALTER TABLE orders ADD COLUMN IF NOT EXISTS claimed_chain boolean NOT NULL DEFAULT false',
   'ALTER TABLE orders ADD COLUMN IF NOT EXISTS auto_release_at timestamptz',
-  'ALTER TABLE orders ADD COLUMN IF NOT EXISTS release_by text',
+  'ALTER TABLE orders ADD COLUMN IF NOT EXISTS release_by text', 'ALTER TABLE orders ADD COLUMN IF NOT EXISTS lock_pay_by bigint',
   // Buyers who do not pay: the cover fund, the seller's compensation and the buyer's pause.
   'ALTER TABLE orders ADD COLUMN IF NOT EXISTS cover_fee numeric(18,6) NOT NULL DEFAULT 0', 'ALTER TABLE orders ADD COLUMN IF NOT EXISTS cover_paid numeric(18,6) NOT NULL DEFAULT 0',
   'ALTER TABLE orders ADD COLUMN IF NOT EXISTS no_pay_fault boolean NOT NULL DEFAULT false', 'ALTER TABLE orders ADD COLUMN IF NOT EXISTS pay_reminded boolean NOT NULL DEFAULT false',

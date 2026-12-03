@@ -230,7 +230,7 @@ export async function createOrder(user, { ad_id, amount, payment_method_id, pay_
 
 // The seller presses "Lock now": a lock-on-match ad (after a deposit, or to retry), or, with Option C, any order:
 // the seller signs this exact lock in their own wallet and the app only sends it.
-export async function sellerLock(user, orderId, { sig, deadline } = {}) {
+export async function sellerLock(user, orderId, { sig, deadline, pay_by } = {}) {
   const o = await getOrderRaw(orderId);
   if (!o || o.seller_id !== user.id) throw notFound('Order not found.');
   if (o.state !== 'ORDER_CREATED') throw conflict('This order is already locked or closed.', 'STATE');
@@ -249,10 +249,14 @@ export async function sellerLock(user, orderId, { sig, deadline } = {}) {
     if (isMock()) await q(`UPDATE orders SET lock_sig='mock', lock_deadline=$2 WHERE id=$1`, [orderId, Math.floor(Date.now() / 1000) + 3600]);
     else {
       if (!sig) throw bad('Approve the lock in your wallet.', 'SIG');
-      const { who, plan } = await evm.verifyOrderSig(o, 'lock', sig, Number(deadline));
+      // The pay-by time must leave the buyer the whole pay time (it came from our own typed data a moment ago).
+      const payBy = Number(pay_by), now = await evm.chainNow();
+      if (!Number.isInteger(payBy) || payBy < now + (config.payGraceMin + config.claimBufferMin + 5) * 60 || payBy > now + 6 * 3600)
+        throw bad('This approval is too old. Press again.', 'SIG');
+      const { who, plan } = await evm.verifyOrderSig(o, 'lock', sig, Number(deadline), payBy);
       if (who.toLowerCase() !== plan.signer.toLowerCase())
         throw bad(`Sign with the wallet that holds the ${o.asset}: ${plan.signer.slice(0, 6)}…${plan.signer.slice(-4)}.`, 'SIG');
-      await q('UPDATE orders SET lock_sig=$2, lock_deadline=$3, seller_addr=$4 WHERE id=$1', [orderId, sig, Number(deadline), plan.signer]);
+      await q('UPDATE orders SET lock_sig=$2, lock_deadline=$3, seller_addr=$4, lock_pay_by=$5 WHERE id=$1', [orderId, sig, Number(deadline), plan.signer, payBy]);
     }
   }
   await confirmLock(orderId);
@@ -292,7 +296,9 @@ export async function confirmLock(orderId) {
       }
     }
     await c.query(`UPDATE escrow_txs SET status='CONFIRMED', tx_hash=$2, confirmed_at=now() WHERE order_id=$1 AND kind='LOCK'`, [orderId, txHash]);
-    await setState(c, orderId, 'ORDER_CREATED', 'AWAITING_PAYMENT', { note: 'USDT locked', set: { state_deadline: mins(config.payWindowMin) } });
+    // Option C on a chain: the buyer's pay time ends before the chain's pay-by time (grace + time to reach the chain).
+    const payEnd = o.lock_pay_by ? new Date(Number(o.lock_pay_by) * 1000 - (config.payGraceMin + config.claimBufferMin) * 60000) : mins(config.payWindowMin);
+    await setState(c, orderId, 'ORDER_CREATED', 'AWAITING_PAYMENT', { note: 'USDT locked', set: { state_deadline: payEnd } });
     if (ad.side === 'SELL' && ad.lock_mode === 'MATCH') {
       await notes.add(c, o.buyer_id, 'LOCKED', `The amount is available and on hold. Please send the gourdes by NatCash, MonCash or bank, the method on this order. Then confirm that you sent it. A photo of the receipt is optional.`, 'order/' + o.id);
       await c.query(`INSERT INTO chat_messages (order_id, sender_id, body) VALUES ($1,NULL,$2)`, [o.id, `The ${o.asset} is on hold. Buyer: send the gourdes now, then confirm you sent them.`]);
@@ -633,9 +639,11 @@ export async function runTimers() {
   }
 
   // 2. Buyer never paid: refund after the window + grace.
+  // Option C on a chain: wait until the chain's pay-by time has passed, so no late "I paid" can still arrive.
   for (const { id } of (await q(
     `SELECT id FROM orders WHERE state='AWAITING_PAYMENT'
-       AND state_deadline + make_interval(mins => $1) < now()`, [config.payGraceMin])).rows) {
+       AND CASE WHEN lock_pay_by IS NOT NULL THEN to_timestamp(lock_pay_by + 60) < now()
+                ELSE state_deadline + make_interval(mins => $1) < now() END`, [config.payGraceMin])).rows) {
     try {
       await tx(async (c) => {
         const o = await lockOrder(c, id);
@@ -651,13 +659,18 @@ export async function runTimers() {
   // 3. Seller silent after "I paid": open a dispute. Never auto-release.
   //    While MonCash / NatCash / banks have a known problem, wait instead (nobody is punished for the provider's problem).
   const down = new Set((await providers.alerts()).map((a) => a.provider));
+  if (evm.optionC() && !isMock()) {
+    try { Object.assign(done, await syncFromChain()); } catch (e) { console.error('chain sync', e.message); }
+  }
   if (evm.optionC()) {
     // Option C: "I paid" not on the chain yet (the first send failed): send it again.
     for (const o of (await q(`SELECT * FROM orders WHERE state='PAID_CLAIMED' AND claim_sig IS NOT NULL AND NOT claimed_chain`)).rows) {
       try { await escrow.claimed(o); await q('UPDATE orders SET claimed_chain=true WHERE id=$1', [o.id]); } catch (e) { console.error('claim retry', o.id, e.message); }
     }
     // The release time passed and nobody opened a dispute: the USDT goes to the buyer.
-    for (const { id } of (await q(`SELECT id FROM orders WHERE state='PAID_CLAIMED' AND claimed_chain AND auto_release_at < now()`)).rows) {
+    // On a chain its own clock decides (finish() would fail before that).
+    const cnow = isMock() ? Date.now() / 1000 : await evm.chainNow();
+    for (const { id } of (await q(`SELECT id FROM orders WHERE state='PAID_CLAIMED' AND claimed_chain AND auto_release_at < to_timestamp($1)`, [cnow])).rows) {
       try {
         await tx(async (c) => {
           const o = await lockOrder(c, id);
@@ -690,6 +703,45 @@ export async function runTimers() {
   return done;
 }
 
+
+// ---------- Option C: keep the database in step with the chain ----------
+// People can act straight on the chain, without the app: the buyer can say "I paid", either side can open a dispute,
+// the seller can release or (after the pay-by time) take the money back. The chain decides; the app follows it and tells people.
+export async function syncFromChain() {
+  const out = { chainClaimed: 0, chainDisputed: 0, chainReleased: 0, chainRefunded: 0 };
+  const rows = (await q(`SELECT * FROM orders WHERE state IN ('AWAITING_PAYMENT','PAID_CLAIMED','DISPUTED') AND lock_sig IS NOT NULL`)).rows;
+  for (const o of rows) {
+    let ch; try { ch = await evm.chainView(o); } catch (e) { console.error('chain read', o.id, e.message); continue; }
+    const releaseAt = ch.claimedAt ? new Date((ch.claimedAt + evm.releaseWindowSec()) * 1000) : null;
+    try {
+      if (ch.status === 2) {                      // released on the chain (by the seller's own wallet)
+        await tx(async (c) => { const x = await lockOrder(c, o.id); if (['PAID_CLAIMED', 'DISPUTED'].includes(x.state)) await beginRelease(c, x, null, 'Released on the chain'); });
+        await confirmRelease(o.id); out.chainReleased++;
+      } else if (ch.status === 3) {               // refunded on the chain (seller after the pay-by time, or the dispute firm)
+        await tx(async (c) => { const x = await lockOrder(c, o.id); if (['AWAITING_PAYMENT', 'DISPUTED'].includes(x.state)) await beginRefund(c, x, x.state === 'DISPUTED' ? 'DISPUTE_SELLER_WINS' : 'PAY_TIMEOUT', null, 'Returned to the seller on the chain'); });
+        await confirmRefund(o.id); out.chainRefunded++;
+      } else if (ch.status === 1 && ch.claimedAt) {
+        await tx(async (c) => {
+          const x = await lockOrder(c, o.id);
+          if (x.state === 'AWAITING_PAYMENT') {
+            await setState(c, o.id, 'AWAITING_PAYMENT', 'PAID_CLAIMED', { note: 'Buyer said "I paid" on the chain',
+              set: { paid_at: new Date(ch.claimedAt * 1000), claimed_chain: true, auto_release_at: releaseAt, state_deadline: releaseAt } });
+            await notes.add(c, x.seller_id, 'PAID', `The buyer says the gourdes were sent. Check NatCash, MonCash or the bank, then release. If the money did not arrive, open a dispute before ${releaseAt.toISOString().slice(0, 16).replace('T', ' ')} (UTC): after that the USDT goes to the buyer by itself.`, 'order/' + o.id);
+            out.chainClaimed++;
+          } else if (x.state === 'PAID_CLAIMED' && (!x.claimed_chain || +new Date(x.auto_release_at) !== +releaseAt)) {
+            // The release time the chain really uses.
+            await c.query('UPDATE orders SET claimed_chain=true, auto_release_at=$2, state_deadline=$2 WHERE id=$1', [o.id, releaseAt]);
+          }
+          if (ch.disputed && (await lockOrder(c, o.id)).state === 'PAID_CLAIMED') {
+            await createDispute(c, await lockOrder(c, o.id), null, 'A dispute was opened on the chain');
+            out.chainDisputed++;
+          }
+        });
+      }
+    } catch (e) { console.error('chain sync', o.id, e.message); }
+  }
+  return out;
+}
 
 // ---------- seller: "I will check within X minutes" ----------
 export const ETA_MINS = [5, 10, 15, 30, 60];

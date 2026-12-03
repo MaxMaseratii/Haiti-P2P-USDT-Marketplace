@@ -395,11 +395,14 @@ api.get('/orders/:id/typed-data/:kind', wrap(async (req) => {
   if (kind === 'lock' && o.seller_id !== req.user.id) throw forbidden('Only the seller locks.');
   if (kind === 'claim' && o.buyer_id !== req.user.id) throw forbidden('Only the buyer says "I paid".');
   // Long enough for the app to send it again if the network is busy.
-  const deadline = Math.floor(Date.now() / 1000) + (kind === 'lock' ? 3 * 86400 : 7 * 86400);
-  const t = await evm.orderTypedData(o, kind, deadline);
+  const now = await evm.chainNow();   // the chain's clock judges these times
+  const deadline = now + (kind === 'lock' ? 3 * 86400 : 7 * 86400);
+  // Lock: the buyer may say "I paid" until the pay time ends, plus the grace time, plus a little time to reach the chain.
+  const payBy = kind === 'lock' ? now + (config.payWindowMin + config.payGraceMin + config.claimBufferMin + 10) * 60 : undefined;
+  const t = await evm.orderTypedData(o, kind, deadline, payBy);
   const signer = kind === 'lock' ? t.signer : kind === 'claim' ? o.buyer_addr : (o.seller_id === req.user.id ? o.seller_addr : o.buyer_addr);
   const name = signer ? (await q('SELECT name FROM user_wallets WHERE lower(addr)=lower($1)', [signer])).rows[0]?.name || null : null;
-  return { domain: t.domain, types: t.types, primaryType: t.primaryType, value: t.value, deadline, signer, signer_name: name };
+  return { domain: t.domain, types: t.types, primaryType: t.primaryType, value: t.value, deadline, pay_by: payBy, signer, signer_name: name };
 }));
 api.get('/orders/:id/release-typed-data', wrap(async (req) => {
   if (isMock()) throw bad('Only needed on a real chain.');

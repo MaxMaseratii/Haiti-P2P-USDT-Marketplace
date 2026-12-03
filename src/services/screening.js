@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import { config } from '../config.js';
 import { normName } from './names.js';
+import { screenOne } from './sanctions.js';
 
 let cache = null;
 function sanctions() {
@@ -15,11 +16,11 @@ function sanctions() {
 export const reloadSanctions = () => { cache = null; };
 
 // Checks a name against the local list. A hit freezes the account for staff review.
-// This is a simple exact-name check. Replace with a screening vendor before going live.
+// Then checks the official lists downloaded every day (services/sanctions.js).
 export async function screenUser(c, userId, fullName) {
   const n = normName(fullName);
   const hit = sanctions().find((s) => s.norm === n);
-  if (!hit) return false;
+  if (!hit) return screenOne(c, userId, fullName); // the official UN, US, UK and Canada lists
   await c.query('INSERT INTO screening_hits (user_id, list_name, matched_name) VALUES ($1,$2,$3)', [userId, 'local-list', hit.raw]);
   await c.query('UPDATE users SET banned = true WHERE id=$1', [userId]);
   return true;

@@ -1215,6 +1215,7 @@
     "You will pay {n} gourdes.": ["W ap peye {n} goud.", "Vous paierez {n} gourdes."],
     "Up to {n} USDT.": ["Jiska {n} USDT.", "Jusqu'à {n} USDT."],
     "From {lo} to {hi} gourdes.": ["Soti {lo} rive {hi} goud.", "De {lo} à {hi} gourdes."],
+    "Ayiti P2P never calls or messages you to ask for a code or to unlock. The only site is ayitip2p.com.": ["Ayiti P2P pap janm rele w ni ekri w pou mande w yon kòd oswa pou di w debloke. Sèl sit la se ayitip2p.com.", "Ayiti P2P ne vous appelle ni ne vous écrit jamais pour demander un code ou pour débloquer. Le seul site est ayitip2p.com."],
     'Open Affiliate': ['Louvri Afilye', 'Ouvrir Affilié'],
     'Invite friends. You earn on their first order. Withdraw from 25 USDT.': ['Envite zanmi. Ou touche sou premye lòd yo. Retire depi 25 USDT.', 'Invitez des amis. Vous gagnez sur leur première commande. Retrait dès 25 USDT.'],
     'Open the phone camera': ['Ouvri kamera telefòn nan', 'Ouvrir la caméra du téléphone'],

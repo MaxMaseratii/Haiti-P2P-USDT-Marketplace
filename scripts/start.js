@@ -132,6 +132,11 @@ for (const sql of [
   'ALTER TABLE ads ADD COLUMN IF NOT EXISTS flat_fee numeric(18,6) NOT NULL DEFAULT 0',
   // A buy ad from a person without an Entrepreneur account: 140 to 145, one at a time, filled by Entrepreneurs.
   'ALTER TABLE ads ADD COLUMN IF NOT EXISTS personal boolean NOT NULL DEFAULT false',
+  // Official sanctions lists (UN, OFAC, UK, Canada), refreshed every day.
+  'CREATE TABLE IF NOT EXISTS sanctions_names (source text NOT NULL, norm text NOT NULL, PRIMARY KEY (source, norm))',
+  'CREATE TABLE IF NOT EXISTS sanctions_sources (source text PRIMARY KEY, label text, names int NOT NULL DEFAULT 0, ok_at timestamptz, error text, error_at timestamptz)',
+  // Safety: the kinds of device each account logs in from (a new one sends an alert).
+  'CREATE TABLE IF NOT EXISTS login_devices (user_id uuid NOT NULL REFERENCES users(id), device text NOT NULL, first_at timestamptz NOT NULL DEFAULT now(), last_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (user_id, device))',
   `CREATE TABLE IF NOT EXISTS notifications (id bigserial PRIMARY KEY, user_id uuid NOT NULL REFERENCES users(id), kind text NOT NULL,
      body text NOT NULL, link text, created_at timestamptz NOT NULL DEFAULT now())`,
   'CREATE INDEX IF NOT EXISTS notifications_user ON notifications (user_id, created_at DESC)',

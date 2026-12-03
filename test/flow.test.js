@@ -1271,3 +1271,34 @@ test('owner insights: page events are saved, the dashboard adds them up, nudges 
   const again = await ok('POST', '/admin/nudge', { group: 'no_id' }, tk('admin'));
   assert.equal(again.sent, 0, 'not twice in 3 days'); assert.ok(g);
 });
+
+test('sanctions: a person on an official list is frozen at sign-up and sent to the review queue; a near name is not', async () => {
+  const s = await import('../src/services/sanctions.js');
+  await pool.query("INSERT INTO sanctions_names (source, norm) VALUES ('UN', 'cherizier jimmy'), ('OFAC', 'barbecue jimmy') ON CONFLICT DO NOTHING");
+  s.resetIndex();
+  await signup('sx1', '+50937008901', 'Jimmy Jean Cherizier');
+  const u = (await pool.query("SELECT id, banned FROM users WHERE phone='+50937008901'")).rows[0];
+  assert.equal(u.banned, true, 'a listed name is frozen');
+  const hit = (await pool.query('SELECT list_name, matched_name FROM screening_hits WHERE user_id=$1', [u.id])).rows[0];
+  assert.equal(hit.list_name, 'UN');
+  await signup('sx2', '+50937008902', 'Jimmy Joseph');
+  assert.equal((await pool.query("SELECT banned FROM users WHERE phone='+50937008902'")).rows[0].banned, false, 'a different person is not touched');
+  // a daily re-check does not freeze a match staff already cleared
+  await pool.query('UPDATE screening_hits SET resolved=true WHERE user_id=$1', [u.id]);
+  await pool.query('UPDATE users SET banned=false WHERE id=$1', [u.id]);
+  const r = await s.rescreenAll();
+  assert.ok(r.checked >= 2);
+  assert.equal((await pool.query('SELECT banned FROM users WHERE id=$1', [u.id])).rows[0].banned, false, 'cleared by staff stays cleared');
+  await pool.query('DELETE FROM sanctions_names'); s.resetIndex();
+});
+
+test('a login from a new kind of device sends an alert; the same device again does not', async () => {
+  await signup('dv1', '+50937008911', 'Device Person');
+  const login = (ua) => fetch(url + '/api/auth/login', { method: 'POST', headers: { 'content-type': 'application/json', 'user-agent': ua }, body: JSON.stringify({ phone: '+50937008911', code: '000000' }) });
+  const count = async () => (await pool.query("SELECT COUNT(*)::int n FROM notifications WHERE user_id=$1 AND kind='NEW_DEVICE'", [U.dv1.id])).rows[0].n;
+  const iphone = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Version/17.0 Mobile/15E148 Safari/604.1';
+  assert.equal((await login(iphone)).status, 200);
+  assert.equal(await count(), 1, 'new device: alert');
+  assert.equal((await login(iphone)).status, 200);
+  assert.equal(await count(), 1, 'same device: no new alert');
+});

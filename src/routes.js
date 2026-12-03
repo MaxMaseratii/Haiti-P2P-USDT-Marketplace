@@ -117,6 +117,7 @@ api.post('/auth/signup', wrap(async (req) => {
   // Email codes: the email that got the code becomes the account's email.
   const u = await users.signup({ phone, full_name, email: proof?.email || null, accept_terms: true, ref: req.body?.ref, country: req.body?.country });
   if (password) await pw.set(u.id, password);
+  await deviceCheck(u, req);
   return { token: makeToken(u.id), user: users.publicUser({ ...u, pw_hash: password ? 'x' : null }) };
 }));
 
@@ -141,8 +142,27 @@ api.post('/auth/login', wrap(async (req) => {
   if (!u) throw new HttpError(404, 'No account with this phone yet. Create a free account first.', 'NO_ACCOUNT');
   if (u.closed_at) throw forbidden('This account is closed.', 'CLOSED');
   if (u.banned) throw forbidden('Account is frozen or banned.');
+  await deviceCheck(u, req);
   return { token: makeToken(u.id), user: users.publicUser(u) };
 }));
+
+// A login from a new kind of device (another phone, computer or browser) sends an alert by SMS/email and
+// in the bell, so a stolen account is noticed fast. The first device of an account is just remembered.
+function deviceName(req) {
+  const ua = String(req.headers['user-agent'] || '');
+  const os = /iPhone|iPad/.test(ua) ? 'iPhone' : /Android/.test(ua) ? 'Android' : /Windows/.test(ua) ? 'Windows' : /Mac OS X|Macintosh/.test(ua) ? 'Mac' : /Linux/.test(ua) ? 'Linux' : 'Other';
+  const br = /Edg\//.test(ua) ? 'Edge' : /OPR\/|Opera/.test(ua) ? 'Opera' : /SamsungBrowser/.test(ua) ? 'Samsung' : /Chrome\//.test(ua) ? 'Chrome' : /Firefox\//.test(ua) ? 'Firefox' : /Safari\//.test(ua) ? 'Safari' : 'App';
+  return os + ' · ' + br;
+}
+async function deviceCheck(u, req) {
+  try {
+    const dev = deviceName(req);
+    const known = (await q('SELECT device FROM login_devices WHERE user_id=$1', [u.id])).rows.map((r) => r.device);
+    await q(`INSERT INTO login_devices (user_id, device) VALUES ($1,$2) ON CONFLICT (user_id, device) DO UPDATE SET last_at=now()`, [u.id, dev]);
+    if (known.length && !known.includes(dev))
+      await notes.urgent(u.id, 'NEW_DEVICE', `New login on ${dev}. If this was not you, change your password now and write to support. We never ask for your code.`, 'profile');
+  } catch (e) { console.error('device check', e.message); }
+}
 
 // Forgot the password: the email code proves it is you, then the new password is saved and you are logged in.
 api.post('/auth/reset-password', otp.ipLimit, wrap(async (req) => {
@@ -155,6 +175,7 @@ api.post('/auth/reset-password', otp.ipLimit, wrap(async (req) => {
   if (u.closed_at) throw forbidden('This account is closed.', 'CLOSED');
   if (u.banned) throw forbidden('Account is frozen or banned.');
   await pw.set(u.id, password);
+  await deviceCheck(u, req);
   return { token: makeToken(u.id), user: users.publicUser({ ...u, pw_hash: 'x' }) };
 }));
 
@@ -463,6 +484,12 @@ admin.post('/screening-hits/:id/resolve', wrap(async (req) => {
   });
   return { ok: true };
 }));
+// Sanctions lists: what was downloaded, when, and any error; "refresh now" downloads and re-checks everyone.
+admin.get('/sanctions', wrap(async () => {
+  const s = await import('./services/sanctions.js');
+  return { sources: await s.status(), open_hits: (await q('SELECT COUNT(*)::int n FROM screening_hits WHERE NOT resolved')).rows[0].n };
+}));
+admin.post('/sanctions/refresh', wrap(async () => { const s = await import('./services/sanctions.js'); return (await s.dailyTick(true)) || { busy: true }; }));
 admin.get('/reconcile', wrap(async () => (isMock() ? { mock: true } : evm.reconcile())));
 admin.get('/chain-status', wrap(async () => (isMock() ? { mock: true } : evm.chainStatus())));
 // ---- owner dashboard (maxmaserati.com/admin) ----

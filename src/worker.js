@@ -3,6 +3,7 @@ import { runTimers } from './services/orders.js';
 import { runQueue, selfTest } from './services/idcheck.js';
 import { sendAdAlerts } from './services/notes.js';
 import * as reservations from './services/reservations.js';
+import * as sanctions from './services/sanctions.js';
 
 let busy = false;
 export function startWorker() {
@@ -32,5 +33,14 @@ export function startWorker() {
   if (process.env.IDCHECK !== 'off') setTimeout(() => { idBusy = true; selfTest().finally(() => { idBusy = false; }); }, 20 * 1000).unref();
   const h2 = setInterval(idTick, 30 * 1000);
   h2.unref();
-  return () => { clearInterval(h); clearInterval(h2); };
+  // Sanctions lists: download 2 minutes after start, then once a day, and re-check every account.
+  const sTick = async () => {
+    if (process.env.SANCTIONS === 'off') return;
+    try { const r = await sanctions.dailyTick(); if (r) console.log('sanctions', JSON.stringify(r)); }
+    catch (e) { console.error('sanctions', e.message); }
+  };
+  setTimeout(sTick, 120 * 1000).unref();
+  const h3 = setInterval(sTick, 3600 * 1000);
+  h3.unref();
+  return () => { clearInterval(h); clearInterval(h2); clearInterval(h3); };
 }

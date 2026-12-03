@@ -1106,7 +1106,8 @@ function openReleaseWindow(v) {
   modal('Unlock the crypto?', h('div', {},
     h('p', {}, 'Open your ', h('b', {}, v.payment ? v.payment.type : 'payment'), ' app or bank and look at your account. Only release when you can see the money.'),
     kv([['Amount to receive', money(o.total_htg) + ' HTG'], ['From', v.buyer.full_name], ['Payment note code', o.pay_reference]]),
-    h('p', { class: 'warn-note' }, 'Once unlocked, it cannot be undone. Never unlock because of a screenshot alone. Look at your own account.')),
+    h('p', { class: 'warn-note' }, 'Once unlocked, it cannot be undone. Never unlock because of a screenshot alone. Look at your own account.'),
+    h('p', { class: 'mute small' }, t('Ayiti P2P never calls or messages you to ask for a code or to unlock. The only site is ayitip2p.com.'))),
   [{ label: 'Not yet' }, { label: 'Yes, I received it. Unlock.', cls: 'good', run: async () => {
     await api('POST', `/orders/${o.id}/confirm`, cfg.chain ? await signRelease(o.id) : undefined); route();
   } }]);
@@ -2340,9 +2341,21 @@ function nudgeCards(d) {
     }));
 }
 
+// Official sanctions lists: what is loaded, when, and any download error. Matches go to Staff > Sanctions hits.
+async function sanctionsCard() {
+  const d = await api('GET', '/admin/sanctions').catch(() => ({ sources: [], open_hits: 0 }));
+  const when = (t) => (t ? new Date(t).toLocaleString() : '—');
+  return h('div', { class: 'card scroll' }, h('h2', {}, 'Sanctions lists (UN, US, UK, Canada)'),
+    h('p', { class: 'mute' }, 'Downloaded every day. Every user is checked at sign-up, at the ID check and after each download. A match freezes the account until you clear it in Staff. Open matches: ' + d.open_hits + '.'),
+    d.sources.length ? h('table', {}, h('thead', {}, h('tr', {}, ['List', 'Names', 'Last download', 'Problem'].map((x) => h('th', {}, x)))),
+      h('tbody', {}, d.sources.map((x) => h('tr', {}, h('td', {}, x.label || x.source), h('td', {}, Number(x.names || 0).toLocaleString('en-US')), h('td', {}, when(x.ok_at)),
+        h('td', { class: x.error ? 'bad' : 'mute' }, x.error ? x.error + ' (' + when(x.error_at) + ')' : 'OK')))))
+      : h('p', { class: 'mute' }, 'Not downloaded yet: it starts 2 minutes after the server starts.'),
+    h('div', { class: 'gactions' }, h('button', { class: 'btn alt', onclick: act(async () => { toast('Downloading the lists… this can take a minute.'); await api('POST', '/admin/sanctions/refresh'); route(); }) }, 'Download now')));
+}
 async function adminSettings(app) {
   const [limits, block, provs, reps] = await Promise.all([api('GET', '/admin/limits'), api('GET', '/admin/blocklist'), api('GET', '/admin/providers'), api('GET', '/admin/reports')]);
-  app.append(providersCard(provs), reportsCard(reps), await referralsCard());
+  app.append(await sanctionsCard(), providersCard(provs), reportsCard(reps), await referralsCard());
   const rows = limits.map((l) => {
     const a = h('input', { value: l.max_order_htg }), b = h('input', { value: l.max_daily_htg }), c = h('input', { value: l.max_open_orders });
     return h('tr', {}, h('td', {}, 'Tier ' + l.tier), h('td', {}, a), h('td', {}, b), h('td', {}, c),

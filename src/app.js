@@ -73,6 +73,17 @@ export function buildApp() {
   });
   // Pages, scripts and styles: the browser must check for a new version every time (cheap: 304 if unchanged).
   // Without this, phones keep an old copy for days and new features do not show after an update.
+  // "Open in Binance": the Binance app browser gets a plain address with no "?" or "#" (those break its link format).
+  // /bw/<one-time login code or ->/<exchange in progress, base64url> opens the Binance connect page.
+  app.get(['/bw', '/bw/:h', '/bw/:h/:s'], (req, res) => {
+    const ok = (v) => (/^[A-Za-z0-9_-]{1,4000}$/.test(v || '') ? v : '');
+    const h = ok(req.params.h), sv = ok(req.params.s);
+    const qs = new URLSearchParams();
+    if (h && h !== '-') qs.set('h', h);
+    if (sv) qs.set('s', sv.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (sv.length % 4)) % 4));
+    const q = qs.toString();
+    res.set('Cache-Control', 'no-store').redirect(302, '/' + (q ? '?' + q : '') + '#bw');
+  });
   app.use(express.static(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public'), {
     setHeaders: (res, file) => { if (/\.(html|js|css|json)$/.test(file)) res.setHeader('Cache-Control', 'no-cache'); },
   }));

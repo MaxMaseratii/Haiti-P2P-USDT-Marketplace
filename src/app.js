@@ -56,6 +56,7 @@ export function buildApp() {
   });
   app.use('/api', apiLimit);
   app.use('/api/orders/:id/evidence/upload', express.json({ limit: '8mb' }));
+  app.use('/api/me/agent', express.json({ limit: '6mb' })); // the document that proves someone is a MonCash / NatCash agent
   app.use('/api/help/ask', express.json({ limit: '2500kb' })); // a help message can carry one picture of the screen
   app.use('/api/me/posters', express.json({ limit: '1mb' })); // business posters (made smaller in the browser first)
   app.use('/api/me/profile', express.json({ limit: '1mb' })); // profile photo + cover photo

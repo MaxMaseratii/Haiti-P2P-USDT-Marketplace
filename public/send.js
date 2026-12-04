@@ -435,6 +435,7 @@ function agentLevels(mineKind) {
   return h('div', { class: 'aglvs' },
     col('HAITI', 'shield', T3('National Agent', 'Ajan Nasyonal', 'Agent National'), T3('MonCash / NatCash agent in Haiti. You bring the gourdes to the market.', 'Ajan MonCash / NatCash ann Ayiti. Se ou ki pote goud yo nan mache a.', 'Agent MonCash / NatCash en Haïti. Vous apportez les gourdes au marché.'),
       [T3('Your MonCash or NatCash agent number', 'Nimewo ajan MonCash oswa NatCash ou', 'Votre numéro d\'agent MonCash ou NatCash'),
+        T3('A document that proves you are an agent', 'Yon dokiman ki pwouve ou se yon ajan', 'Un document qui prouve que vous êtes agent'),
         T3('ID check done', 'Verifikasyon idantite fèt', 'Vérification d\'identité faite'),
         T3(`Entrepreneur account: free the first month, then ${am} USDT a month`, `Kont Antreprenè: gratis premye mwa a, apre sa ${am} USDT pa mwa`, `Compte Entrepreneur : gratuit le premier mois, puis ${am} USDT par mois`)],
       [T3('Buy USDT from 135 gourdes', 'Achte USDT apati 135 goud', 'Acheter des USDT à partir de 135 gourdes'),
@@ -445,6 +446,7 @@ function agentLevels(mineKind) {
     col('OVERSEAS', 'globe', T3('International Agent', 'Ajan Entènasyonal', 'Agent International'), T3('You live outside Haiti. You bring the USDT to the market.', 'Ou rete andeyò Ayiti. Se ou ki pote USDT a nan mache a.', 'Vous vivez hors d\'Haïti. Vous apportez les USDT au marché.'),
       [T3('You live outside Haiti', 'Ou rete andeyò Ayiti', 'Vous vivez hors d\'Haïti'),
         T3('ID check done', 'Verifikasyon idantite fèt', 'Vérification d\'identité faite'),
+        T3('The team approves you before your ads go live', 'Ekip la apwouve w anvan anons ou yo parèt', 'L\'équipe vous approuve avant la mise en ligne de vos annonces'),
         T3(`At least ${min} USDT in your account, all the time`, `Omwen ${min} USDT nan kont ou, tout tan`, `Au moins ${min} USDT sur votre compte, tout le temps`),
         T3(`Entrepreneur account: free the first month, then ${am} USDT a month`, `Kont Antreprenè: gratis premye mwa a, apre sa ${am} USDT pa mwa`, `Compte Entrepreneur : gratuit le premier mois, puis ${am} USDT par mois`)],
       [T3('Post your own sell and buy ads', 'Pibliye pwòp anons Vann ak Achte ou', 'Publier vos annonces de vente et d\'achat'),
@@ -453,20 +455,57 @@ function agentLevels(mineKind) {
         T3('"International Agent" badge on your page', 'Badj "Ajan Entènasyonal" sou paj ou', 'Badge « Agent International » sur votre page')]));
 }
 
-// MonCash / NatCash agent: say it (or change it) any time. Agents have an agent number and pay the agent month.
+// Apply to be an agent. A National Agent sends the document that proves it; an International Agent
+// applies from outside Haiti. Either way the owner decides, and nothing is unlocked before that.
 function agentModal() {
-  const u = me.user; let on = !!u.is_agent, net = u.agent_net || null;
+  const u = me.user, biz = me.biz || {};
+  const abroad = !!(u.addr_country && !/^(haiti|ha[iï]ti|ayiti)$/i.test(String(u.addr_country).trim()));
+  let on = !!u.is_agent, net = u.agent_net || null, doc = null;
   const code = h('input', { value: u.agent_code || '', placeholder: T3('Agent number', 'Nimewo ajan', 'Numéro d\'agent'), inputmode: 'numeric', maxlength: 12 });
-  const nets = h('div', { class: 'schips' }, ...[['MONCASH', 'MonCash'], ['NATCASH', 'NatCash'], ['BOTH', T3('Both', 'Tou de', 'Les deux')]].map(([v, l]) => h('button', { type: 'button', class: 'schip' + (net === v ? ' on' : ''), onclick: (e) => { net = v; nets.querySelectorAll('.schip').forEach((b) => b.classList.toggle('on', b === e.currentTarget)); } }, l)));
-  const more = h('div', { class: on ? '' : 'hidden' }, nets, h('label', {}, T3('Your agent number', 'Nimewo ajan ou', 'Votre numéro d\'agent')), code);
-  const yn = h('div', { class: 'schips' }, ...[[true, T3('Yes', 'Wi', 'Oui')], [false, T3('No', 'Non', 'Non')]].map(([v, l]) => h('button', { type: 'button', class: 'schip' + (on === v ? ' on' : ''), onclick: (e) => { on = v; yn.querySelectorAll('.schip').forEach((b) => b.classList.toggle('on', b === e.currentTarget)); more.classList.toggle('hidden', !v); } }, l)));
+  const nets = h('div', { class: 'schips' }, ...[['MONCASH', 'MonCash'], ['NATCASH', 'NatCash'], ['BOTH', T3('Both', 'Tou de', 'Les deux')]].map(([v, l]) =>
+    h('button', { type: 'button', class: 'schip' + (net === v ? ' on' : ''), onclick: (e) => { net = v; nets.querySelectorAll('.schip').forEach((x) => x.classList.toggle('on', x === e.currentTarget)); } }, l)));
+  // The proof: an agent card, a contract, or a photo of the agent screen.
+  const file = h('input', { type: 'file', accept: 'image/*,application/pdf', hidden: true });
+  const docNote = h('p', { class: 'mute small' }, u.agent_has_doc
+    ? T3('A document is already on file. Add a new one only if it changed.', 'Gen yon dokiman deja. Ajoute yon lòt sèlman si li chanje.', 'Un document est déjà au dossier. N\'en ajoutez un que s\'il a changé.')
+    : T3('Your agent card, your contract, or a photo of your agent screen.', 'Kat ajan ou, kontra ou, oswa yon foto ekran ajan ou.', 'Votre carte d\'agent, votre contrat, ou une photo de votre écran agent.'));
+  const pick = h('button', { type: 'button', class: 'hb-chip strong', onclick: () => file.click() },
+    T3('Add the document', 'Ajoute dokiman an', 'Ajouter le document'));
+  file.addEventListener('change', () => {
+    const f = file.files[0]; if (!f) return;
+    if (f.size > 4000000) return toast(T3('Too big. Try a smaller photo.', 'Twò gwo. Eseye yon foto pi piti.', 'Trop gros. Essayez une photo plus petite.'), true);
+    const rd = new FileReader();
+    rd.onload = () => { doc = rd.result; pick.replaceChildren('✓ ' + (f.name || '').slice(0, 28)); };
+    rd.readAsDataURL(f);
+  });
+  const more = h('div', { class: on ? '' : 'hidden' }, nets,
+    h('label', {}, T3('Your agent number', 'Nimewo ajan ou', 'Votre numéro d\'agent')), code,
+    h('label', {}, T3('Proof that you are an agent', 'Prèv ou se yon ajan', 'Preuve que vous êtes agent')), file, pick, docNote);
+  const yn = h('div', { class: 'schips' }, ...[[true, T3('Yes', 'Wi', 'Oui')], [false, T3('No', 'Non', 'Non')]].map(([v, l]) =>
+    h('button', { type: 'button', class: 'schip' + (on === v ? ' on' : ''), onclick: (e) => { on = v; yn.querySelectorAll('.schip').forEach((x) => x.classList.toggle('on', x === e.currentTarget)); more.classList.toggle('hidden', !v); } }, l)));
   const fees = cfg.bands || {};
-  modal(T3('MonCash / NatCash agent', 'Ajan MonCash / NatCash', 'Agent MonCash / NatCash'), h('div', {},
+  const state = biz.agent_status === 'PENDING' ? h('p', { class: 'aglv-state ok' }, T3('Your application is with the team. We tell you as soon as it is decided.', 'Aplikasyon ou nan men ekip la. N ap di w kou yo deside.', 'Votre demande est avec l\'équipe. Nous vous prévenons dès que c\'est décidé.'))
+    : biz.agent_status === 'REJECTED' ? h('p', { class: 'aglv-state warn' }, T3('Not approved: ', 'Pa apwouve: ', 'Non approuvé : ') + (biz.agent_note || ''))
+      : biz.agent_status === 'APPROVED' ? h('p', { class: 'aglv-state ok' }, '✓ ' + T3('You are an approved agent.', 'Ou se yon ajan apwouve.', 'Vous êtes un agent approuvé.')) : null;
+  const apply = async (body) => { await api('PUT', '/me/agent', body); me = await api('GET', '/me'); route(); };
+  const actions = [{ label: T3('Send my application', 'Voye aplikasyon m', 'Envoyer ma demande'), run: async () => {
+    if (!on && abroad) return apply({ overseas: true, doc: doc || undefined });
+    await apply({ is_agent: on, agent_net: net, agent_code: code.value, doc: doc || undefined });
+  } }, { label: T3('Cancel', 'Anile', 'Annuler'), cls: 'alt' }];
+  modal(T3('Become an agent', 'Vin yon ajan', 'Devenir agent'), h('div', {}, state,
+    h('p', { class: 'mute small' }, T3('The team checks every agent by hand before the ads go live.', 'Ekip la tcheke chak ajan alamen anvan anons yo parèt.', 'L\'équipe vérifie chaque agent à la main avant la mise en ligne des annonces.')),
     h('label', {}, T3('Are you a MonCash or NatCash agent?', 'Èske w se yon ajan MonCash oswa NatCash?', 'Êtes-vous agent MonCash ou NatCash ?')), yn, more,
-    h('p', { class: 'mute small' }, T3(`Entrepreneur month: ${fees.agent_month || 3} USDT for agents (National and International), ${fees.business_month || 2} USDT for others. First month free.`, `Mwa Antreprenè: ${fees.agent_month || 3} USDT pou ajan (Nasyonal ak Entènasyonal), ${fees.business_month || 2} USDT pou lòt yo. Premye mwa a gratis.`, `Mois Entrepreneur : ${fees.agent_month || 3} USDT pour les agents, ${fees.business_month || 2} USDT pour les autres. Premier mois gratuit.`))),
-    [{ label: T3('Save', 'Anrejistre', 'Enregistrer'), run: async () => { await api('PUT', '/me/agent', { is_agent: on, agent_net: net, agent_code: code.value }); me = await api('GET', '/me'); route(); } }, { label: T3('Cancel', 'Anile', 'Annuler'), cls: 'alt' }]);
+    !on && abroad ? h('p', { class: 'mute small' }, T3(`You live outside Haiti, so you can apply as an International Agent. Keep at least ${fees.overseas_min || 250} USDT in your account.`,
+      `Ou rete andeyò Ayiti, kidonk ou ka aplike kòm Ajan Entènasyonal. Kenbe omwen ${fees.overseas_min || 250} USDT nan kont ou.`,
+      `Vous vivez hors d'Haïti, vous pouvez donc postuler comme Agent International. Gardez au moins ${fees.overseas_min || 250} USDT sur votre compte.`)) : null,
+    h('p', { class: 'mute small' }, T3(`Agent month: ${fees.agent_month || 3} USDT. First month free.`, `Mwa ajan: ${fees.agent_month || 3} USDT. Premye mwa a gratis.`, `Mois agent : ${fees.agent_month || 3} USDT. Premier mois gratuit.`))),
+    actions);
 }
-const agentLink = () => h('button', { type: 'button', class: 'linkbtn', onclick: agentModal }, me.user.is_agent
+
+const agentLink = () => h('button', { type: 'button', class: 'linkbtn', onclick: agentModal },
+  (me.biz || {}).agent_status === 'PENDING' ? T3('Agent application: waiting for the team ›', 'Aplikasyon ajan: n ap tann ekip la ›', 'Demande d\'agent : en attente ›')
+  : (me.biz || {}).agent_status === 'REJECTED' ? T3('Agent application: not approved ›', 'Aplikasyon ajan: pa apwouve ›', 'Demande d\'agent : non approuvée ›')
+  : me.user.is_agent
   ? T3('Agent ', 'Ajan ', 'Agent ') + (me.user.agent_net === 'BOTH' ? 'MonCash + NatCash' : me.user.agent_net === 'MONCASH' ? 'MonCash' : 'NatCash') + ' · ' + me.user.agent_code + ' ›'
   : T3('Are you a MonCash / NatCash agent? ›', 'Ou se yon ajan MonCash / NatCash? ›', 'Agent MonCash / NatCash ? ›'));
 
@@ -494,8 +533,11 @@ function bizCard() {
     `Après le mois gratuit et votre première affaire, ${b.fee} USDT par mois sont pris automatiquement sur votre solde, dans votre prochain achat. Rien à faire.`));
   const lvl = b.agent_kind === 'HAITI' ? h('p', { class: 'aglv-state ok' }, '✓ ', T3('You are a National Agent. You can post buy and sell ads.', 'Ou se yon Ajan Nasyonal. Ou ka pibliye anons Achte ak Vann.', 'Vous êtes Agent National. Vous pouvez publier des annonces.'))
     : b.agent_kind === 'OVERSEAS' ? h('p', { class: 'aglv-state ok' }, '✓ ', T3(`You are an International Agent. Keep at least ${b.overseas_min} USDT in your account to post ads.`, `Ou se yon Ajan Entènasyonal. Kenbe omwen ${b.overseas_min} USDT nan kont ou pou w pibliye anons.`, `Vous êtes Agent International. Gardez au moins ${b.overseas_min} USDT sur votre compte pour publier.`))
-      : h('div', { class: 'aglv-state warn' }, h('b', {}, T3('To become a National Agent and post buy and sell ads, add your MonCash / NatCash agent number.', 'Pou w vin yon Ajan Nasyonal epi pibliye anons Achte ak Vann, ajoute nimewo ajan MonCash / NatCash ou.', 'Pour devenir Agent National et publier des annonces, ajoutez votre numéro d\'agent MonCash / NatCash.')),
-        h('button', { type: 'button', class: 'btn good sm', onclick: agentModal }, T3('Add my agent number', 'Ajoute nimewo ajan mwen', 'Ajouter mon numéro d\'agent')));
+      : b.agent_status === 'PENDING' ? h('p', { class: 'aglv-state ok' }, T3('Your agent application is with the team. Ads go live as soon as it is approved.', 'Aplikasyon ajan ou nan men ekip la. Anons yo ap parèt kou li apwouve.', 'Votre demande d\'agent est avec l\'équipe. Les annonces seront en ligne dès l\'approbation.'))
+        : h('div', { class: 'aglv-state warn' }, h('b', {}, b.agent_status === 'REJECTED'
+          ? T3('Not approved: ', 'Pa apwouve: ', 'Non approuvé : ') + (b.agent_note || '')
+          : T3('To post buy and sell ads you must be an approved agent.', 'Pou w pibliye anons Achte ak Vann, ou dwe yon ajan apwouve.', 'Pour publier des annonces, vous devez être un agent approuvé.')),
+          h('button', { type: 'button', class: 'btn good sm', onclick: agentModal }, T3('Apply to be an agent', 'Aplike pou vin ajan', 'Postuler comme agent')));
   return h('div', { class: 'card bizcard on' }, lvl,
     h('div', { class: 'bz-h' }, h('span', { class: 'bz-ic' }, icon('building')), h('div', {}, h('h2', {}, T3('Entrepreneur', 'Antreprenè', 'Entrepreneur')), state)),
     h('details', { class: 'bz-more' }, h('summary', {}, T3('Profit calculator and monthly fee', 'Kalkilatè benefis ak frè pa mwa', 'Calculateur de bénéfice et frais mensuels')), profitCalc(), howPay), h('div', { class: 'bz-agent' }, agentLink()));

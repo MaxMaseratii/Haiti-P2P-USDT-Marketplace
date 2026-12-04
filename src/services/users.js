@@ -56,6 +56,7 @@ export const publicUser = (u) => ({
   addr_country: u.addr_country || null, addr_city: u.addr_city || null, birth_date: u.birth_date ? new Date(u.birth_date).toISOString().slice(0, 10) : null,
   about_ok: aboutOk(u),
   is_agent: !!u.is_agent, agent_net: u.agent_net || null, agent_code: u.agent_code || null,
+  agent_status: u.agent_status || null, agent_note: u.agent_note || null, agent_has_doc: !!u.agent_doc,
   survey_ok: !!(u.survey_at || u.role === 'ADMIN' || u.role === 'STAFF'),
   sent_before: u.sent_before ?? null, sent_with: u.sent_with || null, sent_fee_100: u.sent_fee_100 ?? null,
   entrepreneur: u.book === 'ENTREPRENEUR' || u.business_status === 'APPROVED', entrepreneur_at: u.entrepreneur_at || null,
@@ -81,11 +82,83 @@ function agentFields({ is_agent, agent_net, agent_code }) {
   if (!/^\d{4,12}$/.test(code)) throw bad('Write your agent number: digits only, 4 to 12 numbers.', 'AGENT');
   return { is_agent: true, agent_net: net, agent_code: code };
 }
-// Change the agent answer later, from the profile.
+// The document that proves someone really is a MonCash / NatCash agent: a photo or a PDF.
+function agentDoc(doc) {
+  if (!doc) return null;
+  const buf = Buffer.from(String(doc).replace(/^data:[^,]*,/, ''), 'base64');
+  if (!buf.length) return null;
+  if (buf.length > 4000000) throw bad('The document is too big. Try a smaller photo.', 'TOO_BIG');
+  const mime = buf.length > 8 && buf.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) ? 'image/png'
+    : buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff ? 'image/jpeg'
+      : buf.subarray(0, 4).toString() === '%PDF' ? 'application/pdf'
+        : buf.length > 12 && buf.subarray(0, 4).toString() === 'RIFF' && buf.subarray(8, 12).toString() === 'WEBP' ? 'image/webp' : null;
+  if (!mime) throw bad('Send a photo (PNG, JPG, WEBP) or a PDF.', 'FILE_TYPE');
+  return { buf, mime };
+}
+
+// Say you are a MonCash / NatCash agent, or ask to be an International Agent. Either way the owner decides.
+// Nothing an agent can do is unlocked until it is approved.
 export async function setAgent(user, body) {
-  const ag = agentFields(body || {});
-  await q('UPDATE users SET is_agent=$2, agent_net=$3, agent_code=$4 WHERE id=$1', [user.id, ag.is_agent, ag.agent_net, ag.agent_code]);
-  return { ok: true, ...ag };
+  const b = body || {};
+  // Saying "I am not an agent" clears everything, including a pending application.
+  if (!b.is_agent && !b.overseas) {
+    await q(`UPDATE users SET is_agent=false, agent_net=null, agent_code=null, agent_status=null, agent_doc=null,
+             agent_doc_mime=null, agent_note=null, agent_applied_at=null WHERE id=$1`, [user.id]);
+    return { ok: true, is_agent: false, agent_status: null };
+  }
+  // Changing the number or the document sends the application back to the queue, so nothing slips through unchecked.
+  if (b.overseas) {
+    // An International Agent has no MonCash agent number: living outside Haiti and holding the minimum is the proof.
+    if (!user.addr_country || /^(haiti|ha[iï]ti|ayiti)$/i.test(String(user.addr_country).trim()))
+      throw bad('International Agents live outside Haiti. In Haiti, apply as a National Agent with your MonCash or NatCash agent number.', 'AGENT');
+    const d0 = agentDoc(b.doc);
+    await q(`UPDATE users SET is_agent=false, agent_net=null, agent_code=null, agent_status='PENDING', agent_note=null,
+             agent_doc=$2, agent_doc_mime=$3, agent_applied_at=now() WHERE id=$1`, [user.id, d0 ? d0.buf : null, d0 ? d0.mime : null]);
+    return { ok: true, agent_status: 'PENDING' };
+  }
+  const ag = agentFields(b);
+  const doc = agentDoc(b.doc);
+  // A new National Agent must send the proof. Someone replacing a rejected one may keep the document already on file.
+  if (!doc && !(await q('SELECT 1 FROM users WHERE id=$1 AND agent_doc IS NOT NULL', [user.id])).rowCount)
+    throw bad('Add a document that proves you are a MonCash or NatCash agent: your agent card, your contract, or a photo of your agent screen.', 'AGENT_DOC');
+  await q(`UPDATE users SET is_agent=$2, agent_net=$3, agent_code=$4, agent_status='PENDING', agent_note=null, agent_applied_at=now()
+           ${doc ? ', agent_doc=$5, agent_doc_mime=$6' : ''} WHERE id=$1`,
+    doc ? [user.id, ag.is_agent, ag.agent_net, ag.agent_code, doc.buf, doc.mime] : [user.id, ag.is_agent, ag.agent_net, ag.agent_code]);
+  return { ok: true, ...ag, agent_status: 'PENDING' };
+}
+
+// ---------- the owner's queue ----------
+export async function listAgents(status = 'PENDING') {
+  return (await q(`SELECT u.id, u.full_name, u.display_name, u.phone, u.email, u.addr_country, u.addr_city, u.book, u.business_status,
+            u.is_agent, u.agent_net, u.agent_code, u.agent_status, u.agent_note, u.agent_applied_at, u.agent_decided_at,
+            (u.agent_doc IS NOT NULL) AS has_doc, u.agent_doc_mime,
+            (SELECT COALESCE(SUM(available + locked), 0)::text FROM wallet_balances w WHERE w.user_id=u.id) AS holdings,
+            (SELECT COUNT(*)::int FROM orders o WHERE (o.buyer_id=u.id OR o.seller_id=u.id) AND o.state='COMPLETED') AS trades
+     FROM users u WHERE u.agent_status=$1 ORDER BY u.agent_applied_at NULLS LAST, u.created_at`, [status])).rows;
+}
+
+export async function agentDocFile(userId) {
+  const r = (await q('SELECT agent_doc, agent_doc_mime FROM users WHERE id=$1 AND agent_doc IS NOT NULL', [userId])).rows[0];
+  if (!r) throw notFound();
+  return { data: r.agent_doc, mime: r.agent_doc_mime };
+}
+
+export async function decideAgent(staff, userId, approve, note) {
+  return tx(async (c) => {
+    const u = (await c.query('SELECT * FROM users WHERE id=$1 FOR UPDATE', [userId])).rows[0];
+    if (!u) throw notFound();
+    if (u.agent_status !== 'PENDING') throw conflict(`Already decided: ${u.agent_status || 'no application'}.`, 'AGENT_DONE');
+    if (u.id === staff.id) throw forbidden('You cannot decide your own agent application.');
+    const why = String(note || '').trim().slice(0, 300);
+    if (!approve && why.length < 3) throw bad('Say why, so the person can fix it and apply again.');
+    await c.query(`UPDATE users SET agent_status=$2, agent_note=$3, agent_decided_at=now(), agent_decided_by=$4 WHERE id=$1`,
+      [userId, approve ? 'APPROVED' : 'REJECTED', approve ? null : why, staff.id]);
+    const { add } = await import('./notes.js');
+    await add(c, userId, 'AGENT', approve
+      ? 'You are an approved agent. You can post buy and sell ads now.'
+      : 'Your agent application was not approved: ' + why, 'profile');
+    return { ok: true, agent_status: approve ? 'APPROVED' : 'REJECTED' };
+  });
 }
 
 export async function setSurvey(user, { country, city, sent_before, sent_with, sent_fee_100, is_agent, agent_net, agent_code }) {
@@ -164,7 +237,7 @@ export const STATS_SQL = (u) => `
 export async function publicProfile(id) {
   if (!/^[0-9a-f-]{36}$/i.test(String(id))) throw notFound('Profile not found.');
   const u = (await q(
-    `SELECT u.id, COALESCE(u.display_name, u.full_name) AS name, (u.display_name IS NOT NULL) AS public_name, (u.business_status='APPROVED') AS is_business, u.business_type, (CASE WHEN NOT (u.book='ENTREPRENEUR' OR u.business_status='APPROVED') THEN NULL WHEN u.is_agent AND u.agent_code IS NOT NULL THEN 'HAITI' WHEN u.addr_country IS NOT NULL AND u.addr_country !~* '^(haiti|ha[iï]ti|ayiti)$' THEN 'OVERSEAS' END) AS agent_kind,  u.bio, u.department, u.area, u.response_min,
+    `SELECT u.id, COALESCE(u.display_name, u.full_name) AS name, (u.display_name IS NOT NULL) AS public_name, (u.business_status='APPROVED') AS is_business, u.business_type, (CASE WHEN NOT (u.book='ENTREPRENEUR' OR u.business_status='APPROVED') OR u.agent_status <> 'APPROVED' THEN NULL WHEN u.is_agent AND u.agent_code IS NOT NULL THEN 'HAITI' WHEN u.addr_country IS NOT NULL AND u.addr_country !~* '^(haiti|ha[iï]ti|ayiti)$' THEN 'OVERSEAS' END) AS agent_kind,  u.bio, u.department, u.area, u.response_min,
             (u.avatar_mime IS NOT NULL) AS has_avatar, (u.cover_mime IS NOT NULL) AS has_cover, u.created_at AS member_since, ${STATS_SQL('u')}
        FROM users u WHERE u.id=$1 AND u.banned=false AND u.closed_at IS NULL`, [id])).rows[0];
   if (!u) throw notFound('Profile not found.');

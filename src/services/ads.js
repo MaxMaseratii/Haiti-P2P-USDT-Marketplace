@@ -32,8 +32,8 @@ export async function createAd(user, b) {
   const isBiz = biz.isEntrepreneur(user);
   if (isBiz) await biz.requireActive(user);
   const kind = biz.agentKind(user);
-  if (side === 'BUY' && !kind) throw forbidden('Buy ads are for National Agents and International Agents. Buy USDT from a seller on the MarketPlace.', 'AGENTS_ONLY');
-  if (kind) await biz.requireAgent(user);
+  // requireAgent says exactly why: no application, still waiting, turned down, or under the minimum.
+  if (side === 'BUY' || kind) await biz.requireAgent(user);
   const personal = false;
   const sender = !kind && side === 'SELL' && (user.book === 'DIASPORA' || !blank0(b.usd));
   const casual = !kind && side === 'SELL' && !sender;
@@ -143,11 +143,11 @@ export async function listAds({ side, asset, pay_type, min_htg, business } = {},
   }
   // Best price first: buyers want the lowest SELL price, sellers want the highest BUY price.
   // Best price first. At the same price an agent comes before anyone else.
-  const agentFirst = `(CASE WHEN (u.is_agent AND u.agent_code IS NOT NULL) OR (u.addr_country IS NOT NULL AND u.addr_country !~* '^(haiti|ha[iï]ti|ayiti)$') THEN 0 ELSE 1 END)`;
+  const agentFirst = `(CASE WHEN u.agent_status = 'APPROVED' THEN 0 ELSE 1 END)`;
   const order = (side === 'BUY' ? 'a.price_htg DESC, ' : 'a.price_htg ASC, ') + agentFirst;
   const r = await q(
     `SELECT a.id, a.side, a.asset, a.price_htg, a.remaining, a.min_order_htg, a.max_order_htg, a.pay_type, a.pay_types, a.created_at, a.lock_mode, a.allow_split, a.sender, a.public_at, (a.side='SELL' AND a.lock_mode='MATCH' AND COALESCE((SELECT wb.available FROM wallet_balances wb WHERE wb.user_id=u.id AND wb.asset=a.asset), 0) >= a.remaining * (1 + a.fee_rate)) AS funded, ${PAY_NAMES('a')},
-            u.id AS owner_id, COALESCE(u.display_name, u.full_name) AS owner_name, (u.display_name IS NOT NULL) AS public_name, (u.business_status='APPROVED') AS is_business, u.business_type, (CASE WHEN NOT (u.book='ENTREPRENEUR' OR u.business_status='APPROVED') THEN NULL WHEN u.is_agent AND u.agent_code IS NOT NULL THEN 'HAITI' WHEN u.addr_country IS NOT NULL AND u.addr_country !~* '^(haiti|ha[iï]ti|ayiti)$' THEN 'OVERSEAS' END) AS agent_kind,  (u.avatar_mime IS NOT NULL) AS has_avatar, u.bio,
+            u.id AS owner_id, COALESCE(u.display_name, u.full_name) AS owner_name, (u.display_name IS NOT NULL) AS public_name, (u.business_status='APPROVED') AS is_business, u.business_type, (CASE WHEN NOT (u.book='ENTREPRENEUR' OR u.business_status='APPROVED') OR u.agent_status <> 'APPROVED' THEN NULL WHEN u.is_agent AND u.agent_code IS NOT NULL THEN 'HAITI' WHEN u.addr_country IS NOT NULL AND u.addr_country !~* '^(haiti|ha[iï]ti|ayiti)$' THEN 'OVERSEAS' END) AS agent_kind,  (u.avatar_mime IS NOT NULL) AS has_avatar, u.bio,
             u.created_at AS member_since, u.department, u.area, u.response_min, ${AWAY_COLS('u')}, ${STATS_SQL('u')}
      FROM ads a JOIN users u ON u.id=a.user_id
      WHERE ${where.join(' AND ')} ORDER BY ${order}, a.created_at LIMIT 100`, args);
@@ -160,7 +160,7 @@ export async function getPublicAd(id) {
   const r = await q(
     `SELECT a.id, a.side, a.asset, a.price_htg, a.remaining, a.min_order_htg, a.max_order_htg, a.pay_type, a.pay_types, a.created_at, a.lock_mode, a.allow_split, a.status, a.sender, a.public_at, (a.side='SELL' AND a.lock_mode='MATCH' AND COALESCE((SELECT wb.available FROM wallet_balances wb WHERE wb.user_id=u.id AND wb.asset=a.asset), 0) >= a.remaining * (1 + a.fee_rate)) AS funded, ${PAY_NAMES('a')},
             (a.status='ACTIVE' AND a.remaining > 0 AND NOT u.banned AND (u.suspended_until IS NULL OR u.suspended_until < now()) AND u.closed_at IS NULL) AS open,
-            u.id AS owner_id, COALESCE(u.display_name, u.full_name) AS owner_name, (u.display_name IS NOT NULL) AS public_name, (u.business_status='APPROVED') AS is_business, u.business_type, (CASE WHEN NOT (u.book='ENTREPRENEUR' OR u.business_status='APPROVED') THEN NULL WHEN u.is_agent AND u.agent_code IS NOT NULL THEN 'HAITI' WHEN u.addr_country IS NOT NULL AND u.addr_country !~* '^(haiti|ha[iï]ti|ayiti)$' THEN 'OVERSEAS' END) AS agent_kind,  (u.avatar_mime IS NOT NULL) AS has_avatar, u.bio,
+            u.id AS owner_id, COALESCE(u.display_name, u.full_name) AS owner_name, (u.display_name IS NOT NULL) AS public_name, (u.business_status='APPROVED') AS is_business, u.business_type, (CASE WHEN NOT (u.book='ENTREPRENEUR' OR u.business_status='APPROVED') OR u.agent_status <> 'APPROVED' THEN NULL WHEN u.is_agent AND u.agent_code IS NOT NULL THEN 'HAITI' WHEN u.addr_country IS NOT NULL AND u.addr_country !~* '^(haiti|ha[iï]ti|ayiti)$' THEN 'OVERSEAS' END) AS agent_kind,  (u.avatar_mime IS NOT NULL) AS has_avatar, u.bio,
             u.created_at AS member_since, u.department, u.area, u.response_min, ${AWAY_COLS('u')}, ${STATS_SQL('u')}
      FROM ads a JOIN users u ON u.id=a.user_id WHERE a.id=$1`, [id]);
   return r.rows[0] || null;

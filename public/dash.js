@@ -104,6 +104,16 @@ async function accountHome(app) {
     h('div', { class: 'olist' }, open.slice(0, 3).map(orderLine)),
     h('button', { type: 'button', class: 'btn good big-btn', onclick: () => go('order/' + open[0].id) }, t('Open the order'), ' →')) : null;
 
+  // Buyers waiting now: a person with USDT sells straight to one of them, without posting anything.
+  const waiting = buys.filter((a) => a.owner_id !== u.id).slice(0, 3);
+  const buyersCard = waiting.length ? h('div', { class: 'card dcard' },
+    h('div', { class: 'dch' }, h('div', {}, h('h2', {}, t('Buyers waiting now')), h('p', {}, t('Have USDT? Sell to one of them now. No ad to post.'))),
+      h('a', { href: '#market', onclick: (e) => { e.preventDefault(); marketSide = 'BUY'; go('market'); } }, h('span', {}, 'See all'), ' →')),
+    h('div', { class: 'olist' }, waiting.map((a) => h('div', { class: 'rline' },
+      avatarEl(a.owner_id, a.owner_name, a.has_avatar),
+      h('span', { class: 'om', style: 'flex:1;display:flex;flex-direction:column' }, h('b', {}, a.owner_name), h('small', {}, t('Buys') + ' ' + usd2(a.remaining) + ' ' + a.asset + ' · ' + money(a.price_htg) + ' HTG')),
+      h('button', { type: 'button', class: 'btn good sm', onclick: () => takeAd(a) }, t('Sell USDT')))))) : null;
+
   // My ads.
   const live = myAds.filter((a) => a.status !== 'CLOSED');
   const adsCard = dcard('My ads', live.length ? null : 'Sell or buy at your own price.', h('button', { type: 'button', class: 'linkbtn', onclick: () => go('ads') }, 'See all'),
@@ -148,7 +158,7 @@ async function accountHome(app) {
     ...(resume ? [resume] : []), ...(adNow ? [adNow] : []),
     ...(todoCard ? [todoCard] : []),
     u.entrepreneur ? h('div', { class: 'dgrid' }, h('div', { class: 'dcol' }, ordersCard, adsCard), h('div', { class: 'dcol' }, sendCalcCard(), bizCard()))
-      : h('div', { class: 'dgrid even' }, h('div', { class: 'dcol' }, sendCalcCard()), h('div', { class: 'dcol' }, ordersCard)));
+      : h('div', { class: 'dgrid even' }, h('div', { class: 'dcol' }, sendCalcCard(), buyersCard), h('div', { class: 'dcol' }, ordersCard)));
 }
 
 // ---------- all my orders ----------
@@ -306,7 +316,7 @@ async function withdrawView(app) {
 
 // ---------- A buy ad for a person without an Entrepreneur account ----------
 function personalBuyCard() {
-  const band = (cfg.bands && cfg.bands.public) || [140, 145];
+  const band = (cfg.bands && cfg.bands.personal) || [135, 145];
   const lo = band[0], hi = band[1];
   const amount = h('input', { inputmode: 'decimal', value: '50' });
   const price = h('input', { inputmode: 'decimal', value: String(lo) });
@@ -315,7 +325,7 @@ function personalBuyCard() {
   amount.addEventListener('input', paint); price.addEventListener('input', paint); paint();
   const ticks = h('div', { class: 'ticks' }, ['MONCASH', 'NATCASH', 'BANK'].map((tp) => h('label', { class: 'tick' }, h('input', { type: 'checkbox', value: tp, checked: tp !== 'BANK' }), h('span', {}, h('b', {}, PAY_NAME[tp])))));
   return h('div', { class: 'card dcard' },
-    h('div', { class: 'dch' }, h('div', {}, h('h2', {}, t('Post a buy ad')), h('p', {}, t('No USDT at your price on the MarketPlace? Post the price you want. A seller comes to you.')))),
+    h('div', { class: 'dch' }, h('div', {}, h('h2', {}, t('Post a buy ad')), h('p', {}, t('Post the price you want, from 135 gourdes. Everyone sees it. A person with USDT, in Haiti or abroad, sells to you directly.')))),
     h('div', { class: 'row' },
       h('div', {}, h('label', {}, t('How many USDT?')), amount, h('p', { class: 'mute small' }, tf('Up to {n} USDT.', { n: cfg.personal_buy_max || 500 }))),
       h('div', {}, h('label', {}, t('Your price (gourdes for 1 USDT)')), price, h('p', { class: 'mute small' }, tf('From {lo} to {hi} gourdes.', { lo, hi })))),
@@ -338,7 +348,7 @@ async function adsView(app) {
   if (!me.user.entrepreneur) {
     const mine = await api('GET', '/my/ads').catch(() => []);
     window.__adForm = false;
-    // In Haiti, without an Entrepreneur account: one buy ad, 140 to 145. Entrepreneurs fill it.
+    // In Haiti, without an Entrepreneur account: one buy ad, 135 to 145. Everyone sees it and can sell to it.
     if (me.user.book !== 'DIASPORA') return app.append(
       pageHead(t('My ads'), t('Buy USDT at your price when nobody sells at it.')),
       mine.length ? adsHub(mine) : null,

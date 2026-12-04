@@ -1130,21 +1130,29 @@ test('Resevwa Goud: the app sets the price, one flat fee, Entrepreneurs see it f
   if (ead) assert.equal((await call('POST', '/orders', { ad_id: ead.id, amount: '20' }, tk('snd2'))).body.code, 'SELL_ONLY');
 });
 
-test('a person in Haiti without an Entrepreneur account can post one buy ad at 140 to 145; only Entrepreneurs see and fill it', async () => {
+test('a person in Haiti without an Entrepreneur account can post one buy ad from 135 to 145; everyone sees it and anyone with USDT can sell to it', async () => {
   await signup('pb1', '+50937008801', 'Person Buyer'); await kyc('pb1', { plain: true });
   await signup('pb2', '+50937008802', 'Other Person'); await kyc('pb2', { plain: true });
   assert.equal((await ok('GET', '/me', null, tk('pb1'))).user.entrepreneur, false);
   const ad0 = { side: 'BUY', asset: 'USDT', amount: '20', pay_types: ['MONCASH'] };
-  assert.equal((await call('POST', '/ads', { ...ad0, price_htg: '138' }, tk('pb1'))).body.code, 'PRICE_BAND', 'not under 140: Entrepreneurs buy the Resevwa Goud offers lower');
+  assert.equal((await call('POST', '/ads', { ...ad0, price_htg: '134' }, tk('pb1'))).body.code, 'PRICE_BAND', 'not under 135');
+  assert.deepEqual((await ok('GET', '/config')).bands.personal, [135, 145]);
   assert.equal((await call('POST', '/ads', { ...ad0, price_htg: '146' }, tk('pb1'))).body.code, 'PRICE_BAND');
   assert.equal((await call('POST', '/ads', { ...ad0, price_htg: '141', amount: '501' }, tk('pb1'))).body.code, 'RANGE', 'up to 500 USDT');
-  const ad = await ok('POST', '/ads', { ...ad0, price_htg: '141' }, tk('pb1'));
+  const ad = await ok('POST', '/ads', { ...ad0, price_htg: '135' }, tk('pb1'));
   assert.equal(ad.personal, true); assert.equal(ad.sender, false);
   assert.equal((await call('POST', '/ads', { ...ad0, price_htg: '142' }, tk('pb1'))).body.code, 'ONE_BUY_AD', 'one buy ad at a time');
-  assert.equal((await call('PUT', '/ads/' + ad.id, { price_htg: '139' }, tk('pb1'))).body.code, 'PRICE_BAND', 'editing keeps the band');
-  // other people without an Entrepreneur account do not see it and cannot fill it
-  assert.ok(!(await ok('GET', '/ads?side=BUY', null, tk('pb2'))).some((x) => x.id === ad.id));
-  assert.equal((await call('POST', '/orders', { ad_id: ad.id, amount: '20' }, tk('pb2'))).body.code, 'ENTREPRENEUR_SELLERS');
+  assert.equal((await call('PUT', '/ads/' + ad.id, { price_htg: '134' }, tk('pb1'))).body.code, 'PRICE_BAND', 'editing keeps the band');
+  // everyone sees it, logged in or not
+  assert.ok((await ok('GET', '/ads?side=BUY', null, tk('pb2'))).some((x) => x.id === ad.id), 'another person sees it');
+  assert.ok((await ok('GET', '/public/ads?side=BUY')).some((x) => x.id === U.pb1.id && x.price_htg === '135.00'), 'visitors see it');
+  // a person outside Haiti who holds USDT sells straight to it, without posting anything
+  await signup('dia7', '+13055550177', 'Dia Seven'); await kyc('dia7', { plain: true });
+  await pool.query(`UPDATE users SET book='DIASPORA', addr_country='United States' WHERE id=$1`, [U.dia7.id]);
+  await ok('POST', '/wallet/dev-deposit', { asset: 'USDT', amount: '30' }, tk('dia7'));
+  const dpm = await ok('POST', '/payment-methods', { type: 'MONCASH', account_name: 'Dia Seven', account_ref: '37008877' }, tk('dia7'));
+  const od = await ok('POST', '/orders', { ad_id: ad.id, amount: '10', payment_method_id: dpm.id }, tk('dia7'));
+  assert.equal(od.price_htg, '135.00'); assert.equal(od.seller_id, U.dia7.id); assert.equal(od.buyer_id, U.pb1.id);
   // Entrepreneurs see it
   await signup('ent9', '+50937008803', 'Entre Nine'); await kyc('ent9');
   assert.ok((await ok('GET', '/ads?side=BUY', null, tk('ent9'))).some((x) => x.id === ad.id), 'Entrepreneurs see it');

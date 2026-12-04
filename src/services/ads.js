@@ -28,7 +28,7 @@ export async function createAd(user, b) {
   // NatCash / MonCash / bank, the app sets the price). Entrepreneurs: Vann and Achte ads on the public prices.
   const isBiz = biz.isEntrepreneur(user);
   if (isBiz) await biz.requireActive(user);
-  // Without an Entrepreneur account: a Resevwa Goud offer (SELL), or one buy ad from Haiti (BUY, 140 to 145).
+  // Without an Entrepreneur account: a Resevwa Goud offer (SELL), or one buy ad from Haiti (BUY, 135 to 145).
   const personal = !isBiz && side === 'BUY';
   if (personal) {
     if (user.book === 'DIASPORA') throw forbidden('People outside Haiti use Resevwa Goud. To buy USDT, open an Entrepreneur account.', 'ENTREPRENEUR_ONLY');
@@ -126,11 +126,7 @@ export async function listAds({ side, asset, pay_type, min_htg, business } = {},
   if (min_htg && /^\d{1,12}(\.\d{1,2})?$/.test(String(min_htg))) add('a.max_order_htg >= ?', min_htg);
   if (business) where.push("u.business_status = 'APPROVED'"); // Commercial Sellers only
   // New Resevwa Goud offers: Entrepreneurs (account in good standing) see them first, then everyone.
-  // A person's buy ad is filled by Entrepreneurs: only they (and the owner) see it.
-  if (!biz.isEntrepreneur(viewer)) {
-    if (viewer?.id) { args.push(viewer.id); where.push(`(NOT a.personal OR a.user_id = $${args.length})`); }
-    else where.push('NOT a.personal');
-  }
+  // A person's buy ad is seen by everyone: anybody with USDT can sell straight to it.
   if (!(await biz.state(viewer || {})).active) {
     if (viewer?.id) { args.push(viewer.id); where.push(`(a.public_at <= now() OR a.user_id = $${args.length})`); }
     else where.push('a.public_at <= now()');

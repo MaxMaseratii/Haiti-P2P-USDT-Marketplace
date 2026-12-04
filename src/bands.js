@@ -39,6 +39,7 @@ export function snapshot() {
     publicMax,
     diaspora: [liveMin, diasporaMax],
     public: [publicMin, publicMax],
+    personal: [config.senderPrice, publicMax],
     swap: senderPrice(),
     sender: senderPrice(),
   };
@@ -82,11 +83,13 @@ export function checkEntrepreneurPrice(side, price) {
   if (side === 'BUY' && n < senderPrice()) throw bad(`A buy ad must be between ${senderPrice()} and ${publicMax} gourdes for 1 USDT.`, 'PRICE_BAND');
 }
 
-// A buy ad from a person without an Entrepreneur account: only on the public prices (140 to 145).
-// Entrepreneurs fill it, so it adds buyers for them and never undercuts what they pay for Resevwa Goud offers.
+// A buy ad from a person without an Entrepreneur account: from 135 (SENDER_PRICE_HTG) up to 145.
+// 135 is fixed here: it does not climb with the bank rate like the Resevwa Goud price does.
+// Everyone sees it, so a person outside Haiti who holds USDT can sell straight to it, without posting anything.
+export const personalBuyMin = () => config.senderPrice;
 export function checkPersonalBuyPrice(price) {
-  const n = Number(price);
-  if (!(n >= publicMin && n <= publicMax)) throw bad(`Your buy price must be between ${publicMin} and ${publicMax} gourdes for 1 USDT.`, 'PRICE_BAND');
+  const n = Number(price), lo = personalBuyMin();
+  if (!(n >= lo && n <= publicMax)) throw bad(`Your buy price must be between ${lo} and ${publicMax} gourdes for 1 USDT.`, 'PRICE_BAND');
 }
 
 export function checkPrice(user, price) {

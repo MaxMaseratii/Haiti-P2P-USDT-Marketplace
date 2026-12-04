@@ -69,11 +69,14 @@ function sendCalcCard(opts) {
       h('span', {}, T3('That is more than this price. Sell straight to them and the gourdes go to the account you choose.',
         'Sa plis pase pri sa a. Vann li dirèkteman epi goud yo ale nan kont ou chwazi a.',
         'C\'est plus que ce prix. Vendez-lui directement et les gourdes vont sur le compte que vous choisissez.')),
+      h('small', {}, T3('Here the price is fixed and guaranteed. With an agent you take their price and it can take longer. If they do not pay, your USDT comes back to you.',
+        'Isit la pri a fiks epi garanti. Ak yon ajan, se pri pa l ou pran epi li ka pran plis tan. Si li pa peye, USDT ou tounen ba ou.',
+        'Ici le prix est fixe et garanti. Avec un agent, vous prenez son prix et cela peut prendre plus de temps. S\'il ne paie pas, vos USDT vous reviennent.')),
       h('button', { type: 'button', class: 'btn alt sm', onclick: () => { marketSide = 'BUY'; go('market'); } },
         T3('See the buyers', 'Gade achtè yo', 'Voir les acheteurs')));
   }).catch(() => {});
   return h('div', { class: 'card calc-card' },
-    h('div', { class: 'cc-l' }, inFlow ? null : h('h2', {}, T3('Get gourdes in Haiti', 'Resevwa Goud Ayiti', 'Recevoir des gourdes en Haïti')),
+    h('div', { class: 'cc-l' }, inFlow ? null : h('h2', {}, T3('Change dollars to gourdes in Haiti', 'Chanje dola pou goud ann Ayiti', 'Changez vos dollars en gourdes en Haïti')),
       h('label', {}, T3('Enter the amount you need to receive in Haiti', 'Antre kantite ou bezwen resevwa Ayiti', 'Entrez le montant à recevoir en Haïti')),
       h('div', { class: 'susd' }, h('span', {}, '$'), inp),
       h('div', { class: 'schips' }, ...[50, 100, 200, 500].map((n) => h('button', { type: 'button', class: 'schip', onclick: () => { inp.value = n; paint(); } }, '$' + n)))),
@@ -116,10 +119,10 @@ async function sendView(app) {
   const order = steps.map((s) => s[0]);
   const body = h('div', { class: 'swiz' });
   const bar = h('div', { class: 'ssteps' });
-  const head = pageHead(T3('Get gourdes in Haiti', 'Resevwa Goud Ayiti', 'Recevoir des gourdes en Haïti'),
-    T3(`Enter the amount you need to receive in Haiti. The fee is $${Number(cfg.diaspora_flat || 0.5).toFixed(2)} per exchange, already inside the total. Then follow the steps.`,
-      `Antre kantite ou bezwen resevwa Ayiti. Frè a se $${Number(cfg.diaspora_flat || 0.5).toFixed(2)} pa echanj, li deja nan total la. Apre sa swiv etap yo.`,
-      `Entrez le montant à recevoir en Haïti. Les frais sont de ${Number(cfg.diaspora_flat || 0.5).toFixed(2)} $ par échange, déjà dans le total. Puis suivez les étapes.`), backHome());
+  const head = pageHead(T3('Change dollars to gourdes in Haiti', 'Chanje dola pou goud ann Ayiti', 'Changez vos dollars en gourdes en Haïti'),
+    T3(`Type the dollars your family should receive. The fee is $${Number(cfg.diaspora_flat || 0.5).toFixed(2)} per exchange, already inside the total. Then follow the steps.`,
+      `Ekri konbyen dola fanmi an dwe resevwa. Frè a se $${Number(cfg.diaspora_flat || 0.5).toFixed(2)} pa echanj, li deja nan total la. Apre sa swiv etap yo.`,
+      `Écrivez les dollars que la famille doit recevoir. Les frais sont de ${Number(cfg.diaspora_flat || 0.5).toFixed(2)} $ par échange, déjà dans le total. Puis suivez les étapes.`), backHome());
   // The calculator sits on top, so anyone can work out the number before starting the steps.
   app.append(head, sendCalcCard({ inFlow: true }), bar, body);
 

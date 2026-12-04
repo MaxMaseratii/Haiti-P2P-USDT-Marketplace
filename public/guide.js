@@ -58,7 +58,7 @@
         ['head', ['Done', 'Terminé', 'Fini']],
         ['big', 'check', ['100 USDT in your wallet', '100 USDT dans votre wallet', '100 USDT nan wallet ou']],
         ['stars']] }] },
-    gourdes: { title: ['Get gourdes in Haiti', 'Recevoir des gourdes en Haïti', 'Resevwa goud ann Ayiti'], steps: [
+    gourdes: { title: ['Dollars to gourdes', 'Dollars en gourdes', 'Dola pou goud'], steps: [
       { say: ['You have dollars and you want gourdes to arrive in Haiti? Here is how. Step one: create your account. It is free. Enter your phone number, your email and a password.',
         'Vous avez des dollars et vous voulez que des gourdes arrivent en Haïti ? Voici comment. Première étape : créez votre compte. C\'est gratuit. Entrez votre numéro de téléphone, votre e-mail et un mot de passe.',
         'Ou gen dola, epi ou vle goud rive ann Ayiti? Men kijan. Premye etap: kreye kont ou. Li gratis. Antre nimewo telefòn ou, imèl ou, ak yon modpas.'], scene: acct },

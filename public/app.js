@@ -154,7 +154,7 @@ async function route() {
 
 // Where each page sits in the dashboard: [menu key, icon, English title (translated by i18n-app.js)].
 const PAGES = {
-  home: ['home', 'grid', 'Dashboard'], market: ['market', 'chart', 'MarketPlace'], ads: ['ads', 'megaphone', 'Ads'], send: ['send', 'send', 'Get gourdes in Haiti'],
+  home: ['home', 'grid', 'Dashboard'], market: ['market', 'chart', 'MarketPlace'], ads: ['ads', 'megaphone', 'Ads'], send: ['send', 'send', 'Dollars to gourdes'],
   orders: ['home', 'receipt', 'My orders'], order: ['home', 'receipt', 'Order'],
   deposit: ['home', 'download', 'Deposit to sell'], receive: ['home', 'inbox', 'Receive'], withdraw: ['home', 'upload', 'Withdraw'],
   profile: ['profile', 'user', 'My account'], 'profile/account': ['profile', 'user', 'My account'], 'profile/business': ['profile/business', 'building', 'Business profile'],
@@ -256,7 +256,7 @@ function renderNav() {
     h('div', { class: 'slabel' }, t('Menu')),
     h('nav', { class: 'snav' },
       item('home', 'grid', 'Dashboard'),
-      item('send', 'send', 'Get gourdes in Haiti'),
+      item('send', 'send', 'Dollars to gourdes'),
       item('market', 'chart', 'MarketPlace'),
       item('ads', 'megaphone', u.entrepreneur ? 'Ads' : 'My exchanges')),
     h('div', { class: 'slabel' }, t('Account')),

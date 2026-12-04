@@ -541,3 +541,16 @@ ALTER TABLE users ADD COLUMN agent_note text;
 ALTER TABLE users ADD COLUMN agent_applied_at timestamptz;
 ALTER TABLE users ADD COLUMN agent_decided_at timestamptz;
 ALTER TABLE users ADD COLUMN agent_decided_by uuid;
+
+-- Everything staff change: who, what, where from, and whether it worked.
+CREATE TABLE IF NOT EXISTS staff_actions (
+  id         bigserial PRIMARY KEY,
+  staff_id   uuid NOT NULL REFERENCES users(id),
+  role       text NOT NULL,
+  method     text NOT NULL,
+  path       text NOT NULL,
+  status     int  NOT NULL,
+  ip         text,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS staff_actions_time ON staff_actions (created_at DESC);

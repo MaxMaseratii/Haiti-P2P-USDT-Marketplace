@@ -169,6 +169,8 @@ for (const sql of [
   "UPDATE orders SET no_lock_fault = false WHERE no_lock_fault AND id IN ('f2b6ce60-8f66-4317-9728-147bb9cd3a20','fe0880f2-667b-4969-8311-a54bf9df412e','642c821d-7949-45ab-b59b-2616f05fa048')",
   // Every agent is approved by hand; National Agents send a document.
   'ALTER TABLE users ADD COLUMN IF NOT EXISTS agent_status text', 'ALTER TABLE users ADD COLUMN IF NOT EXISTS agent_doc bytea', 'ALTER TABLE users ADD COLUMN IF NOT EXISTS agent_doc_mime text', 'ALTER TABLE users ADD COLUMN IF NOT EXISTS agent_note text', 'ALTER TABLE users ADD COLUMN IF NOT EXISTS agent_applied_at timestamptz', 'ALTER TABLE users ADD COLUMN IF NOT EXISTS agent_decided_at timestamptz', 'ALTER TABLE users ADD COLUMN IF NOT EXISTS agent_decided_by uuid', "UPDATE users SET agent_status='APPROVED', agent_decided_at=now() WHERE agent_status IS NULL AND is_agent AND agent_code IS NOT NULL AND (book='ENTREPRENEUR' OR business_status='APPROVED')",
+  `CREATE TABLE IF NOT EXISTS staff_actions (id bigserial PRIMARY KEY, staff_id uuid NOT NULL REFERENCES users(id), role text NOT NULL, method text NOT NULL, path text NOT NULL, status int NOT NULL, ip text, created_at timestamptz NOT NULL DEFAULT now())`,
+  `CREATE INDEX IF NOT EXISTS staff_actions_time ON staff_actions (created_at DESC)`,
   // Help messages can carry one picture of the screen.
   'ALTER TABLE support_tickets ADD COLUMN IF NOT EXISTS image bytea', 'ALTER TABLE support_tickets ADD COLUMN IF NOT EXISTS image_mime text', 'ALTER TABLE support_tickets ADD COLUMN IF NOT EXISTS image_key text',
   // Entrepreneurs who were here before: their free first month starts from when they became one.

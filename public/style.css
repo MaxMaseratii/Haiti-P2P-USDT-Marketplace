@@ -1716,9 +1716,30 @@ main:has(.hfoot) ~ .sitefoot { display:none; }
 .ww-node b{font-size:clamp(18px,2.1vw,23px);line-height:1.2}
 .ww-node small{font-size:14px;color:rgba(255,255,255,.72);line-height:1.4}
 .ww-n{position:absolute;top:16px;right:18px;font-family:var(--mono);font-size:13px;font-weight:700;color:rgba(255,255,255,.4)}
-.ww-cities{display:flex;flex-wrap:wrap;gap:8px 10px;margin-top:clamp(20px,3vw,32px);justify-content:center}
-.ww-cities span{font-size:13px;font-weight:600;letter-spacing:.04em;color:rgba(255,255,255,.78);
-  border:1px solid rgba(255,255,255,.18);border-radius:99px;padding:7px 14px}
+/* two rows of places that drift past, opposite ways; tap one to pick it */
+.ww-rows{margin-top:clamp(20px,3vw,30px);display:flex;flex-direction:column;gap:10px;overflow:hidden;
+  -webkit-mask-image:linear-gradient(90deg,transparent,#000 7%,#000 93%,transparent);
+  mask-image:linear-gradient(90deg,transparent,#000 7%,#000 93%,transparent)}
+.ww-row{display:flex;gap:10px;width:max-content;animation:wwDriftL 52s linear infinite}
+.ww-row.r2{animation-name:wwDriftR;animation-duration:64s}
+@keyframes wwDriftL{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+@keyframes wwDriftR{from{transform:translateX(-50%)}to{transform:translateX(0)}}
+.ww-rows:hover .ww-row,.ww-rows:focus-within .ww-row{animation-play-state:paused}
+.ww-chip{flex:none;font-size:13px;font-weight:600;letter-spacing:.04em;color:rgba(255,255,255,.80);
+  background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.18);border-radius:99px;padding:8px 15px;
+  cursor:pointer;font-family:inherit;transition:background .2s,color .2s,border-color .2s;white-space:nowrap}
+.ww-chip:hover{background:rgba(255,255,255,.14);color:#fff}
+.ww-chip.on{background:#3ddc97;border-color:#3ddc97;color:#06150e}
+.ww-rate{margin:16px 0 0;text-align:center;font-size:15px;line-height:1.5;color:rgba(255,255,255,.80);min-height:2.6em}
+/* A moving target is hard to tap. On a phone the rows do not drift at all: you swipe them.
+   On a mouse they drift gently and stop the moment the pointer is over them. */
+@media (hover:none),(pointer:coarse){
+  .ww-rows{overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+  .ww-rows::-webkit-scrollbar{display:none}
+  .ww-row,.ww-row.r2{animation:none;width:auto}
+  .ww-row>.ww-chip:nth-child(n+11){display:none} /* the second copy is only there for the drift */
+}
+@media (prefers-reduced-motion:reduce){.ww-row,.ww-row.r2{animation:none}.ww-rows{overflow-x:auto}.ww-row>.ww-chip:nth-child(n+11){display:none}}
 .ww-facts{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin-top:22px}
 .ww-fact{border-top:2px solid var(--brand);padding-top:14px}
 .ww-fact b{display:block;font-size:18px;margin-bottom:6px}

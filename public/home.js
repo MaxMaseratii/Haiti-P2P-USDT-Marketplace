@@ -12,6 +12,37 @@ const AGENCIES = [
   { id: '966ecfdd-9ce3-49fc-a50a-4543a7544c6a', name: 'VastoriaX', img: 'img/agency/vastoriax.jpg', until: null,
     line: { en: 'Buys and sells USDT. Based in Ouanaminthe. Fast answers.', fr: 'Achète et vend des USDT. Basée à Ouanaminthe. Réponses rapides.', ht: 'Achte ak vann USDT. Li baze Wanament. Li reponn rapid.' } },
 ].filter((a) => !a.until || new Date(a.until) >= new Date());
+// Where Haitians live. Two rows of ten that drift in opposite directions; tapping one shows that country's
+// money against the gourde today, so the section answers a real question instead of just listing names.
+const PLACES = [
+  [{ n: 'New York' }, { n: 'Boston' }, { n: 'Florida' }, { n: 'Atlanta' }, { n: 'New Jersey' }, { n: 'Chicago' },
+    { n: 'Montréal', cur: 'CAD' }, { n: 'Toronto', cur: 'CAD' },
+    { n: { en: 'France', fr: 'France', ht: 'Lafrans' }, cur: 'EUR' }, { n: 'Guyane', cur: 'EUR' }],
+  [{ n: { en: 'Dominican Republic', fr: 'Rép. dominicaine', ht: 'Dominikani' }, cur: 'DOP' },
+    { n: 'Bahamas' }, { n: { en: 'Turks and Caicos', fr: 'Turks-et-Caïcos', ht: 'Tiks ak Kayikòs' } },
+    { n: { en: 'Jamaica', fr: 'Jamaïque', ht: 'Jamayik' } }, { n: { en: 'Cuba', fr: 'Cuba', ht: 'Kiba' } },
+    { n: { en: 'Chile', fr: 'Chili', ht: 'Chili' }, cur: 'CLP' },
+    { n: { en: 'Brazil', fr: 'Brésil', ht: 'Brezil' }, cur: 'BRL' },
+    { n: { en: 'Mexico', fr: 'Mexique', ht: 'Meksik' }, cur: 'MXN' },
+    { n: { en: 'Ecuador', fr: 'Équateur', ht: 'Ekwatè' } }, { n: { en: 'Panama', fr: 'Panama', ht: 'Panama' } }],
+];
+const placeName = (p) => (typeof p.n === 'string' ? p.n : tx3(p.n));
+
+// The two drifting rows. Tapping a place calls back with it.
+function placeRows(onPick) {
+  const box = h('div', { class: 'ww-rows' });
+  const rows = PLACES.map((list, i) => {
+    const chip = (p) => h('button', { type: 'button', class: 'ww-chip', onclick: (e) => {
+      box.querySelectorAll('.ww-chip').forEach((c) => c.classList.toggle('on', c.textContent === e.currentTarget.textContent));
+      onPick(p);
+    } }, placeName(p));
+    // The list is drawn twice so the drift loops with no gap.
+    return h('div', { class: 'ww-row' + (i ? ' r2' : '') }, list.map(chip), list.map(chip));
+  });
+  box.replaceChildren(...rows);
+  return box;
+}
+
 function agencyCard(a) {
   return h('a', { class: 'agx-card', href: '#u/' + a.id },
     h('img', { src: a.img, alt: a.name, loading: 'lazy', decoding: 'async', width: '900', height: '900' }),
@@ -294,23 +325,41 @@ function homeView(app, loginCard, quickTest, adsBox) {
       { en: 'You pay 100 dollars, the family receives 100 dollars in gourdes, at the central bank rate of the day.',
         fr: 'Vous payez 100 dollars, la famille reçoit 100 dollars en gourdes, au taux de la banque centrale du jour.',
         ht: 'Ou peye 100 dola, fanmi an resevwa 100 dola an goud, nan pri bank santral la jou sa a.' },
-      h('div', { class: 'ww' },
-        h('div', { class: 'ww-flow' }, [
-          ['send', { en: 'You hold USDT', fr: 'Vous avez des USDT', ht: 'Ou gen USDT' }, { en: 'Any country, any phone', fr: 'Tout pays, tout téléphone', ht: 'Nenpòt peyi, nenpòt telefòn' }],
-          ['lock', { en: 'It gets locked', fr: 'Ils sont verrouillés', ht: 'Li kadnase' },
-            { en: 'Nobody can run off with it. If the exchange breaks, it comes back to you.',
-              fr: 'Personne ne peut partir avec. Si l\'échange casse, ils vous reviennent.',
-              ht: 'Pèsonn pa ka sove avè l. Si echanj lan kase, li tounen ba ou.' }],
-          ['coins', { en: 'Gourdes land', fr: 'Les gourdes arrivent', ht: 'Goud yo rive' }, { en: 'MonCash, NatCash or bank', fr: 'MonCash, NatCash ou banque', ht: 'MonCash, NatCash oswa labank' }],
-        ].map(([ic, a1, b1], i) => h('div', { class: 'ww-node' },
-          h('span', { class: 'ww-ic' }, icon(ic)), h('b', {}, tx3(a1)), h('small', {}, tx3(b1)),
-          h('span', { class: 'ww-n' }, String(i + 1))))),
-        h('div', { class: 'ww-cities' }, ['New York', 'Boston', 'Florida', 'Atlanta', 'Montréal',
-          { en: 'Mexico', fr: 'Mexique', ht: 'Meksik' }, { en: 'Ecuador', fr: 'Équateur', ht: 'Ekwatè' },
-          { en: 'Brazil', fr: 'Brésil', ht: 'Brezil' }, { en: 'Chile', fr: 'Chili', ht: 'Chili' },
-          { en: 'France', fr: 'France', ht: 'Lafrans' },
-          { en: 'Dominican Republic', fr: 'République dominicaine', ht: 'Dominikani' },
-        ].map((c) => h('span', {}, typeof c === 'string' ? c : tx3(c))))),
+      (() => {
+        const step1 = h('b', {}, tx3({ en: 'You hold USDT', fr: 'Vous avez des USDT', ht: 'Ou gen USDT' }));
+        const step1sub = h('small', {}, tx3({ en: 'Any country, any phone', fr: 'Tout pays, tout téléphone', ht: 'Nenpòt peyi, nenpòt telefòn' }));
+        const rate = h('p', { class: 'ww-rate' }, tx3({ en: 'Tap a place to see its money against the gourde today.', fr: 'Touchez un lieu pour voir sa monnaie face à la gourde aujourd\'hui.', ht: 'Peze yon kote pou wè lajan li fas ak goud jodi a.' }));
+        let board = null;
+        api('GET', '/rates').then((b) => { board = b; }).catch(() => {});
+        const pick = (p) => {
+          const nm = placeName(p);
+          step1.textContent = tx3({ en: 'You hold USDT in ' + nm, fr: 'Vous avez des USDT à ' + nm, ht: 'Ou gen USDT nan ' + nm });
+          step1sub.textContent = tx3({ en: 'The gourdes land in Haiti the same day', fr: 'Les gourdes arrivent en Haïti le jour même', ht: 'Goud yo rive ann Ayiti menm jou a' });
+          const row = board && p.cur && (board.rows || []).find((r) => r.code === p.cur);
+          const bank = board ? board.usd : (cfg.bands && cfg.bands.bank);
+          // Some money is worth less than a gourde each, so show a round thousand instead of "0.14".
+          const mult = row.htg < 1 ? 1000 : 1, unit = money(mult, 0) + ' ' + row.code, val = money(row.htg * mult, 2);
+          if (row) rate.textContent = tx3({
+            en: `From ${nm}: ${unit} = ${val} gourdes today. 1 US dollar = ${money(bank, 2)} gourdes.`,
+            fr: `Depuis ${nm} : ${unit} = ${val} gourdes aujourd'hui. 1 dollar US = ${money(bank, 2)} gourdes.`,
+            ht: `Soti ${nm}: ${unit} = ${val} goud jodi a. 1 dola ameriken = ${money(bank, 2)} goud.` });
+          else if (bank) rate.textContent = tx3({
+            en: `From ${nm}: 1 US dollar = ${money(bank, 2)} gourdes today, the central bank rate.`,
+            fr: `Depuis ${nm} : 1 dollar US = ${money(bank, 2)} gourdes aujourd'hui, le taux de la banque centrale.`,
+            ht: `Soti ${nm}: 1 dola ameriken = ${money(bank, 2)} goud jodi a, pri bank santral la.` });
+        };
+        return h('div', { class: 'ww' },
+          h('div', { class: 'ww-flow' }, [
+            ['send', null, null],
+            ['lock', { en: 'It gets locked', fr: 'Ils sont verrouillés', ht: 'Li kadnase' },
+              { en: 'Nobody can run off with it. If the exchange breaks, it comes back to you.', fr: 'Personne ne peut partir avec. Si l\'échange casse, ils vous reviennent.', ht: 'Pèsonn pa ka sove avè l. Si echanj lan kase, li tounen ba ou.' }],
+            ['coins', { en: 'Gourdes land', fr: 'Les gourdes arrivent', ht: 'Goud yo rive' }, { en: 'MonCash, NatCash or bank', fr: 'MonCash, NatCash ou banque', ht: 'MonCash, NatCash oswa labank' }],
+          ].map(([ic, a1, b1], i) => h('div', { class: 'ww-node' },
+            h('span', { class: 'ww-ic' }, icon(ic)),
+            a1 ? h('b', {}, tx3(a1)) : step1, b1 ? h('small', {}, tx3(b1)) : step1sub,
+            h('span', { class: 'ww-n' }, String(i + 1))))),
+          placeRows(pick), rate);
+      })(),
       h('div', { class: 'ww-facts' }, [
         [{ en: 'One ID check', fr: 'Une seule vérification', ht: 'Yon sèl verifikasyon' },
           { en: 'Any country, any phone number. The same check for everyone, except countries under sanctions.', fr: 'Tout pays, tout numéro. La même vérification pour tous, sauf les pays sous sanctions.', ht: 'Nenpòt peyi, nenpòt nimewo. Menm verifikasyon pou tout moun, sof peyi ki anba sanksyon.' }],

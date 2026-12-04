@@ -40,6 +40,7 @@ export function snapshot() {
     diaspora: [liveMin, diasporaMax],
     public: [publicMin, publicMax],
     personal: [config.senderPrice, publicMax],
+    agent_buy: [config.senderPrice, publicMax],
     swap: senderPrice(),
     sender: senderPrice(),
   };
@@ -75,12 +76,12 @@ export const isHaiti = (country) => /^(haiti|ha[iï]ti|ayiti)$/i.test(String(cou
 export const seesWholesale = (user) => !!(user && user.business_status === 'APPROVED'
   && user.business_paid_until && new Date(user.business_paid_until) > new Date());
 
-// Entrepreneurs post on the public prices. A SELL ad: 137 to 145. A BUY ad: from the Resevwa Goud price to 145.
+// Agents post on the public prices. A SELL ad: up to 145. A BUY ad: from 135 to 145.
 export function checkEntrepreneurPrice(side, price) {
-  // Sell ads: any price, never above 145. Buy ads: from the Resevwa Goud price up to 145.
+  // Sell ads: any price, never above 145. Buy ads: from 135 up to 145.
   const n = Number(price);
   if (n > publicMax) throw bad(`The price cannot be above ${publicMax} gourdes for 1 USDT.`, 'PRICE_BAND');
-  if (side === 'BUY' && n < senderPrice()) throw bad(`A buy ad must be between ${senderPrice()} and ${publicMax} gourdes for 1 USDT.`, 'PRICE_BAND');
+  if (side === 'BUY' && n < config.senderPrice) throw bad(`A buy ad must be between ${config.senderPrice} and ${publicMax} gourdes for 1 USDT.`, 'PRICE_BAND');
 }
 
 // A buy ad from a person without an Entrepreneur account: from 135 (SENDER_PRICE_HTG) up to 145.

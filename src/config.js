@@ -94,6 +94,7 @@ export const config = {
   referralMinOrder: str('REFERRAL_MIN_ORDER_USDT', '2'),  // the first order must be at least this big (stops tiny fake orders)
   lockFee: str('LOCK_FEE_USDT', ''),                 // empty = the real gas for locking and releasing. A number forces that fee.
   businessMonth: str('BUSINESS_MONTH_USDT', '2'),
+  overseasAgentMin: num('OVERSEAS_AGENT_MIN_USDT', 250), // an Overseas agent keeps at least this much USDT/USDC in the account to post ads
   agentMonth: str('AGENT_MONTH_USDT', '3'),          // MonCash / NatCash agents pay this each month instead    // Entrepreneurs: free the first month, then this each month once they have made a deal
   withdrawFee: str('WITHDRAW_FEE_USDT', ''),         // empty = the real gas for one withdraw. A number forces that fee.
   pgSsl: str('PGSSL', '') === 'true',                // true for hosted databases that need SSL

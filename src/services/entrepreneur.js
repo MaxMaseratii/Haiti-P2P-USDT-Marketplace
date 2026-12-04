@@ -11,6 +11,50 @@ export const monthFee = (u) => (u && u.is_agent ? config.agentMonth : config.bus
 
 export const isEntrepreneur = (u) => !!(u && (u.book === 'ENTREPRENEUR' || u.business_status === 'APPROVED'));
 
+// Two kinds of Entrepreneur can post Vann / Achte ads. Nobody else can.
+//   HAITI    = a MonCash / NatCash agent (agent number on the account). The main buyers of USDT: they bring the gourdes.
+//   OVERSEAS = an Entrepreneur who lives outside Haiti. The main sellers of USDT. Keeps OVERSEAS_AGENT_MIN_USDT in the account.
+// Staff and the owner count as HAITI so they can test everything.
+const inHaiti = (country) => /^(haiti|ha[iï]ti|ayiti)$/i.test(String(country || '').trim());
+export function agentKind(u) {
+  if (!isEntrepreneur(u)) return null;
+  if (u.role === 'ADMIN') return 'HAITI';
+  if (u.is_agent && u.agent_code) return 'HAITI';
+  if (u.addr_country && !inHaiti(u.addr_country)) return 'OVERSEAS';
+  return null;
+}
+export async function holdings(userId, c = null) {
+  const run = c ? (s, a) => c.query(s, a) : q;
+  return Number((await run('SELECT COALESCE(SUM(available + locked), 0)::text AS n FROM wallet_balances WHERE user_id=$1', [userId])).rows[0].n);
+}
+// May this person post a Vann / Achte ad? Says why not in plain words.
+export async function requireAgent(user, c = null) {
+  const kind = agentKind(user);
+  if (!kind) throw bad('Buy and sell ads are for MonCash / NatCash agents in Haiti, and for Overseas agents. In Haiti: add your agent number (Profile, Entrepreneur).', 'AGENTS_ONLY');
+  if (kind === 'OVERSEAS') {
+    const have = await holdings(user.id, c);
+    if (have < config.overseasAgentMin) throw bad(`An Overseas agent keeps at least ${config.overseasAgentMin} USDT in the account. You have ${have.toFixed(2)}. Deposit the rest, then post your ad.`, 'OVERSEAS_MIN');
+  }
+  return kind;
+}
+// An Overseas agent whose account went under the minimum: the ads are paused until it is back.
+export async function pauseUnderMin() {
+  const rows = (await q(`SELECT DISTINCT u.id FROM users u JOIN ads a ON a.user_id=u.id AND a.status='ACTIVE' AND NOT a.sender AND NOT a.personal
+      WHERE (u.book='ENTREPRENEUR' OR u.business_status='APPROVED') AND u.role='USER' AND NOT (u.is_agent AND u.agent_code IS NOT NULL)
+        AND u.addr_country IS NOT NULL AND u.addr_country !~* '^(haiti|ha[iï]ti|ayiti)$'
+        AND (SELECT COALESCE(SUM(available + locked), 0) FROM wallet_balances w WHERE w.user_id=u.id) < $1 LIMIT 50`, [config.overseasAgentMin])).rows;
+  if (!rows.length) return 0;
+  const { add } = await import('./notes.js');
+  const { tx } = await import('../db.js');
+  for (const r of rows) {
+    await tx(async (c) => {
+      await c.query(`UPDATE ads SET status='PAUSED' WHERE user_id=$1 AND status='ACTIVE' AND NOT sender AND NOT personal`, [r.id]);
+      await add(c, r.id, 'ADS_PAUSED', `Your ads are paused: your account is under ${config.overseasAgentMin} USDT. Deposit more and turn them back on.`, 'ads');
+    });
+  }
+  return rows.length;
+}
+
 export async function state(user, c = null) {
   if (!isEntrepreneur(user)) return { is: false, active: false };
   const run = c ? (s, a) => c.query(s, a) : q;
@@ -23,7 +67,7 @@ export async function state(user, c = null) {
   // It is taken by itself from the next purchase. 7 days of grace so that purchase can happen.
   const due = new Date(Math.max(freeUntil.getTime(), paidUntil ? paidUntil.getTime() : 0));
   const grace = owes && Date.now() < due.getTime() + 7 * 864e5;
-  return { is: true, active: !owes || grace, owes, grace, due, free_until: freeUntil, paid_until: paidUntil, deals, fee: monthFee(user), auto: true };
+  return { is: true, active: !owes || grace, owes, grace, due, free_until: freeUntil, paid_until: paidUntil, deals, fee: monthFee(user), auto: true, agent_kind: agentKind(user), overseas_min: config.overseasAgentMin };
 }
 
 export async function requireActive(user, c = null) {

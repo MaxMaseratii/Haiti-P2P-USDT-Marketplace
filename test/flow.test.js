@@ -74,13 +74,13 @@ async function signup(key, phone, name, role) {
 const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(200, 1)]);
 const WEBM = Buffer.concat([Buffer.from([0x1a, 0x45, 0xdf, 0xa3]), Buffer.alloc(400, 2)]);
 const upload = (kind, buf, token) => fetch(`${url}/api/kyc/file/${kind}`, { method: 'POST', headers: { authorization: 'Bearer ' + token, 'content-type': 'application/octet-stream' }, body: buf });
-async function kyc(key, { noAbout = false, plain = false } = {}) {
+async function kyc(key, { noAbout = false, plain = false, noAgent = false } = {}) {
   for (const [kind, buf] of [['FRONT', PNG], ['BACK', PNG], ['VIDEO', WEBM]]) assert.equal((await upload(kind, buf, tk(key))).status, 200);
   const k = await ok('POST', '/kyc', { id_type: 'NATIONAL_ID', name_on_id: U[key].name, id_number: '001-234-567-8' }, tk(key));
   await ok('POST', `/staff/kyc/${k.id}/decision`, { approve: true }, tk('admin'));
   if (!noAbout) await about(key);
   // Test traders post Vann/Achte ads, so they open an Entrepreneur account (free). plain = a person who only uses Resevwa Goud.
-  if (!plain) await ok('POST', '/me/book', { book: 'ENTREPRENEUR' }, tk(key));
+  if (!plain) { await ok('POST', '/me/book', { book: 'ENTREPRENEUR' }, tk(key)); if (!noAgent) await ok('PUT', '/me/agent', { is_agent: true, agent_net: 'MONCASH', agent_code: '4012345' }, tk(key)); }
 }
 async function about(key) { await ok('PUT', '/me/about', { country: 'Haiti', city: 'Port-au-Prince', birth_date: '1990-01-15' }, tk(key)); }
 const bal = async (key, asset = 'USDT') =>
@@ -1085,7 +1085,7 @@ test('Resevwa Goud: the app sets the price, one flat fee, Entrepreneurs see it f
   await ok('POST', '/wallet/dev-deposit', { asset: 'USDT', amount: '200' }, tk('snd'));
   const pm = await ok('POST', '/payment-methods', { type: 'NATCASH', account_name: 'Sender Abroad', account_ref: '37950001' }, tk('snd'));
   // no buy ads without an Entrepreneur account
-  assert.equal((await call('POST', '/ads', { side: 'BUY', pay_type: 'NATCASH', price_htg: '140', amount: '10' }, tk('snd'))).body.code, 'ENTREPRENEUR_ONLY');
+  assert.equal((await call('POST', '/ads', { side: 'BUY', pay_type: 'NATCASH', price_htg: '140', amount: '10' }, tk('snd'))).body.code, 'AGENTS_ONLY');
   // two Entrepreneurs around (seen just now) -> they see it first for 10 minutes
   await signup('ent1', '+50937000961', 'Entre One'); await kyc('ent1');
   await signup('ent2', '+50937000962', 'Entre Two'); await kyc('ent2');
@@ -1130,40 +1130,53 @@ test('Resevwa Goud: the app sets the price, one flat fee, Entrepreneurs see it f
   if (ead) assert.equal((await call('POST', '/orders', { ad_id: ead.id, amount: '20' }, tk('snd2'))).body.code, 'SELL_ONLY');
 });
 
-test('a person in Haiti without an Entrepreneur account can post one buy ad from 135 to 145; everyone sees it and anyone with USDT can sell to it', async () => {
+test('only agents post buy and sell ads: Haiti agents (MonCash / NatCash number) and Overseas agents (250 USDT kept in the account)', async () => {
+  const buy = { side: 'BUY', asset: 'USDT', amount: '20', pay_types: ['MONCASH'], price_htg: '135' };
+  // a person without an Entrepreneur account: no buy ad
   await signup('pb1', '+50937008801', 'Person Buyer'); await kyc('pb1', { plain: true });
-  await signup('pb2', '+50937008802', 'Other Person'); await kyc('pb2', { plain: true });
-  assert.equal((await ok('GET', '/me', null, tk('pb1'))).user.entrepreneur, false);
-  const ad0 = { side: 'BUY', asset: 'USDT', amount: '20', pay_types: ['MONCASH'] };
-  assert.equal((await call('POST', '/ads', { ...ad0, price_htg: '134' }, tk('pb1'))).body.code, 'PRICE_BAND', 'not under 135');
-  assert.deepEqual((await ok('GET', '/config')).bands.personal, [135, 145]);
-  assert.equal((await call('POST', '/ads', { ...ad0, price_htg: '146' }, tk('pb1'))).body.code, 'PRICE_BAND');
-  assert.equal((await call('POST', '/ads', { ...ad0, price_htg: '141', amount: '501' }, tk('pb1'))).body.code, 'RANGE', 'up to 500 USDT');
-  const ad = await ok('POST', '/ads', { ...ad0, price_htg: '135' }, tk('pb1'));
-  assert.equal(ad.personal, true); assert.equal(ad.sender, false);
-  assert.equal((await call('POST', '/ads', { ...ad0, price_htg: '142' }, tk('pb1'))).body.code, 'ONE_BUY_AD', 'one buy ad at a time');
-  assert.equal((await call('PUT', '/ads/' + ad.id, { price_htg: '134' }, tk('pb1'))).body.code, 'PRICE_BAND', 'editing keeps the band');
-  // everyone sees it, logged in or not
-  assert.ok((await ok('GET', '/ads?side=BUY', null, tk('pb2'))).some((x) => x.id === ad.id), 'another person sees it');
-  assert.ok((await ok('GET', '/public/ads?side=BUY')).some((x) => x.id === U.pb1.id && x.price_htg === '135.00'), 'visitors see it');
-  // a person outside Haiti who holds USDT sells straight to it, without posting anything
+  assert.equal((await call('POST', '/ads', buy, tk('pb1'))).body.code, 'AGENTS_ONLY');
+  // an Entrepreneur in Haiti who is not an agent: no ads either
+  await signup('ent8', '+50937008802', 'Entre Eight'); await kyc('ent8', { noAgent: true });
+  assert.equal((await ok('GET', '/me', null, tk('ent8'))).biz.agent_kind, null);
+  assert.equal((await call('POST', '/ads', buy, tk('ent8'))).body.code, 'AGENTS_ONLY');
+  // with an agent number: a Haiti agent. Buys from 135.
+  assert.equal((await call('PUT', '/me/agent', { is_agent: true, agent_net: 'NATCASH', agent_code: '12ab' }, tk('ent8'))).body.code, 'AGENT', 'digits only');
+  await ok('PUT', '/me/agent', { is_agent: true, agent_net: 'NATCASH', agent_code: '5544332' }, tk('ent8'));
+  assert.equal((await ok('GET', '/me', null, tk('ent8'))).biz.agent_kind, 'HAITI');
+  assert.equal((await call('POST', '/ads', { ...buy, price_htg: '134' }, tk('ent8'))).body.code, 'PRICE_BAND');
+  const ad = await ok('POST', '/ads', buy, tk('ent8'));
+  assert.equal(ad.personal, false);
+  assert.deepEqual((await ok('GET', '/config')).bands.agent_buy, [135, 145]);
+  // everyone sees an agent's buy ad, and a person outside Haiti with USDT sells straight to it
   await signup('dia7', '+13055550177', 'Dia Seven'); await kyc('dia7', { plain: true });
   await pool.query(`UPDATE users SET book='DIASPORA', addr_country='United States' WHERE id=$1`, [U.dia7.id]);
+  assert.ok((await ok('GET', '/ads?side=BUY', null, tk('dia7'))).some((x) => x.id === ad.id));
   await ok('POST', '/wallet/dev-deposit', { asset: 'USDT', amount: '30' }, tk('dia7'));
   const dpm = await ok('POST', '/payment-methods', { type: 'MONCASH', account_name: 'Dia Seven', account_ref: '37008877' }, tk('dia7'));
   const od = await ok('POST', '/orders', { ad_id: ad.id, amount: '10', payment_method_id: dpm.id }, tk('dia7'));
-  assert.equal(od.price_htg, '135.00'); assert.equal(od.seller_id, U.dia7.id); assert.equal(od.buyer_id, U.pb1.id);
-  // Entrepreneurs see it
-  await signup('ent9', '+50937008803', 'Entre Nine'); await kyc('ent9');
-  assert.ok((await ok('GET', '/ads?side=BUY', null, tk('ent9'))).some((x) => x.id === ad.id), 'Entrepreneurs see it');
-  // the owner sees it too
-  assert.ok((await ok('GET', '/ads?side=BUY', null, tk('pb1'))).some((x) => x.id === ad.id));
+  assert.equal(od.price_htg, '135.00'); assert.equal(od.seller_id, U.dia7.id);
+  // an Entrepreneur outside Haiti: an Overseas agent, once 250 USDT sit in the account
+  await signup('ovs1', '+13055550188', 'Over Seas'); await kyc('ovs1', { noAgent: true });
+  await pool.query(`UPDATE users SET addr_country='Canada' WHERE id=$1`, [U.ovs1.id]);
+  assert.equal((await ok('GET', '/me', null, tk('ovs1'))).biz.agent_kind, 'OVERSEAS');
+  const opm = await ok('POST', '/payment-methods', { type: 'MONCASH', account_name: 'Over Seas', account_ref: '37008899' }, tk('ovs1'));
+  const sell = { side: 'SELL', pay_type: 'MONCASH', price_htg: '140', amount: '50', payment_method_id: opm.id };
+  await ok('POST', '/wallet/dev-deposit', { asset: 'USDT', amount: '100' }, tk('ovs1'));
+  assert.equal((await call('POST', '/ads', sell, tk('ovs1'))).body.code, 'OVERSEAS_MIN');
+  await ok('POST', '/wallet/dev-deposit', { asset: 'USDT', amount: '150' }, tk('ovs1'));
+  const sad = await ok('POST', '/ads', sell, tk('ovs1'));
+  // the account goes under the minimum: the ads are paused by themselves
+  await pool.query(`UPDATE wallet_balances SET available = available - 100 WHERE user_id=$1 AND asset='USDT'`, [U.ovs1.id]);
+  const { pauseUnderMin } = await import('../src/services/entrepreneur.js');
+  assert.equal(await pauseUnderMin(), 1);
+  assert.equal((await pool.query('SELECT status FROM ads WHERE id=$1', [sad.id])).rows[0].status, 'PAUSED');
+  assert.equal((await call('POST', `/ads/${sad.id}/status`, { status: 'ACTIVE' }, tk('ovs1'))).body.code, 'OVERSEAS_MIN');
 });
 
-test('Entrepreneur: free and instant, price bands, 2 USDT a month (3 for agents) after the first month and a deal', async () => {
+test('Entrepreneur: free and instant, price bands, 3 USDT a month for agents after the first month and a deal', async () => {
   await signup('ent3', '+50937000971', 'Entre Three'); await kyc('ent3');
   const m = await ok('GET', '/me', null, tk('ent3'));
-  assert.equal(m.biz.is, true); assert.equal(m.biz.active, true); assert.equal(m.biz.fee, '2');
+  assert.equal(m.biz.is, true); assert.equal(m.biz.active, true); assert.equal(m.biz.fee, '3'); // a MonCash / NatCash agent
   await ok('POST', '/wallet/dev-deposit', { asset: 'USDT', amount: '100' }, tk('ent3'));
   const pm = await ok('POST', '/payment-methods', { type: 'MONCASH', account_name: 'Entre Three', account_ref: '37960001' }, tk('ent3'));
   assert.equal((await call('POST', '/ads', { side: 'SELL', pay_type: 'MONCASH', price_htg: '146', amount: '10', payment_method_id: pm.id }, tk('ent3'))).body.code, 'PRICE_BAND', 'never above 145');
@@ -1225,7 +1238,7 @@ test('Entrepreneur month is taken by itself from the next purchase, after the fr
   assert.equal(st.owes, true); assert.equal(st.active, true, 'grace: still active while the next purchase pays it');
   const b0 = Number((await bal('eB')).a);
   const second = await buy('20');
-  assert.equal(Number(second.bf), 2); assert.equal(Number(second.lf), Number(process.env.LOCK_FEE_USDT || 0) + 2);
+  assert.equal(Number(second.bf), 3); assert.equal(Number(second.lf), Number(process.env.LOCK_FEE_USDT || 0) + 3); // agents pay 3
   assert.ok(Math.abs(Number((await bal('eB')).a) - b0 - (20 - Number(second.lf))) < 1e-6, 'the buyer gets the USDT minus the lock fee and the month');
   const after = (await ok('GET', '/me', null, tk('eB'))).biz;
   assert.equal(after.owes, false); assert.ok(new Date(after.paid_until) > new Date(Date.now() + 29 * 864e5));

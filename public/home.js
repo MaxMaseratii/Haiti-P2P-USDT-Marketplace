@@ -5,11 +5,31 @@ const HL = () => (['en', 'fr', 'ht'].includes(lang) ? lang : 'en');
 const tx3 = (o) => o[HL()] || o.en;
 
 // ---------- the old way vs the new way ----------
-// Agencies shown on the home page. To add one: its account id, its poster in img/agency/, one line about it.
+// Agencies shown on the home page. Free for now, built like ad space: `featured` = the big place on top,
+// `kind` = HAITI (MonCash / NatCash agent) or OVERSEAS, `until` = last day of the place (for when it is paid).
+// To add one: its account id, its poster in img/agency/, one line about it.
 const AGENCIES = [
-  { id: '966ecfdd-9ce3-49fc-a50a-4543a7544c6a', name: 'VastoriaX', img: 'img/agency/vastoriax.jpg',
+  { id: '966ecfdd-9ce3-49fc-a50a-4543a7544c6a', name: 'VastoriaX', img: 'img/agency/vastoriax.jpg', kind: 'HAITI', featured: true, until: null,
     line: { en: 'Buys and sells USDT. Based in Ouanaminthe. Fast answers.', fr: 'Achète et vend des USDT. Basée à Ouanaminthe. Réponses rapides.', ht: 'Achte ak vann USDT. Li baze Wanament. Li reponn rapid.' } },
-];
+].filter((a) => !a.until || new Date(a.until) >= new Date());
+const AG_KIND = { HAITI: { en: 'MonCash / NatCash agent', fr: 'Agent MonCash / NatCash', ht: 'Ajan MonCash / NatCash' }, OVERSEAS: { en: 'Overseas agent', fr: 'Agent à l\'étranger', ht: 'Ajan lòt bò dlo' } };
+function agencyCard(a, big) {
+  return h('a', { class: 'agx-card' + (big ? ' agx-top' : ''), href: '#u/' + a.id },
+    h('img', { src: a.img, alt: a.name, loading: 'lazy', decoding: 'async', width: '900', height: '900' }),
+    h('div', { class: 'agx-b' },
+      big ? h('span', { class: 'agx-feat' }, '★ ' + tx3({ en: 'Featured agency', fr: 'Agence à la une', ht: 'Ajans an vedèt' })) : null,
+      h('span', { class: 'agx-tag' }, icon('shield'), ' ', tx3(AG_KIND[a.kind] || AG_KIND.HAITI)),
+      h('h3', { class: 'nt' }, a.name),
+      h('p', {}, tx3(a.line)),
+      h('span', { class: 'btn xbtn' }, tx3({ en: 'See their page', fr: 'Voir leur page', ht: 'Gade paj yo' }) + ' →')));
+}
+// An empty place: it says who it is for and that it is free for now.
+function agencySlot(kind) {
+  return h('button', { type: 'button', class: 'agx-slot', onclick: () => document.getElementById('join')?.scrollIntoView({ behavior: 'smooth', block: 'start' }) },
+    h('span', { class: 'agx-tag' }, icon(kind === 'HAITI' ? 'shield' : 'globe'), ' ', tx3(AG_KIND[kind])),
+    h('b', {}, tx3({ en: 'Your agency here', fr: 'Votre agence ici', ht: 'Ajans ou an isit' })),
+    h('small', {}, tx3({ en: 'This place is free for now. Open your account and send us your poster.', fr: 'Cette place est gratuite pour le moment. Ouvrez votre compte et envoyez-nous votre affiche.', ht: 'Plas sa a gratis pou kounye a. Louvri kont ou epi ban nou afich ou.' })));
+}
 
 function oldWay() {
   const C = {
@@ -164,20 +184,20 @@ function homeView(app, loginCard, quickTest, adsBox) {
         ['03', 'check', { en: 'Receive', fr: 'Recevoir', ht: 'Resevwa' }, { en: 'The crypto is released', fr: 'La crypto est libérée', ht: 'Kripto a lage' }, { en: 'You pay, the seller confirms the money arrived, and we unlock the USDT to you.', fr: 'Vous payez, le vendeur confirme la réception, et nous vous libérons les USDT.', ht: 'Ou peye, vandè a konfime lajan an rive, epi nou dekadnase USDT a ba ou.' }],
       ].map(([n, ic, a, b, c]) => h('div', { class: 'x3-card' }, h('div', { class: 'x3-top' }, h('span', { class: 'x3-n' }, n), h('i', {}, icon(ic))), h('h3', {}, tx3(a)), h('b', {}, tx3(b)), h('p', {}, tx3(c))))),
       h('p', { class: 'x3-more' }, h('button', { class: 'btn xbtn', onclick: go2('join') }, tx3(join) + ' →'))),
-    // ---------- 02c. agencies that already work on Ayiti P2P: their own poster, big, with a link to their page ----------
+    // ---------- 02c. the agencies space. Free for now; built like ad space so it can be paid later:
+    // one big "featured" place on top, then smaller places, by kind of agent. An empty place invites the next agency. ----------
     sec('agencies', { en: 'Agencies on Ayiti P2P', fr: 'Agences sur Ayiti P2P', ht: 'Ajans ki sou Ayiti P2P' },
-      { en: 'Real businesses already exchange here.', fr: 'De vraies entreprises échangent déjà ici.', ht: 'Vrè biznis ap fè echanj isit la deja.' },
+      { en: 'The best agencies exchange here.', fr: 'Les meilleures agences échangent ici.', ht: 'Pi bon ajans yo ap fè echanj isit la.' },
       { en: 'Each one passed the ID check and has a public page with its ads, its finished exchanges and its reviews.',
         fr: 'Chacune a passé la vérification d\'identité et a une page publique avec ses annonces, ses échanges terminés et ses avis.',
         ht: 'Yo chak pase verifikasyon idantite a, epi yo gen yon paj piblik ak anons yo, echanj yo fini ak revi yo.' },
-      h('div', { class: 'agx' }, AGENCIES.map((a) => h('a', { class: 'agx-card', href: '#u/' + a.id },
-        h('img', { src: a.img, alt: a.name, loading: 'lazy', decoding: 'async', width: '900', height: '900' }),
-        h('div', { class: 'agx-b' },
-          h('span', { class: 'agx-tag' }, icon('shield'), ' ', tx3({ en: 'Verified Commercial Seller', fr: 'Vendeur commercial vérifié', ht: 'Vandè Komèsyal verifye' })),
-          h('h3', { class: 'nt' }, a.name),
-          h('p', {}, tx3(a.line)),
-          h('span', { class: 'btn xbtn' }, tx3({ en: 'See their page', fr: 'Voir leur page', ht: 'Gade paj yo' }) + ' →'))))),
-      h('p', { class: 'x3-more' }, h('button', { class: 'btn alt', onclick: go2('join') }, tx3({ en: 'Put your agency here: open a free account', fr: 'Mettez votre agence ici : ouvrez un compte gratuit', ht: 'Mete ajans ou an isit: louvri yon kont gratis' }) + ' →'))),
+      h('div', { class: 'agx' },
+        AGENCIES.filter((a) => a.featured).map((a) => agencyCard(a, true)),
+        h('div', { class: 'agx-row' }, AGENCIES.filter((a) => !a.featured).map((a) => agencyCard(a, false)),
+          agencySlot('HAITI'), agencySlot('OVERSEAS'))),
+      h('h3', { class: 'agx-how' }, tx3({ en: 'Two kinds of agent. Which one are you?', fr: 'Deux sortes d\'agent. Lequel êtes-vous ?', ht: 'De kalite ajan. Kilès ou ye?' })),
+      typeof agentLevels === 'function' ? agentLevels(null) : null,
+      h('p', { class: 'x3-more' }, h('button', { class: 'btn xbtn', onclick: go2('join') }, tx3({ en: 'Open a free account', fr: 'Ouvrir un compte gratuit', ht: 'Louvri yon kont gratis' }) + ' →'))),
 
     // ---------- 03. the app ----------
     appShots(sec),

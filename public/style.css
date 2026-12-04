@@ -1683,3 +1683,30 @@ main:has(.hfoot) ~ .sitefoot { display:none; }
 .agx-tag{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:700;color:var(--brand);background:var(--brand-soft);border-radius:99px;padding:6px 12px}
 .agx-tag svg{width:15px;height:15px}
 @media (max-width:760px){.agx-card{grid-template-columns:1fr;gap:14px}}
+
+/* the two kinds of agent */
+.aglvs{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:10px 0}
+.aglv{border:1.5px solid var(--line);border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:6px;background:var(--card)}
+.aglv.on{border-color:var(--brand);background:var(--brand-soft)}
+.aglv-h{display:flex;align-items:center;gap:10px;margin-bottom:4px}
+.aglv-h b{display:block;font-size:17px}.aglv-h small{color:var(--mute);font-size:13px}
+.aglv-ic{width:40px;height:40px;border-radius:12px;background:var(--brand-soft);color:var(--brand);display:grid;place-items:center;flex:none}.aglv-ic svg{width:22px;height:22px}
+.aglv-me{margin-left:auto;font-size:12px;font-weight:700;color:var(--brand)}
+.aglv-l{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--mute);margin-top:6px}
+.aglv ul{margin:0;padding-left:18px;font-size:14px;display:flex;flex-direction:column;gap:4px}
+.aglv ul.get li::marker{content:'✓  ';color:var(--brand)}
+.aglv-state{border-radius:12px;padding:10px 12px;margin:0 0 10px;font-weight:600}
+.aglv-state.ok{background:var(--brand-soft);color:var(--brand)}
+.aglv-state.warn{background:#FFF4DC;display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+.agask{border:2px solid var(--brand);background:var(--brand-soft);border-radius:16px;padding:14px;margin:14px 0 6px;display:flex;flex-direction:column;gap:8px}
+.agask b{display:flex;align-items:center;gap:8px;font-size:17px}.agask b svg{width:20px;height:20px}.agask p{margin:0;font-size:14px}
+@media (max-width:720px){.aglvs{grid-template-columns:1fr}}
+
+/* agencies space, built like ad places */
+.agx-feat{font-size:12px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#9a6a00;background:#FFF1CC;border-radius:99px;padding:5px 11px}
+.agx-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}
+.agx-row .agx-card{grid-template-columns:1fr;gap:12px}.agx-row .agx-b h3{font-size:26px}
+.agx-slot{border:2px dashed var(--line);border-radius:20px;background:transparent;padding:22px 18px;display:flex;flex-direction:column;gap:8px;align-items:flex-start;text-align:left;font:inherit;color:inherit;cursor:pointer;min-height:150px}
+.agx-slot:hover{border-color:var(--brand)}
+.agx-slot b{font-size:20px}.agx-slot small{color:var(--mute);font-size:14px;line-height:1.4}
+.agx-how{font-size:22px;margin:30px 0 4px}

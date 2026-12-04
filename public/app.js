@@ -679,6 +679,8 @@ function repBadges(a, noLoc) {
   const out = [];
   const trades = a.trades || 0, pct = a.completion_pct;
   const b = (cls, ic, text) => h('span', { class: 'badge ' + cls }, ic ? icon(ic) : null, h('span', {}, text));
+  if (a.agent_kind === 'HAITI') out.push(b('biz', 'shield', t('MonCash / NatCash agent')));
+  else if (a.agent_kind === 'OVERSEAS') out.push(b('biz', 'globe', t('Overseas agent')));
   if (a.is_business) out.push(b('biz', 'building', t('Commercial Seller')));
   if (trades >= 50 && pct >= 97) out.push(b('top', 'award', t('Top seller')));
   else if (trades >= 10 && pct >= 95) out.push(b('top', 'star', t('Trusted trader')));
@@ -724,7 +726,7 @@ async function publicProfileView(app, id) {
   const stars = (n) => '★★★★★'.slice(0, Math.round(n)) + '☆☆☆☆☆'.slice(0, 5 - Math.round(n));
   const adRow = (ad) => {
     const full = { ...ad, owner_id: p.id, owner_name: p.name, has_avatar: p.has_avatar, bio: p.bio, member_since: p.member_since, trades: p.trades, rating: p.rating,
-      completion_pct: p.completion_pct, avg_release_min: p.avg_release_min, id_verified: p.id_verified, is_business: p.is_business, department: p.department, area: p.area, response_min: p.response_min };
+      completion_pct: p.completion_pct, avg_release_min: p.avg_release_min, id_verified: p.id_verified, is_business: p.is_business, agent_kind: p.agent_kind, department: p.department, area: p.area, response_min: p.response_min };
     return h('div', { class: 'pad' },
       h('div', {}, h('div', { class: 'lab' }, ad.side === 'SELL' ? t('Sells') : t('Buys')), h('div', { class: 'price' }, money(ad.price_htg), h('small', {}, ' HTG'))),
       h('div', {}, h('div', {}, usd(ad.remaining) + ' ' + ad.asset), h('div', { class: 'mute' }, adTotal(ad)), payChips(ad)),

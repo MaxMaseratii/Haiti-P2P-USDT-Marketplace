@@ -40,7 +40,10 @@ function quoteNodes(q, v, acc) {
 }
 
 // Tablo, first thing: the calculator. Type the amount, see the total, start.
-function sendCalcCard() {
+// The calculator. On the dashboard it starts the flow; on the Get gourdes page it just works out the number,
+// because the steps are right under it. It also shows the other way out: an agent who pays more than Resevwa Goud.
+function sendCalcCard(opts) {
+  const inFlow = !!(opts && opts.inFlow);
   const st = sGet();
   const inp = h('input', { inputmode: 'decimal', value: st.usd || '100', class: 'sbig', 'aria-label': 'USD' });
   const out = h('div', { class: 'squote' });
@@ -53,13 +56,29 @@ function sendCalcCard() {
   };
   inp.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(paint, 350); });
   paint();
+  // Is an agent paying more than the Resevwa Goud price right now? Then say so: the person sells straight
+  // to that agent and the gourdes still land in the account they pick.
+  const alt = h('div', { class: 'cc-alt', hidden: true });
+  api('GET', '/public/ads?side=BUY').then((ads) => {
+    const best = (ads || []).filter((a) => Number(a.remaining) > 0)[0];
+    const sp = Number((cfg.bands && cfg.bands.sender) || 138);
+    if (!best || Number(best.price_htg) <= sp) return;
+    alt.hidden = false;
+    alt.replaceChildren(
+      h('b', {}, T3(`Someone is buying at ${money(best.price_htg, 0)} HTG right now`, `Gen yon moun k ap achte a ${money(best.price_htg, 0)} goud kounye a`, `Quelqu'un achète à ${money(best.price_htg, 0)} HTG en ce moment`)),
+      h('span', {}, T3('That is more than this price. Sell straight to them and the gourdes go to the account you choose.',
+        'Sa plis pase pri sa a. Vann li dirèkteman epi goud yo ale nan kont ou chwazi a.',
+        'C\'est plus que ce prix. Vendez-lui directement et les gourdes vont sur le compte que vous choisissez.')),
+      h('button', { type: 'button', class: 'btn alt sm', onclick: () => { marketSide = 'BUY'; go('market'); } },
+        T3('See the buyers', 'Gade achtè yo', 'Voir les acheteurs')));
+  }).catch(() => {});
   return h('div', { class: 'card calc-card' },
-    h('div', { class: 'cc-l' }, h('h2', {}, T3('Get gourdes in Haiti', 'Resevwa Goud Ayiti', 'Recevoir des gourdes en Haïti')),
+    h('div', { class: 'cc-l' }, inFlow ? null : h('h2', {}, T3('Get gourdes in Haiti', 'Resevwa Goud Ayiti', 'Recevoir des gourdes en Haïti')),
       h('label', {}, T3('Enter the amount you need to receive in Haiti', 'Antre kantite ou bezwen resevwa Ayiti', 'Entrez le montant à recevoir en Haïti')),
       h('div', { class: 'susd' }, h('span', {}, '$'), inp),
       h('div', { class: 'schips' }, ...[50, 100, 200, 500].map((n) => h('button', { type: 'button', class: 'schip', onclick: () => { inp.value = n; paint(); } }, '$' + n)))),
-    h('div', { class: 'cc-r' }, out,
-      h('button', { type: 'button', class: 'btn big-btn good', onclick: () => { if (last && !last.over_limit) { const cur = sGet(); sSet({ usd: Number(inp.value), step: cur.pm ? (Number(last.buy_usdt) > 0 ? 'binance' : 'post') : 'where' }); } go('send'); } },
+    h('div', { class: 'cc-r' }, out, alt,
+      inFlow ? null : h('button', { type: 'button', class: 'btn big-btn good', onclick: () => { if (last && !last.over_limit) { const cur = sGet(); sSet({ usd: Number(inp.value), step: cur.pm ? (Number(last.buy_usdt) > 0 ? 'binance' : 'post') : 'where' }); } go('send'); } },
         T3('Start', 'Kòmanse', 'Commencer'), ' →'),
       h('small', { class: 'mute' }, T3(`Fee: $${Number(cfg.diaspora_flat || 0.5).toFixed(2)} per exchange, already inside the total.`, `Frè: $${Number(cfg.diaspora_flat || 0.5).toFixed(2)} pa echanj, li deja nan total la.`, `Frais : ${Number(cfg.diaspora_flat || 0.5).toFixed(2)} $ par échange, déjà dans le total.`))));
 }
@@ -101,7 +120,8 @@ async function sendView(app) {
     T3(`Enter the amount you need to receive in Haiti. The fee is $${Number(cfg.diaspora_flat || 0.5).toFixed(2)} per exchange, already inside the total. Then follow the steps.`,
       `Antre kantite ou bezwen resevwa Ayiti. Frè a se $${Number(cfg.diaspora_flat || 0.5).toFixed(2)} pa echanj, li deja nan total la. Apre sa swiv etap yo.`,
       `Entrez le montant à recevoir en Haïti. Les frais sont de ${Number(cfg.diaspora_flat || 0.5).toFixed(2)} $ par échange, déjà dans le total. Puis suivez les étapes.`), backHome());
-  app.append(head, bar, body);
+  // The calculator sits on top, so anyone can work out the number before starting the steps.
+  app.append(head, sendCalcCard({ inFlow: true }), bar, body);
 
   const firstStep = () => {
     if (u.tier < 1) return 'id';

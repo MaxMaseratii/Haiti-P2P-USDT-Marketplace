@@ -34,9 +34,10 @@ export function buildApp() {
     res.set({
       'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'no-referrer',
       'Permissions-Policy': 'camera=(self), microphone=(self), geolocation=()', // camera: ID photo and video
-      'Content-Security-Policy': "default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; script-src 'self' https://www.maxmaserati.com; connect-src 'self' https:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+      'Content-Security-Policy': "default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; script-src 'self'; connect-src 'self' https://abacus.jasoncameron.dev; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+      'Cross-Origin-Opener-Policy': 'same-origin', // a page we open, or that opens us, cannot reach into this one
     });
-    if (req.secure) res.set('Strict-Transport-Security', 'max-age=31536000');
+    if (req.secure) res.set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
     // Owner tools may be shown inside the owner dashboard on maxmaserati.com (and nowhere else).
     if (req.path === '/owner.html' || req.path === '/owner.js') {
       res.removeHeader('X-Frame-Options');
@@ -55,6 +56,13 @@ export function buildApp() {
     next();
   });
   app.use('/api', apiLimit);
+  // Big uploads are read into memory before the route runs. Without this, a stranger with no account
+  // could post 26 MB again and again and fill the server. So: no valid login, no big body.
+  const loggedIn = (req, _res, next) => {
+    const h = String(req.headers.authorization || '');
+    next(req.method === 'OPTIONS' || (h.startsWith('Bearer ') && readToken(h.slice(7))) ? undefined : new HttpError(401, 'Login needed', 'UNAUTHORIZED'));
+  };
+  app.use(['/api/orders/:id/evidence/upload', '/api/me/agent', '/api/me/posters', '/api/me/profile', '/api/kyc/file'], loggedIn);
   app.use('/api/orders/:id/evidence/upload', express.json({ limit: '8mb' }));
   app.use('/api/me/agent', express.json({ limit: '6mb' })); // the document that proves someone is a MonCash / NatCash agent
   app.use('/api/help/ask', express.json({ limit: '2500kb' })); // a help message can carry one picture of the screen

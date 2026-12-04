@@ -63,6 +63,7 @@ export async function requestCode(phone, email) {
 const fails = new Map(); // phone -> [times of wrong codes]. Stops guessing.
 function guard(phone) {
   const now = Date.now(), list = (fails.get(phone) || []).filter((t) => now - t < 15 * 60000);
+  if (fails.size > 50000) fails.clear();
   fails.set(phone, list);
   if (list.length >= 5) throw new HttpError(429, 'Too many wrong codes. Wait 15 minutes.', 'OTP_LOCK');
   return () => { list.push(now); };
@@ -110,5 +111,6 @@ export function ipLimit(req, _res, next) {
   const list = (hits.get(ip) || []).filter((t) => now - t < 3600000);
   if (list.length >= 60) return next(new HttpError(429, 'Too many requests. Try again later.', 'IP_LIMIT'));
   list.push(now); hits.set(ip, list);
+  if (hits.size > 50000) hits.clear(); // never let the list grow without end
   next();
 }

@@ -148,7 +148,8 @@ api.post('/auth/login', wrap(async (req) => {
   if (u.closed_at) throw forbidden('This account is closed.', 'CLOSED');
   if (u.banned) throw forbidden('Account is frozen or banned.');
   await deviceCheck(u, req);
-  return { token: makeToken(u.id), user: users.publicUser(u) };
+  // A stolen staff login is worth far more than a stolen customer login, so it dies in 12 hours.
+  return { token: makeToken(u.id, u.role === 'USER' ? 7 : 0.5), user: users.publicUser(u) };
 }));
 
 // A login from a new kind of device (another phone, computer or browser) sends an alert by SMS/email and
@@ -181,7 +182,7 @@ api.post('/auth/reset-password', otp.ipLimit, wrap(async (req) => {
   if (u.banned) throw forbidden('Account is frozen or banned.');
   await pw.set(u.id, password);
   await deviceCheck(u, req);
-  return { token: makeToken(u.id), user: users.publicUser({ ...u, pw_hash: 'x' }) };
+  return { token: makeToken(u.id, u.role === 'USER' ? 7 : 0.5), user: users.publicUser({ ...u, pw_hash: 'x' }) };
 }));
 
 // The market is public to look at (so the home page can show live ads). Names are shortened.
@@ -441,8 +442,20 @@ api.get('/evidence/:id/file', async (req, res, next) => {
 });
 
 // ---------- staff ----------
+// Every change a staff member makes is written down: who, what, on which record, from where, and
+// whether it worked. If an account is ever stolen or misused, this is how we find out what it did.
+const realIp = (req) => { const cf = String(req.headers['cf-connecting-ip'] || '').trim(); return /^[0-9a-f.:]{3,45}$/i.test(cf) ? cf : (req.ip || 'x'); };
+const staffLog = (req, res, next) => {
+  if (req.method === 'GET' || req.method === 'OPTIONS') return next();
+  res.on('finish', () => {
+    q(`INSERT INTO staff_actions (staff_id, role, method, path, status, ip) VALUES ($1,$2,$3,$4,$5,$6)`,
+      [req.user.id, req.user.role, req.method, (req.baseUrl + req.path).slice(0, 300), res.statusCode, realIp(req).slice(0, 45)])
+      .catch((e) => console.error('staff log', e.message));
+  });
+  next();
+};
 const staff = express.Router();
-staff.use(needRole('AGENT', 'ADMIN'));
+staff.use(needRole('AGENT', 'ADMIN'), staffLog);
 staff.get('/kyc', wrap(async (req) => users.listKyc(req.query.status || 'PENDING')));
 staff.get('/kyc/:id/file/:kind', wrap(async (req, res) => {
   const f = await users.kycFile(req.params.id, String(req.params.kind).toUpperCase());
@@ -465,7 +478,8 @@ staff.get('/screening-hits', wrap(async () => (await q(
 api.use('/staff', staff);
 
 const admin = express.Router();
-admin.use(needRole('ADMIN'));
+admin.use(needRole('ADMIN'), staffLog);
+admin.get('/staff-actions', wrap(async () => (await q(`SELECT a.created_at, u.full_name AS staff, a.role, a.method, a.path, a.status, a.ip FROM staff_actions a JOIN users u ON u.id=a.staff_id ORDER BY a.created_at DESC LIMIT 300`)).rows));
 admin.get('/referrals', wrap(async () => referrals.listForOwner()));
 admin.post('/referrals/:referrerId/paid', wrap(async (req) => referrals.markPaid(req.user, req.params.referrerId)));
 // Commercial Seller requests

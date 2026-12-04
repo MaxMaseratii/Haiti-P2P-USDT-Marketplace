@@ -246,7 +246,10 @@ function heroBackdrop() {
       : { en: 'Tap to see it whole', fr: 'Touchez pour voir en entier', ht: 'Peze pou wè l nèt' });
   };
   const box = h('div', { class: 'xh-bg' }, img,
-    h('button', { type: 'button', class: 'xh-bgcap', onclick: toggle }, dept, place, hint));
+    h('div', { class: 'xh-bgcap' }, dept, place, hint));
+  // The phone sits on top of the picture, so a click anywhere over the panel opens it —
+  // anywhere except the arrows and the dots, which still do their own job.
+  box.arm = (panel) => panel.addEventListener('click', (e) => { if (!e.target.closest('button,a')) toggle(); });
   show(0);
   hint.textContent = tx3({ en: 'Tap to see it whole', fr: 'Touchez pour voir en entier', ht: 'Peze pou wè l nèt' });
   box.next = () => show(at + 1);
@@ -284,12 +287,14 @@ function heroSlides() {
   const stop = () => { clearInterval(timer); timer = null; };
   const start = () => { if (user || timer || matchMedia('(prefers-reduced-motion: reduce)').matches) return; timer = setInterval(() => { if (!track.isConnected) return stop(); goTo(cur + 1); }, 5500); };
   paint(); setTimeout(start, 1200);
-  return h('div', { class: 'xh-slides' },
+  const panel = h('div', { class: 'xh-slides' },
     h('div', { class: 'xh-glow' }), bg, track,
     h('div', { class: 'xs-nav' },
       h('button', { type: 'button', class: 'xs-arrow', 'aria-label': '‹', onclick: () => goTo(cur - 1, true) }, '‹'), dots,
       h('button', { type: 'button', class: 'xs-arrow', 'aria-label': '›', onclick: () => goTo(cur + 1, true) }, '›')),
     h('div', { class: 'xs-hint' }, tx3({ en: '← swipe →', fr: '← glissez →', ht: '← glise →' })));
+  bg.arm(panel);
+  return panel;
 }
 
 // ---------- the Live MarketPlace: sellers and buyers, side by side ----------

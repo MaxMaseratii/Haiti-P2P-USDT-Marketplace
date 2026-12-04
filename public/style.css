@@ -641,7 +641,7 @@ button.ptile { font:inherit; color:inherit; background:var(--card); cursor:point
 .xs-phone { position:relative; }
 .xs-slide .xphone { position:relative; left:auto; top:auto; right:auto; transform:none; width:250px; }
 .xs-slide .xchip { position:absolute; right:-46px; top:38%; animation:float 5s ease-in-out infinite; }
-.xs-cap { display:flex; gap:12px; align-items:flex-start; max-width:400px; background:rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.16); border-radius:16px; padding:12px 14px; }
+.xs-cap { display:flex; gap:12px; align-items:flex-start; max-width:400px; background:rgba(5,22,15,.72); -webkit-backdrop-filter:blur(8px); backdrop-filter:blur(8px); border:1px solid rgba(255,255,255,.18); border-radius:16px; padding:12px 14px; }
 .xs-cap b { font-size:17px; } .xs-cap p { margin:4px 0 0; font-size:14px; line-height:1.5; color:rgba(255,255,255,.8); }
 .xs-n { flex:none; width:30px; height:30px; border-radius:50%; display:grid; place-items:center; background:#5ff0b0; color:#06261c; font-weight:800; }
 .xs-nav { position:relative; z-index:1; display:flex; align-items:center; justify-content:center; gap:14px; margin-top:14px; }
@@ -1786,18 +1786,22 @@ main:has(.hfoot) ~ .sitefoot { display:none; }
    takes the whole space and the phone gets out of the way. */
 .xh-bg{position:absolute;inset:0;z-index:0;border-radius:26px;overflow:hidden;color:#fff;pointer-events:none}
 .xh-bg.bgfull{z-index:2}
-.xh-bg img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.3;filter:saturate(.8);
+.xh-bg img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.62;filter:saturate(.95);
   transition:opacity .45s ease, filter .45s ease, transform .6s ease}
+/* A little shade behind the phone so the white step card still reads over a bright picture. */
+.xh-bg::after{content:"";position:absolute;inset:0;background:radial-gradient(60% 55% at 50% 42%,rgba(4,20,14,.46),transparent 78%)}
 .xh-bgcap{position:absolute;left:0;right:0;bottom:0;z-index:3;display:flex;flex-direction:column;gap:1px;
-  padding:44px 18px 14px;background:linear-gradient(transparent,rgba(4,16,11,.82));
-  pointer-events:auto;cursor:zoom-in;border:0;text-align:left;font:inherit;color:#fff;width:100%}
+  padding:44px 18px 14px;background:linear-gradient(transparent,rgba(4,16,11,.82));text-align:left;color:#fff}
 .xh-bgcap b{font-size:17px;font-weight:700;line-height:1.2}
 .xh-bgcap span{font-size:13px;opacity:.86}
 .xh-bgcap i{font-style:normal;font-size:11px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;
   color:#5ff0b0;margin-top:5px}
-.xh-bgcap:hover~img,.xh-bg:hover img{opacity:.44}
-/* Tapped: the picture wins, everything else steps aside. */
-.xh-slides.bgfull .xh-bgcap{cursor:zoom-out}
+/* The whole panel is the button, so it shows a zoom cursor and brightens on hover. */
+.xh-slides{cursor:zoom-in}
+.xh-slides:hover .xh-bg img{opacity:.72}
+.xh-slides.bgfull,.xh-slides.bgfull:hover{cursor:zoom-out}
+.xh-slides.bgfull .xh-bg::after{opacity:0;transition:opacity .45s ease}
+.xs-arrow,.xs-dots button{cursor:pointer}
 .xh-slides.bgfull .xh-bg img{opacity:1;filter:none;transform:scale(1.02)}
 .xh-slides.bgfull .xs-track,.xh-slides.bgfull .xs-nav,.xh-slides.bgfull .xs-hint,.xh-slides.bgfull .xh-glow{
   opacity:0;pointer-events:none;transition:opacity .35s ease}

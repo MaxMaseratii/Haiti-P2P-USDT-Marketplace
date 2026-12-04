@@ -317,18 +317,10 @@ async function withdrawView(app) {
 // ---------- A buy ad for a person without an Entrepreneur account ----------
 // ---------- Anons: post an ad, see my ads ----------
 async function adsView(app) {
-  if (!me.user.entrepreneur) {
+  // Outside Haiti without an agent account: Resevwa Goud only, so this page lists the exchanges.
+  if (!me.user.entrepreneur && me.user.book === 'DIASPORA') {
     const mine = await api('GET', '/my/ads').catch(() => []);
     window.__adForm = false;
-    // In Haiti, without an Entrepreneur account: no ads. They buy from the sellers. Agents post the ads.
-    if (me.user.book !== 'DIASPORA') return app.append(
-      pageHead(t('My ads'), t('Buy and sell ads are for agents.')),
-      mine.length ? adsHub(mine) : null,
-      h('div', { class: 'card dcard' },
-        h('p', {}, t('To buy USDT, choose a seller on the MarketPlace. To post your own ads, become an agent:')),
-        agentLevels(null),
-        h('div', { class: 'modal-actions' }, h('button', { class: 'btn good', onclick: () => go('market') }, t('Buy USDT')),
-          h('button', { class: 'btn alt', onclick: () => go('profile') }, t('Become an agent')))));
     return app.append(
       pageHead('My exchanges', 'Each exchange, the newest first.', h('button', { class: 'btn sm', onclick: () => go('send') }, icon('send'), ' ', h('span', {}, 'New exchange'))),
       mine.length ? adsHub(mine) : h('div', { class: 'card dcard' }, empty('send', 'No exchange yet.', h('button', { class: 'btn', onclick: () => go('send') }, icon('send'), ' ', h('span', {}, 'Get gourdes in Haiti')))));
@@ -338,6 +330,11 @@ async function adsView(app) {
   const dLo = band.diaspora[0], dHi = band.diaspora[1], pLo = band.public[0], pHi = band.public[1];
   const commercial = me.user.business_status === 'APPROVED';
   const sendOnly = me.user.book === 'DIASPORA';
+  // In Haiti without an agent account: sell ads only, one at a time, capped, and never below the agents' floor.
+  const agentKind = (me.biz && me.biz.agent_kind) || null;
+  const casual = !agentKind && !sendOnly;
+  const cLo = (band.casual_sell && band.casual_sell[0]) || 142;
+  const cMax = band.casual_sell_max || 500;
   const mine = await api('GET', '/my/ads').catch((e) => { loadErr = e; console.error('my ads', e); return []; });
   const f = {};
   const pms = (me.payment_methods || []).filter((p) => p.verified && p.active !== false);
@@ -374,7 +371,7 @@ async function adsView(app) {
   const feeTxt = h('span', {});
   const feeOnly = h('div', {}); // only the fee the person pays: sellers see the fee, buyers see the lock fee
   // Entrepreneurs see one fee only: the lock fee when they buy. The 0.5% on a sale sits inside the amount they lock.
-  const paintFee = () => feeOnly.replaceChildren(sendOnly || side === 'SELL' ? null
+  const paintFee = () => feeOnly.replaceChildren(sendOnly || side === 'SELL' ? ''
     : Number(cfg.lock_fee) > 0 ? h('p', {}, icon('receipt'), ' ', h('span', {}, 'Lock fee'), `: ${cfg.lock_fee} USDT`) : '');
   const paintLock = () => {
     const opt = (v, title, sub) => h('button', { type: 'button', class: 'lockopt' + (lockMode === v ? ' on' : ''), onclick: () => { lockMode = v; paintLock(); } },
@@ -386,11 +383,11 @@ async function adsView(app) {
     feeTxt.textContent = sendOnly ? t('Your family receives the exact dollars. You do not need to look at fees.') : side === 'BUY' ? t('Buy ads lock nothing. The seller locks for each order.') : lockMode === 'MATCH' ? t('Nothing is locked now. You lock for each order.') : t('Sell ads lock your USDT now.');
   };
   const paintSide = () => {
-    if (sendOnly && side === 'BUY') side = 'SELL';
-    sellBox.classList.toggle('hidden', side !== 'SELL'); lockSeg.classList.toggle('hidden', side !== 'SELL' || sendOnly); paintLock();
+    if ((sendOnly || casual) && side === 'BUY') side = 'SELL';
+    sellBox.classList.toggle('hidden', side !== 'SELL'); lockSeg.classList.toggle('hidden', side !== 'SELL' || sendOnly || casual); paintLock();
     paintReady(); paintFee();
     sideSeg.replaceChildren(h('button', { type: 'button', class: 'sell' + (side === 'SELL' ? ' on' : ''), onclick: () => { side = 'SELL'; paintSide(); } }, sendOnly ? t('I swap USDT for my family') : 'I sell USDT/USDC (I get HTG)'),
-      sendOnly ? null : h('button', { type: 'button', class: 'buy' + (side === 'BUY' ? ' on' : ''), onclick: () => { side = 'BUY'; paintSide(); } }, 'I buy USDT/USDC (I pay HTG)'));
+      ...(sendOnly || casual ? [] : [h('button', { type: 'button', class: 'buy' + (side === 'BUY' ? ' on' : ''), onclick: () => { side = 'BUY'; paintSide(); } }, 'I buy USDT/USDC (I pay HTG)')]));
     sellBox.classList.toggle('hidden', side !== 'SELL'); buyBox.classList.toggle('hidden', side !== 'BUY');
   };
   paintSide();
@@ -467,15 +464,21 @@ async function adsView(app) {
     readyBox,
     sideSeg,
     sendOnly ? h('div', { class: 'sendguide' }, h('label', {}, 'How many dollars should your family receive?'), h('div', { class: 'mk-box' }, goal, h('em', {}, 'USD')), guide) : null,
+    casual ? h('div', { class: 'aglv-state warn' },
+      h('b', {}, tf('You can post up to {n} USDT in sell ads every 30 days, one at a time.', { n: cMax })),
+      h('span', {}, t('Agents have no limit, can price lower, and post buy ads too.')),
+      h('button', { type: 'button', class: 'btn good sm', onclick: () => go('profile') }, t('Become an agent'))) : null,
     h('div', { class: 'row' + (sendOnly ? ' hidden' : '') },
       h('div', {}, h('label', {}, 'Asset'), assetSel),
-      h('div', {}, h('label', {}, 'Price (HTG for 1)'), inp('price_htg', me.user.book === 'DIASPORA' ? String(dLo) : '140'),
-        h('p', { class: 'mute small' }, me.user.book === 'DIASPORA'
+      h('div', {}, h('label', {}, 'Price (HTG for 1)'), inp('price_htg', sendOnly ? String(dLo) : casual ? String(cLo) : '140'),
+        h('p', { class: 'mute small' }, sendOnly
           ? tf('Diaspora: {lo} to {hi} gourdes. Today’s bank rate is {bank}. Your family receives the exact dollars.', { lo: dLo, hi: dHi, bank: band.bank ? nfmt(band.bank) : '—' })
-          : tf('Sell ads: your price, up to {hi} gourdes. Buy ads: from {s} to {hi}.', { hi: pHi, s: (cfg.bands && cfg.bands.sender) || 135 }))),
+          : casual
+            ? tf('Your price: {lo} to {hi} gourdes. Agents can go lower, because they are the ones who bring the gourdes.', { lo: cLo, hi: pHi })
+            : tf('Sell ads: your price, up to {hi} gourdes. Buy ads: from {s} to {hi}.', { hi: pHi, s: (cfg.bands && cfg.bands.sender) || 135 }))),
       h('div', { class: sendOnly ? 'hidden' : '' }, h('label', {}, 'Amount'), inp('amount', '100'))),
     worth,
-    sendOnly ? null : h('div', { class: 'feebox' },
+    sendOnly || casual ? null : h('div', { class: 'feebox' },
         h('p', { class: 'mute small' }, tf('Offers from abroad come in at {s}. You see them first, then everyone. You sell at your price, up to {phi}.', { s: (cfg.bands && cfg.bands.sender) || 135, phi: pHi }))),
     h('div', { class: 'gactions' },
       sendOnly ? h('button', { type: 'button', class: 'btn alt sm', onclick: act(async () => { await api('POST', '/me/book', { book: 'ENTREPRENEUR' }); me = await api('GET', '/me'); toast(t('Entrepreneur: you can buy and sell.')); route(); }) }, t('I am an entrepreneur')) : null,

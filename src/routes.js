@@ -67,7 +67,7 @@ api.get('/config', wrap(async () => {
   ...(await (async () => { const f = await cover.buyerFee(); return { lock_fee: String(Number(f.total)), network_fee: String(Number(f.net)), cover_fee: String(Number(f.cover)) }; })()),
   buyer_strikes: { max: config.buyerStrikeMax, hours: config.buyerStrikeHours, pause_hours: config.buyerBanHours },
   option_c: evm.optionC(), release_window_hours: evm.releaseWindowSec() / 3600,
-  bands: { diaspora: live.diaspora, public: live.public, agent_buy: live.agent_buy, overseas_min: config.overseasAgentMin, bank: live.bank, swap: live.swap, sender: live.sender, business_month: config.businessMonth, agent_month: config.agentMonth },
+  bands: { diaspora: live.diaspora, public: live.public, agent_buy: live.agent_buy, casual_sell: live.casual_sell, overseas_min: config.overseasAgentMin, casual_sell_max: config.casualSellMax, bank: live.bank, swap: live.swap, sender: live.sender, business_month: config.businessMonth, agent_month: config.agentMonth },
   match_lock_min: config.matchLockMin,
   site_url: config.siteUrl,
   onramp: onramp.ready() ? { provider: 'transak', test: config.transakEnv === 'STAGING' } : null,

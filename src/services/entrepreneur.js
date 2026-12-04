@@ -6,22 +6,20 @@ import { q } from '../db.js';
 import { config } from '../config.js';
 import { bad } from '../errors.js';
 
-// The month price: MonCash / NatCash agents pay AGENT_MONTH_USDT (3), other Entrepreneurs BUSINESS_MONTH_USDT (2).
-export const monthFee = (u) => (u && u.is_agent ? config.agentMonth : config.businessMonth);
+// The month price: both kinds of agent pay AGENT_MONTH_USDT (3). An Entrepreneur who is neither pays BUSINESS_MONTH_USDT (2).
+export const monthFee = (u) => (agentKind(u) ? config.agentMonth : config.businessMonth);
 
 export const isEntrepreneur = (u) => !!(u && (u.book === 'ENTREPRENEUR' || u.business_status === 'APPROVED'));
 
 // Two kinds of Entrepreneur can post Vann / Achte ads. Nobody else can.
-//   HAITI    = a MonCash / NatCash agent (agent number on the account). The main buyers of USDT: they bring the gourdes.
-//   OVERSEAS = an Entrepreneur who lives outside Haiti. The main sellers of USDT. Keeps OVERSEAS_AGENT_MIN_USDT in the account.
-// Staff and the owner count as HAITI so they can test everything.
+//   HAITI    = National Agent: a MonCash / NatCash agent. The gourde provider: buys USDT low, sells it higher to the public.
+//   OVERSEAS = International Agent: an Entrepreneur outside Haiti. The USDT provider. Keeps OVERSEAS_AGENT_MIN_USDT in the account.
 const inHaiti = (country) => /^(haiti|ha[iï]ti|ayiti)$/i.test(String(country || '').trim());
 export function agentKind(u) {
   if (!isEntrepreneur(u)) return null;
-  if (u.role === 'ADMIN') return 'HAITI';
   if (u.is_agent && u.agent_code) return 'HAITI';
   if (u.addr_country && !inHaiti(u.addr_country)) return 'OVERSEAS';
-  return null;
+  return u.role === 'ADMIN' ? 'HAITI' : null; // the owner can always test
 }
 export async function holdings(userId, c = null) {
   const run = c ? (s, a) => c.query(s, a) : q;
@@ -30,14 +28,14 @@ export async function holdings(userId, c = null) {
 // May this person post a Vann / Achte ad? Says why not in plain words.
 export async function requireAgent(user, c = null) {
   const kind = agentKind(user);
-  if (!kind) throw bad('Buy and sell ads are for MonCash / NatCash agents in Haiti, and for Overseas agents. In Haiti: add your agent number (Profile, Entrepreneur).', 'AGENTS_ONLY');
-  if (kind === 'OVERSEAS') {
+  if (!kind) throw bad('Buy and sell ads are for National Agents (MonCash / NatCash agents in Haiti) and International Agents (outside Haiti). In Haiti: add your agent number in Profile, Entrepreneur.', 'AGENTS_ONLY');
+  if (kind === 'OVERSEAS' && user.role !== 'ADMIN') {
     const have = await holdings(user.id, c);
-    if (have < config.overseasAgentMin) throw bad(`An Overseas agent keeps at least ${config.overseasAgentMin} USDT in the account. You have ${have.toFixed(2)}. Deposit the rest, then post your ad.`, 'OVERSEAS_MIN');
+    if (have < config.overseasAgentMin) throw bad(`An International Agent keeps at least ${config.overseasAgentMin} USDT in the account. You have ${have.toFixed(2)}. Deposit the rest, then post your ad.`, 'OVERSEAS_MIN');
   }
   return kind;
 }
-// An Overseas agent whose account went under the minimum: the ads are paused until it is back.
+// An International Agent whose account went under the minimum: the ads are paused until it is back.
 export async function pauseUnderMin() {
   const rows = (await q(`SELECT DISTINCT u.id FROM users u JOIN ads a ON a.user_id=u.id AND a.status='ACTIVE' AND NOT a.sender AND NOT a.personal
       WHERE (u.book='ENTREPRENEUR' OR u.business_status='APPROVED') AND u.role='USER' AND NOT (u.is_agent AND u.agent_code IS NOT NULL)

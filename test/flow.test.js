@@ -1073,9 +1073,13 @@ test('Resevwa Goud: the app sets the price, one flat fee, Entrepreneurs see it f
   assert.equal(q.price, 138); assert.equal(q.fee_usdt, '0.50');
   // $100 = $100: with nothing here yet, the card total is exactly the dollars the family gets
   const q100 = await ok('GET', '/send/quote?usd=100', null, tk('snd'));
-  assert.equal(q100.total_usd, '100.00', 'pay $100, family gets $100');
+  // The promise is "$100 spent = $100 received". The price follows the bank rate and is rounded up,
+  // so the card total lands on $100 or a few cents above it. It must never land under.
+  assert.ok(Number(q100.total_usd) >= 100 && Number(q100.total_usd) <= 100.3, `pay $100, family gets $100 (got ${q100.total_usd})`);
   assert.ok(Number(q100.fee_usdt) >= 0.5, 'Ayiti P2P keeps at least the flat part');
-  assert.ok(Math.abs(Number(q100.hold_usdt) - (Number(q100.post_usdt) + Math.floor(Number(q100.post_usdt) * 0.005 * 1e6) / 1e6 + Number(q100.flat_usdt))) < 1e-6, 'offer + 0.5% + kept part = what is held');
+  // What is held is the offer + 0.5% + the flat part, rounded up to the cent, so it is never short.
+  const parts100 = Number(q100.post_usdt) + Math.floor(Number(q100.post_usdt) * 0.005 * 1e6) / 1e6 + Number(q100.flat_usdt);
+  assert.ok(Number(q100.hold_usdt) >= parts100 - 1e-9 && Number(q100.hold_usdt) - parts100 < 0.01, `offer + 0.5% + kept part = what is held (${q100.hold_usdt} vs ${parts100.toFixed(6)})`);
   assert.ok(Number(q100.buy_usdt) - Number(q100.binance_fee) + 1e-9 >= Number(q100.hold_usdt), '$100 on the card is enough');
   assert.equal(q.family_htg, Math.round(50 * q.bank));
   assert.ok(Number(q.post_usdt) * q.price >= q.family_htg, 'the offer covers the gourdes');
@@ -1171,6 +1175,33 @@ test('only agents post buy and sell ads: Haiti agents (MonCash / NatCash number)
   assert.equal(await pauseUnderMin(), 1);
   assert.equal((await pool.query('SELECT status FROM ads WHERE id=$1', [sad.id])).rows[0].status, 'PAUSED');
   assert.equal((await call('POST', `/ads/${sad.id}/status`, { status: 'ACTIVE' }, tk('ovs1'))).body.code, 'OVERSEAS_MIN');
+});
+
+test('anyone in Haiti can post a sell ad: 142 to 145, one at a time, 500 USDT every 30 days; agents go lower and have no limit', async () => {
+  await signup('cs1', '+50937008821', 'Casual Seller'); await kyc('cs1', { plain: true });
+  const pm = await ok('POST', '/payment-methods', { type: 'MONCASH', account_name: 'Casual Seller', account_ref: '37008811' }, tk('cs1'));
+  await ok('POST', '/wallet/dev-deposit', { asset: 'USDT', amount: '900' }, tk('cs1'));
+  const sell = { side: 'SELL', asset: 'USDT', amount: '100', price_htg: '142', payment_method_id: pm.id };
+  assert.deepEqual((await ok('GET', '/config')).bands.casual_sell, [142, 145]);
+  // the agents' floor is theirs alone: a casual seller stays 2 gourdes above it
+  assert.equal((await call('POST', '/ads', { ...sell, price_htg: '140' }, tk('cs1'))).body.code, 'PRICE_BAND');
+  assert.equal((await call('POST', '/ads', { ...sell, price_htg: '146' }, tk('cs1'))).body.code, 'PRICE_BAND');
+  // a casual ad is a real market ad, not a Resevwa Goud offer, and the USDT is locked right away
+  const ad = await ok('POST', '/ads', { ...sell, lock_mode: 'MATCH' }, tk('cs1'));
+  assert.equal(ad.sender, false); assert.equal(ad.lock_mode, 'NOW', 'only agents post without locking first');
+  assert.equal((await call('POST', '/ads', sell, tk('cs1'))).body.code, 'ONE_SELL_AD');
+  assert.equal((await call('PUT', '/ads/' + ad.id, { price_htg: '140' }, tk('cs1'))).body.code, 'PRICE_BAND', 'editing keeps the band');
+  // buy ads stay with the agents: sending gourdes needs float
+  assert.equal((await call('POST', '/ads', { side: 'BUY', asset: 'USDT', amount: '20', price_htg: '140', pay_types: ['MONCASH'] }, tk('cs1'))).body.code, 'AGENTS_ONLY');
+  // a person abroad can now buy from the public board
+  await signup('dia9', '+13055550233', 'Dia Nine'); await kyc('dia9', { plain: true });
+  await pool.query(`UPDATE users SET book='DIASPORA', addr_country='United States' WHERE id=$1`, [U.dia9.id]);
+  const od = await ok('POST', '/orders', { ad_id: ad.id, amount: '10' }, tk('dia9'));
+  assert.equal(od.seller_id, U.cs1.id); assert.equal(od.price_htg, '142.00');
+  // 500 USDT every 30 days, then it is a business
+  await ok('POST', `/ads/${ad.id}/status`, { status: 'CLOSED' }, tk('cs1'));
+  assert.equal((await call('POST', '/ads', { ...sell, amount: '450' }, tk('cs1'))).body.code, 'RANGE', '100 already posted, 450 more is over 500');
+  await ok('POST', '/ads', { ...sell, amount: '300' }, tk('cs1'));
 });
 
 test('Entrepreneur: free and instant, price bands, 3 USDT a month for agents after the first month and a deal', async () => {

@@ -1157,8 +1157,9 @@
     'Post the price you want, from 135 gourdes. Everyone sees it. A person with USDT, in Haiti or abroad, sells to you directly.': ['Mete pri ou vle a, apati 135 goud. Tout moun wè l. Yon moun ki gen USDT, ann Ayiti oswa lòt bò dlo, vann ou dirèkteman.', 'Mettez le prix que vous voulez, à partir de 135 gourdes. Tout le monde le voit. Une personne qui a des USDT, en Haïti ou à l\'étranger, vous vend directement.'],
     'Buyers waiting now': ['Achtè k ap tann kounye a', 'Acheteurs en attente'],
     'Have USDT? Sell to one of them now. No ad to post.': ['Ou gen USDT? Vann youn nan yo kounye a. Pa bezwen pibliye anons.', 'Vous avez des USDT ? Vendez à l\'un d\'eux maintenant. Aucune annonce à publier.'],
-    'MonCash / NatCash agent': ['Ajan MonCash / NatCash', 'Agent MonCash / NatCash'],
-    'Overseas agent': ['Ajan lòt bò dlo', 'Agent à l\'étranger'],
+    'Agents have no limit, can price lower, and post buy ads too.': ['Ajan yo pa gen limit, yo ka mete pri pi ba, epi yo pibliye anons Achte tou.', 'Les agents n\'ont pas de limite, peuvent proposer moins cher et publier aussi des annonces d\'achat.'],
+    'National Agent': ['Ajan Nasyonal', 'Agent National'],
+    'International Agent': ['Ajan Entènasyonal', 'Agent International'],
     'Buy and sell ads are for agents.': ['Anons Achte ak Vann se pou ajan.', 'Les annonces d\'achat et de vente sont pour les agents.'],
     'To buy USDT, choose a seller on the MarketPlace. To post your own ads, become an agent:': ['Pou w achte USDT, chwazi yon vandè sou MarketPlace la. Pou w pibliye pwòp anons ou, vin yon ajan:', 'Pour acheter des USDT, choisissez un vendeur sur le MarketPlace. Pour publier vos annonces, devenez agent :'],
     'Become an agent': ['Vin yon ajan', 'Devenir agent'],
@@ -1395,6 +1396,8 @@
 
   // Text that has numbers or names inside. [English pattern, Kreyòl, Français]. $1, $2 … are the parts that change.
   const P = [
+    ['^Your price: (.+) to (.+) gourdes\\. Agents can go lower, because they are the ones who bring the gourdes\\.$', 'Pri pa w: $1 rive $2 goud. Ajan yo ka desann pi ba, paske se yo ki pote goud yo.', 'Votre prix : $1 à $2 gourdes. Les agents peuvent descendre plus bas, car ce sont eux qui apportent les gourdes.'],
+    ['^You can post up to (.+) USDT in sell ads every 30 days, one at a time\\.$', 'Ou ka pibliye jiska $1 USDT nan anons Vann chak 30 jou, youn alafwa.', "Vous pouvez publier jusqu'à $1 USDT en annonces de vente tous les 30 jours, une à la fois."],
     ['^Sell ads: your price, up to (.+) gourdes\\. Buy ads: from (.+) to (.+)\\.$', 'Anons vann: pri pa w, jiska $1 goud. Anons achte: $2 rive $3.', 'Annonces de vente : votre prix, jusqu\'à $1 gourdes. Annonces d\'achat : de $2 à $3.'],
     ['^Offers from abroad come in at (.+)\\. You see them first, then everyone\\. You sell at your price, up to (.+)\\.$', 'Òf ki soti aletranje yo rive a $1. Ou wè yo an premye, apre sa tout moun. Ou vann nan pri pa w, jiska $2.', 'Les offres de l\'étranger arrivent à $1. Vous les voyez d\'abord, puis tout le monde. Vous vendez à votre prix, jusqu\'à $2.'],
     ['^(.+) is online\\. Start your reserved order: (.+)$', '$1 konekte. Kòmanse lòd ou rezève a: $2', '$1 est en ligne. Démarrez votre commande réservée : $2'],

@@ -5,6 +5,12 @@ const HL = () => (['en', 'fr', 'ht'].includes(lang) ? lang : 'en');
 const tx3 = (o) => o[HL()] || o.en;
 
 // ---------- the old way vs the new way ----------
+// Agencies shown on the home page. To add one: its account id, its poster in img/agency/, one line about it.
+const AGENCIES = [
+  { id: '966ecfdd-9ce3-49fc-a50a-4543a7544c6a', name: 'VastoriaX', img: 'img/agency/vastoriax.jpg',
+    line: { en: 'Buys and sells USDT. Based in Ouanaminthe. Fast answers.', fr: 'Achète et vend des USDT. Basée à Ouanaminthe. Réponses rapides.', ht: 'Achte ak vann USDT. Li baze Wanament. Li reponn rapid.' } },
+];
+
 function oldWay() {
   const C = {
     old: { en: 'The old way', fr: 'Avant', ht: 'Ansyen fason an' },
@@ -158,6 +164,21 @@ function homeView(app, loginCard, quickTest, adsBox) {
         ['03', 'check', { en: 'Receive', fr: 'Recevoir', ht: 'Resevwa' }, { en: 'The crypto is released', fr: 'La crypto est libérée', ht: 'Kripto a lage' }, { en: 'You pay, the seller confirms the money arrived, and we unlock the USDT to you.', fr: 'Vous payez, le vendeur confirme la réception, et nous vous libérons les USDT.', ht: 'Ou peye, vandè a konfime lajan an rive, epi nou dekadnase USDT a ba ou.' }],
       ].map(([n, ic, a, b, c]) => h('div', { class: 'x3-card' }, h('div', { class: 'x3-top' }, h('span', { class: 'x3-n' }, n), h('i', {}, icon(ic))), h('h3', {}, tx3(a)), h('b', {}, tx3(b)), h('p', {}, tx3(c))))),
       h('p', { class: 'x3-more' }, h('button', { class: 'btn xbtn', onclick: go2('join') }, tx3(join) + ' →'))),
+    // ---------- 02c. agencies that already work on Ayiti P2P: their own poster, big, with a link to their page ----------
+    sec('agencies', { en: 'Agencies on Ayiti P2P', fr: 'Agences sur Ayiti P2P', ht: 'Ajans ki sou Ayiti P2P' },
+      { en: 'Real businesses already exchange here.', fr: 'De vraies entreprises échangent déjà ici.', ht: 'Vrè biznis ap fè echanj isit la deja.' },
+      { en: 'Each one passed the ID check and has a public page with its ads, its finished exchanges and its reviews.',
+        fr: 'Chacune a passé la vérification d\'identité et a une page publique avec ses annonces, ses échanges terminés et ses avis.',
+        ht: 'Yo chak pase verifikasyon idantite a, epi yo gen yon paj piblik ak anons yo, echanj yo fini ak revi yo.' },
+      h('div', { class: 'agx' }, AGENCIES.map((a) => h('a', { class: 'agx-card', href: '#u/' + a.id },
+        h('img', { src: a.img, alt: a.name, loading: 'lazy', decoding: 'async', width: '900', height: '900' }),
+        h('div', { class: 'agx-b' },
+          h('span', { class: 'agx-tag' }, icon('shield'), ' ', tx3({ en: 'Verified Commercial Seller', fr: 'Vendeur commercial vérifié', ht: 'Vandè Komèsyal verifye' })),
+          h('h3', { class: 'nt' }, a.name),
+          h('p', {}, tx3(a.line)),
+          h('span', { class: 'btn xbtn' }, tx3({ en: 'See their page', fr: 'Voir leur page', ht: 'Gade paj yo' }) + ' →'))))),
+      h('p', { class: 'x3-more' }, h('button', { class: 'btn alt', onclick: go2('join') }, tx3({ en: 'Put your agency here: open a free account', fr: 'Mettez votre agence ici : ouvrez un compte gratuit', ht: 'Mete ajans ou an isit: louvri yon kont gratis' }) + ' →'))),
+
     // ---------- 03. the app ----------
     appShots(sec),
 

@@ -57,8 +57,6 @@ export async function createOrder(user, { ad_id, amount, payment_method_id, pay_
     // A new Resevwa Goud offer: Entrepreneurs first, then everyone.
     if (ad.public_at && new Date(ad.public_at) > new Date() && !(await biz.state(user, c)).active)
       throw forbidden('Entrepreneurs see this offer first. It opens to everyone at ' + new Date(ad.public_at).toISOString().slice(11, 16) + ' (UTC).', 'FIRST_LOOK');
-    // A person's buy ad (no Entrepreneur account) is filled by Entrepreneurs only.
-    if (ad.personal && !biz.isEntrepreneur(user)) throw forbidden('This buy ad is for Entrepreneurs to fill. Open an Entrepreneur account to sell USDT to it.', 'ENTREPRENEUR_SELLERS');
     // People outside Haiti send gourdes home; they do not buy USDT here, unless they open an Entrepreneur account.
     if (user.book === 'DIASPORA' && ad.side === 'SELL' && !biz.isEntrepreneur(user)) throw forbidden('People outside Haiti use Resevwa Goud to send gourdes home. To buy USDT too, open an Entrepreneur account.', 'SELL_ONLY');
 

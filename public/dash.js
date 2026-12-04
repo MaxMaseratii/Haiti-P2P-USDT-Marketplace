@@ -91,7 +91,7 @@ async function accountHome(app) {
     olist.replaceChildren(...(rows.length ? rows.slice(0, 6).map(orderLine)
       : [u.entrepreneur ? empty('receipt', tab === 'open' ? 'No order in progress.' : 'No orders yet. Press Buy or Sell to start.',
         h('button', { class: 'btn sm', onclick: () => { marketSide = 'SELL'; go('market'); } }, 'Buy'), h('button', { class: 'btn alt sm', onclick: () => { marketSide = 'BUY'; go('market'); } }, 'Sell'))
-        : empty('receipt', tab === 'open' ? 'No order in progress.' : 'No exchange yet.', h('button', { class: 'btn sm', onclick: () => go('send') }, icon('send'), ' ', h('span', {}, 'Get gourdes in Haiti')))]));
+        : empty('receipt', tab === 'open' ? 'No order in progress.' : 'No exchange yet.', h('button', { class: 'btn sm', onclick: () => go('send') }, icon('send'), ' ', h('span', {}, 'Dollars to gourdes')))]));
   };
   paintOrders();
   const ordersCard = dcard('My orders', open.filter(isTurn).length ? null : 'Your purchases and sales, the newest first.',
@@ -323,7 +323,7 @@ async function adsView(app) {
     window.__adForm = false;
     return app.append(
       pageHead('My exchanges', 'Each exchange, the newest first.', h('button', { class: 'btn sm', onclick: () => go('send') }, icon('send'), ' ', h('span', {}, 'New exchange'))),
-      mine.length ? adsHub(mine) : h('div', { class: 'card dcard' }, empty('send', 'No exchange yet.', h('button', { class: 'btn', onclick: () => go('send') }, icon('send'), ' ', h('span', {}, 'Get gourdes in Haiti')))));
+      mine.length ? adsHub(mine) : h('div', { class: 'card dcard' }, empty('send', 'No exchange yet.', h('button', { class: 'btn', onclick: () => go('send') }, icon('send'), ' ', h('span', {}, 'Dollars to gourdes')))));
   }
   let loadErr = null;
   const band = cfg.bands || { diaspora: [134, 136], public: [140, 145], bank: null };
@@ -1236,7 +1236,7 @@ function fourTiles() {
     tile('t3', 'megaphone', 'Sell USDT', 'Your ad, your price, up to 145.', postAd('SELL')),
     tile('t4', 'plus', 'Buy USDT', 'Your ad, your price.', postAd('BUY')),
     tile('t1', 'chart', 'MarketPlace', 'New offers show to you first.', () => { window.__mkAll = true; go('market'); }),
-    tile('t2', 'send', 'Get gourdes in Haiti', 'Exchange your USDT for gourdes.', () => go('send')));
+    tile('t2', 'send', 'Dollars to gourdes', 'Exchange your USDT for gourdes.', () => go('send')));
   return h('div', { class: 'ftiles compact' },
     u.tier >= 1 ? null : tile('t3', 'id', 'Check my ID', 'Once, 2 minutes.', () => go('profile')),
     u.book === 'DIASPORA' ? null : tile('t2', 'arrow-d', 'Buy USDT', 'Pay with NatCash, MonCash or bank.', () => { marketSide = 'SELL'; go('market'); }),

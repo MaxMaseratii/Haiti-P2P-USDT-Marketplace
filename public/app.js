@@ -1999,13 +1999,47 @@ function kycReview(k) {
       h('button', { class: 'btn danger', onclick: act(async () => { await api('POST', `/staff/kyc/${k.id}/decision`, { approve: false }); route(); }) }, 'Reject')));
 }
 
+// One agent application: who they are, what they claim, and the document they sent.
+function agentReview(a) {
+  const note = h('input', { placeholder: 'Why not? The person sees this.' });
+  const shot = h('div', { class: 'kfiles' });
+  if (a.has_doc) {
+    const open = h('button', { class: 'btn alt small', type: 'button' }, 'Show the document');
+    open.onclick = () => fetch(`/api/staff/agents/${a.id}/doc`, { headers: { authorization: 'Bearer ' + token } }).then((r) => r.blob())
+      .then((b) => { const u = URL.createObjectURL(b); shot.replaceChildren(/pdf/.test(a.agent_doc_mime || '')
+        ? h('a', { href: u, target: '_blank', rel: 'noopener', class: 'btn alt small' }, 'Open the PDF')
+        : h('img', { src: u, alt: '', style: 'max-width:100%;border-radius:10px' })); })
+      .catch(() => toast('Could not load the document.', true));
+    shot.append(open);
+  } else shot.append(h('p', { class: 'warn-note' }, 'No document sent.'));
+  const kind = a.is_agent && a.agent_code ? 'National Agent' : 'International Agent';
+  const decide = (approve) => act(async () => {
+    await api('POST', `/staff/agents/${a.id}/decision`, { approve, note: note.value });
+    toast(approve ? 'Approved.' : 'Turned down.'); route();
+  });
+  return h('div', { class: 'kitem' },
+    h('h3', {}, a.display_name || a.full_name, ' · ', h('span', { class: 'chip' }, kind)),
+    h('div', { class: 'mute' }, [a.phone, a.email, a.addr_city, a.addr_country].filter(Boolean).join(' · ')),
+    h('div', { class: 'mute' }, a.is_agent
+      ? `${a.agent_net || '?'} agent number ${a.agent_code || '—'}`
+      : `Holds ${Number(a.holdings || 0).toFixed(2)} USDT · needs ${(cfg.bands && cfg.bands.overseas_min) || 250}`),
+    h('div', { class: 'mute' }, `${a.trades} finished trades · applied ${a.agent_applied_at ? new Date(a.agent_applied_at).toLocaleString() : '—'}`),
+    shot, note,
+    h('div', { class: 'gactions' },
+      h('button', { class: 'btn good', onclick: decide(true) }, 'Approve'),
+      h('button', { class: 'btn danger', onclick: decide(false) }, 'Turn down')));
+}
+
 async function staffView(app) {
-  const [kyc, disputes, hits] = await Promise.all([api('GET', '/staff/kyc'), api('GET', '/staff/disputes'), api('GET', '/staff/screening-hits')]);
+  const [kyc, disputes, hits, agents] = await Promise.all([api('GET', '/staff/kyc'), api('GET', '/staff/disputes'), api('GET', '/staff/screening-hits'),
+    api('GET', '/staff/agents').catch(() => [])]);
   app.append(
     h('div', { class: 'card scroll' }, h('h2', {}, 'Disputes waiting'), disputes.length ? h('table', {},
       h('thead', {}, h('tr', {}, ['Opened', 'Reason', 'HTG', 'Votes', ''].map((x) => h('th', {}, x)))),
       h('tbody', {}, disputes.map((d) => h('tr', {}, h('td', {}, new Date(d.created_at).toLocaleString()), h('td', {}, d.reason), h('td', {}, money(d.total_htg)), h('td', {}, d.votes),
         h('td', {}, h('button', { class: 'btn', onclick: () => go('dispute/' + d.id) }, 'Open')))))) : h('p', { class: 'mute' }, 'Queue is empty.')),
+    h('div', { class: 'card' }, h('h2', {}, 'Agents waiting'),
+      agents.length ? h('div', { class: 'kreview' }, agents.map(agentReview)) : h('p', { class: 'mute' }, 'None waiting.')),
     h('div', { class: 'card' }, h('h2', {}, 'ID checks waiting'), kyc.length ? h('div', { class: 'kreview' }, kyc.map(kycReview)) : h('p', { class: 'mute' }, 'None waiting.')),
     h('div', { class: 'card' }, h('h2', {}, 'Sanctions hits'), hits.length ? h('table', {}, h('tbody', {}, hits.map((x) => h('tr', {}, h('td', {}, x.phone), h('td', {}, x.full_name), h('td', {}, 'matched ' + x.matched_name),
       h('td', {}, me.user.role === 'ADMIN' ? [h('button', { class: 'btn good', onclick: act(async () => { await api('POST', `/admin/screening-hits/${x.id}/resolve`, { clear: true }); route(); }) }, 'Cleared'),

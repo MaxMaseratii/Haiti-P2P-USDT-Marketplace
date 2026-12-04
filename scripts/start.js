@@ -167,6 +167,8 @@ for (const sql of [
   "ALTER TABLE kyc_files ADD CONSTRAINT kyc_files_kind_check CHECK (kind IN ('FRONT','BACK','VIDEO','FACE1','FACE2','FACE3','SELFIE'))",
   // The owner's three test orders (Dec 1-2, 2026) were marked "did not lock". They were tests: clear the mark. Only these three orders.
   "UPDATE orders SET no_lock_fault = false WHERE no_lock_fault AND id IN ('f2b6ce60-8f66-4317-9728-147bb9cd3a20','fe0880f2-667b-4969-8311-a54bf9df412e','642c821d-7949-45ab-b59b-2616f05fa048')",
+  // Every agent is approved by hand; National Agents send a document.
+  'ALTER TABLE users ADD COLUMN IF NOT EXISTS agent_status text', 'ALTER TABLE users ADD COLUMN IF NOT EXISTS agent_doc bytea', 'ALTER TABLE users ADD COLUMN IF NOT EXISTS agent_doc_mime text', 'ALTER TABLE users ADD COLUMN IF NOT EXISTS agent_note text', 'ALTER TABLE users ADD COLUMN IF NOT EXISTS agent_applied_at timestamptz', 'ALTER TABLE users ADD COLUMN IF NOT EXISTS agent_decided_at timestamptz', 'ALTER TABLE users ADD COLUMN IF NOT EXISTS agent_decided_by uuid', "UPDATE users SET agent_status='APPROVED', agent_decided_at=now() WHERE agent_status IS NULL AND is_agent AND agent_code IS NOT NULL AND (book='ENTREPRENEUR' OR business_status='APPROVED')",
   // Help messages can carry one picture of the screen.
   'ALTER TABLE support_tickets ADD COLUMN IF NOT EXISTS image bytea', 'ALTER TABLE support_tickets ADD COLUMN IF NOT EXISTS image_mime text', 'ALTER TABLE support_tickets ADD COLUMN IF NOT EXISTS image_key text',
   // Entrepreneurs who were here before: their free first month starts from when they became one.

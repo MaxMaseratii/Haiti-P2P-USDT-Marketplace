@@ -17,8 +17,11 @@ export const isEntrepreneur = (u) => !!(u && (u.book === 'ENTREPRENEUR' || u.bus
 const inHaiti = (country) => /^(haiti|ha[iï]ti|ayiti)$/i.test(String(country || '').trim());
 export function agentKind(u) {
   if (!isEntrepreneur(u)) return null;
-  if (u.is_agent && u.agent_code) return 'HAITI';
-  if (u.addr_country && !inHaiti(u.addr_country)) return 'OVERSEAS';
+  // Every agent is approved by hand, so nothing is unlocked before that.
+  if (u.agent_status === 'APPROVED') {
+    if (u.is_agent && u.agent_code) return 'HAITI';
+    if (u.addr_country && !inHaiti(u.addr_country)) return 'OVERSEAS';
+  }
   return u.role === 'ADMIN' ? 'HAITI' : null; // the owner can always test
 }
 export async function holdings(userId, c = null) {
@@ -28,7 +31,11 @@ export async function holdings(userId, c = null) {
 // May this person post a Vann / Achte ad? Says why not in plain words.
 export async function requireAgent(user, c = null) {
   const kind = agentKind(user);
-  if (!kind) throw bad('Buy and sell ads are for National Agents (MonCash / NatCash agents in Haiti) and International Agents (outside Haiti). In Haiti: add your agent number in Profile, Entrepreneur.', 'AGENTS_ONLY');
+  if (!kind) {
+    if (user.agent_status === 'PENDING') throw bad('Your agent application is with the team. We tell you as soon as it is decided.', 'AGENT_PENDING');
+    if (user.agent_status === 'REJECTED') throw bad('Your agent application was not approved: ' + (user.agent_note || 'ask the team why') + '. You can fix it and apply again in Profile.', 'AGENT_REJECTED');
+    throw bad('Buy and sell ads are for approved agents. Apply in Profile, Entrepreneur: National Agents send their MonCash or NatCash agent document, International Agents apply from outside Haiti.', 'AGENTS_ONLY');
+  }
   if (kind === 'OVERSEAS' && user.role !== 'ADMIN') {
     const have = await holdings(user.id, c);
     if (have < config.overseasAgentMin) throw bad(`An International Agent keeps at least ${config.overseasAgentMin} USDT in the account. You have ${have.toFixed(2)}. Deposit the rest, then post your ad.`, 'OVERSEAS_MIN');
@@ -65,7 +72,7 @@ export async function state(user, c = null) {
   // It is taken by itself from the next purchase. 7 days of grace so that purchase can happen.
   const due = new Date(Math.max(freeUntil.getTime(), paidUntil ? paidUntil.getTime() : 0));
   const grace = owes && Date.now() < due.getTime() + 7 * 864e5;
-  return { is: true, active: !owes || grace, owes, grace, due, free_until: freeUntil, paid_until: paidUntil, deals, fee: monthFee(user), auto: true, agent_kind: agentKind(user), overseas_min: config.overseasAgentMin };
+  return { is: true, active: !owes || grace, owes, grace, due, free_until: freeUntil, paid_until: paidUntil, deals, fee: monthFee(user), auto: true, agent_kind: agentKind(user), agent_status: user.agent_status || null, agent_note: user.agent_note || null, overseas_min: config.overseasAgentMin };
 }
 
 export async function requireActive(user, c = null) {

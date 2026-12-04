@@ -532,3 +532,12 @@ ALTER TABLE orders ADD COLUMN lock_pay_by bigint;  -- Option C: last moment (cha
 ALTER TABLE support_tickets ADD COLUMN image bytea;
 ALTER TABLE support_tickets ADD COLUMN image_mime text;
 ALTER TABLE support_tickets ADD COLUMN image_key text;
+
+-- Every agent is approved by hand. National Agents send a document proving they are a MonCash / NatCash agent.
+ALTER TABLE users ADD COLUMN agent_status text;
+ALTER TABLE users ADD COLUMN agent_doc bytea;
+ALTER TABLE users ADD COLUMN agent_doc_mime text;
+ALTER TABLE users ADD COLUMN agent_note text;
+ALTER TABLE users ADD COLUMN agent_applied_at timestamptz;
+ALTER TABLE users ADD COLUMN agent_decided_at timestamptz;
+ALTER TABLE users ADD COLUMN agent_decided_by uuid;

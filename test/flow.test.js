@@ -80,7 +80,14 @@ async function kyc(key, { noAbout = false, plain = false, noAgent = false } = {}
   await ok('POST', `/staff/kyc/${k.id}/decision`, { approve: true }, tk('admin'));
   if (!noAbout) await about(key);
   // Test traders post Vann/Achte ads, so they open an Entrepreneur account (free). plain = a person who only uses Resevwa Goud.
-  if (!plain) { await ok('POST', '/me/book', { book: 'ENTREPRENEUR' }, tk(key)); if (!noAgent) await ok('PUT', '/me/agent', { is_agent: true, agent_net: 'MONCASH', agent_code: '4012345' }, tk(key)); }
+  if (!plain) {
+    await ok('POST', '/me/book', { book: 'ENTREPRENEUR' }, tk(key));
+    // Vann / Achte ads are for agents, and every agent is approved by hand.
+    if (!noAgent) {
+      await ok('PUT', '/me/agent', { is_agent: true, agent_net: 'MONCASH', agent_code: '4012345', doc: 'data:image/png;base64,' + PNG.toString('base64') }, tk(key));
+      await ok('POST', `/staff/agents/${U[key].id}/decision`, { approve: true }, tk('admin'));
+    }
+  }
 }
 async function about(key) { await ok('PUT', '/me/about', { country: 'Haiti', city: 'Port-au-Prince', birth_date: '1990-01-15' }, tk(key)); }
 const bal = async (key, asset = 'USDT') =>
@@ -1145,7 +1152,18 @@ test('only agents post buy and sell ads: Haiti agents (MonCash / NatCash number)
   assert.equal((await call('POST', '/ads', buy, tk('ent8'))).body.code, 'AGENTS_ONLY');
   // with an agent number: a Haiti agent. Buys from 135.
   assert.equal((await call('PUT', '/me/agent', { is_agent: true, agent_net: 'NATCASH', agent_code: '12ab' }, tk('ent8'))).body.code, 'AGENT', 'digits only');
-  await ok('PUT', '/me/agent', { is_agent: true, agent_net: 'NATCASH', agent_code: '5544332' }, tk('ent8'));
+  assert.equal((await call('PUT', '/me/agent', { is_agent: true, agent_net: 'NATCASH', agent_code: '5544332' }, tk('ent8'))).body.code, 'AGENT_DOC', 'the document is required');
+  await ok('PUT', '/me/agent', { is_agent: true, agent_net: 'NATCASH', agent_code: '5544332', doc: 'data:image/png;base64,' + PNG.toString('base64') }, tk('ent8'));
+  // Waiting for the owner: still not an agent, and still no ads.
+  assert.equal((await ok('GET', '/me', null, tk('ent8'))).biz.agent_status, 'PENDING');
+  assert.equal((await ok('GET', '/me', null, tk('ent8'))).biz.agent_kind, null);
+  assert.equal((await call('POST', '/ads', buy, tk('ent8'))).body.code, 'AGENT_PENDING');
+  assert.ok((await ok('GET', '/staff/agents', null, tk('admin'))).some((x) => x.id === U.ent8.id && x.has_doc));
+  // Turned down, with a reason the person can act on
+  await ok('POST', `/staff/agents/${U.ent8.id}/decision`, { approve: false, note: 'The photo is not readable.' }, tk('admin'));
+  assert.equal((await call('POST', '/ads', buy, tk('ent8'))).body.code, 'AGENT_REJECTED');
+  await ok('PUT', '/me/agent', { is_agent: true, agent_net: 'NATCASH', agent_code: '5544332', doc: 'data:image/png;base64,' + PNG.toString('base64') }, tk('ent8'));
+  await ok('POST', `/staff/agents/${U.ent8.id}/decision`, { approve: true }, tk('admin'));
   assert.equal((await ok('GET', '/me', null, tk('ent8'))).biz.agent_kind, 'HAITI');
   assert.equal((await call('POST', '/ads', { ...buy, price_htg: '134' }, tk('ent8'))).body.code, 'PRICE_BAND');
   const ad = await ok('POST', '/ads', buy, tk('ent8'));
@@ -1162,6 +1180,9 @@ test('only agents post buy and sell ads: Haiti agents (MonCash / NatCash number)
   // an Entrepreneur outside Haiti: an Overseas agent, once 250 USDT sit in the account
   await signup('ovs1', '+13055550188', 'Over Seas'); await kyc('ovs1', { noAgent: true });
   await pool.query(`UPDATE users SET addr_country='Canada' WHERE id=$1`, [U.ovs1.id]);
+  assert.equal((await ok('GET', '/me', null, tk('ovs1'))).biz.agent_kind, null, 'an International Agent is approved by hand too');
+  await ok('PUT', '/me/agent', { overseas: true }, tk('ovs1'));
+  await ok('POST', `/staff/agents/${U.ovs1.id}/decision`, { approve: true }, tk('admin'));
   assert.equal((await ok('GET', '/me', null, tk('ovs1'))).biz.agent_kind, 'OVERSEAS');
   const opm = await ok('POST', '/payment-methods', { type: 'MONCASH', account_name: 'Over Seas', account_ref: '37008899' }, tk('ovs1'));
   const sell = { side: 'SELL', pay_type: 'MONCASH', price_htg: '140', amount: '50', payment_method_id: opm.id };
@@ -1231,8 +1252,12 @@ test('Entrepreneur: free and instant, price bands, 3 USDT a month for agents aft
 test('MonCash / NatCash agent: an agent number, and the agent month price', async () => {
   await signup('agt1', '+50937044410', 'Agent One'); await kyc('agt1');
   assert.equal((await call('PUT', '/me/agent', { is_agent: true, agent_net: 'MONCASH' }, tk('agt1'))).status, 400, 'an agent number is needed');
-  await ok('PUT', '/me/agent', { is_agent: true, agent_net: 'MONCASH', agent_code: '104522' }, tk('agt1'));
+  await ok('PUT', '/me/agent', { is_agent: true, agent_net: 'MONCASH', agent_code: '104522', doc: 'data:image/png;base64,' + PNG.toString('base64') }, tk('agt1'));
+  // Changing the number puts them back in the queue, and the agent price only starts once it is approved.
   let m = await ok('GET', '/me', null, tk('agt1'));
+  assert.equal(m.biz.agent_status, 'PENDING'); assert.equal(m.biz.fee, '2');
+  await ok('POST', `/staff/agents/${U.agt1.id}/decision`, { approve: true }, tk('admin'));
+  m = await ok('GET', '/me', null, tk('agt1'));
   assert.equal(m.user.is_agent, true); assert.equal(m.user.agent_code, '104522'); assert.equal(m.biz.fee, '3');
   await ok('PUT', '/me/agent', { is_agent: false }, tk('agt1'));
   m = await ok('GET', '/me', null, tk('agt1'));

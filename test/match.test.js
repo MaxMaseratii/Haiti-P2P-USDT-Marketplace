@@ -77,7 +77,9 @@ async function kyc(key) {
   await ok('POST', `/staff/kyc/${k.id}/decision`, { approve: true }, tk('admin'));
   await ok('PUT', '/me/about', { country: 'Haiti', city: 'Port-au-Prince', birth_date: '1990-01-15' }, tk(key));
   await ok('POST', '/me/book', { book: 'ENTREPRENEUR' }, tk(key));
-  await ok('PUT', '/me/agent', { is_agent: true, agent_net: 'MONCASH', agent_code: '4012345' }, tk(key)); // Vann / Achte ads are for agents
+  // Vann / Achte ads are for agents, and every agent is approved by hand.
+  await ok('PUT', '/me/agent', { is_agent: true, agent_net: 'MONCASH', agent_code: '4012345', doc: 'data:image/png;base64,' + PNG.toString('base64') }, tk(key));
+  await ok('POST', `/staff/agents/${U[key].id}/decision`, { approve: true }, tk('admin'));
 }
 const bal = async (key, asset = 'USDT') =>
   (await pool.query('SELECT available::text a, locked::text l FROM wallet_balances WHERE user_id=$1 AND asset=$2', [U[key].id, asset])).rows[0];

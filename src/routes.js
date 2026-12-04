@@ -67,7 +67,7 @@ api.get('/config', wrap(async () => {
   ...(await (async () => { const f = await cover.buyerFee(); return { lock_fee: String(Number(f.total)), network_fee: String(Number(f.net)), cover_fee: String(Number(f.cover)) }; })()),
   buyer_strikes: { max: config.buyerStrikeMax, hours: config.buyerStrikeHours, pause_hours: config.buyerBanHours },
   option_c: evm.optionC(), release_window_hours: evm.releaseWindowSec() / 3600,
-  bands: { diaspora: live.diaspora, public: live.public, personal: live.personal, bank: live.bank, swap: live.swap, sender: live.sender, business_month: config.businessMonth, agent_month: config.agentMonth },
+  bands: { diaspora: live.diaspora, public: live.public, agent_buy: live.agent_buy, overseas_min: config.overseasAgentMin, bank: live.bank, swap: live.swap, sender: live.sender, business_month: config.businessMonth, agent_month: config.agentMonth },
   match_lock_min: config.matchLockMin,
   site_url: config.siteUrl,
   onramp: onramp.ready() ? { provider: 'transak', test: config.transakEnv === 'STAGING' } : null,
@@ -190,7 +190,7 @@ api.get('/public/ads', wrap(async (req) => (await ads.listAds({ side: req.query.
   return { side: a.side, asset: a.asset, price_htg: a.price_htg, remaining: a.remaining, min_order_htg: a.min_order_htg,
     max_order_htg: a.max_order_htg, pay_type: a.pay_type, pay_types: a.pay_types || [a.pay_type], trades: a.trades, rating: a.rating,
     lock_mode: a.lock_mode, funded: !!a.funded, no_locks: a.no_locks, owner_offline: !!a.owner_offline, owner_back_at: a.owner_back_at || null,
-    id_verified: a.id_verified, has_avatar: a.has_avatar, is_business: a.is_business, business_type: a.business_type, id: a.owner_id, completion_pct: a.completion_pct, avg_release_min: a.avg_release_min,
+    id_verified: a.id_verified, has_avatar: a.has_avatar, is_business: a.is_business, business_type: a.business_type, agent_kind: a.agent_kind || null, id: a.owner_id, completion_pct: a.completion_pct, avg_release_min: a.avg_release_min,
     owner: a.public_name ? a.owner_name : rest.length ? `${first} ${rest[rest.length - 1][0]}.` : first };
 })));
 

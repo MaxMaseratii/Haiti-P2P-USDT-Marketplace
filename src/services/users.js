@@ -78,7 +78,7 @@ function agentFields({ is_agent, agent_net, agent_code }) {
   const net = ['MONCASH', 'NATCASH', 'BOTH'].includes(agent_net) ? agent_net : null;
   const code = String(agent_code || '').trim();
   if (!net) throw bad('Say if you are a MonCash agent, a NatCash agent, or both.', 'AGENT');
-  if (code.length < 3 || code.length > 40) throw bad('Write your agent number.', 'AGENT');
+  if (!/^\d{4,12}$/.test(code)) throw bad('Write your agent number: digits only, 4 to 12 numbers.', 'AGENT');
   return { is_agent: true, agent_net: net, agent_code: code };
 }
 // Change the agent answer later, from the profile.
@@ -164,7 +164,7 @@ export const STATS_SQL = (u) => `
 export async function publicProfile(id) {
   if (!/^[0-9a-f-]{36}$/i.test(String(id))) throw notFound('Profile not found.');
   const u = (await q(
-    `SELECT u.id, COALESCE(u.display_name, u.full_name) AS name, (u.display_name IS NOT NULL) AS public_name, (u.business_status='APPROVED') AS is_business, u.business_type, u.bio, u.department, u.area, u.response_min,
+    `SELECT u.id, COALESCE(u.display_name, u.full_name) AS name, (u.display_name IS NOT NULL) AS public_name, (u.business_status='APPROVED') AS is_business, u.business_type, (CASE WHEN NOT (u.book='ENTREPRENEUR' OR u.business_status='APPROVED') THEN NULL WHEN u.is_agent AND u.agent_code IS NOT NULL THEN 'HAITI' WHEN u.addr_country IS NOT NULL AND u.addr_country !~* '^(haiti|ha[iï]ti|ayiti)$' THEN 'OVERSEAS' END) AS agent_kind,  u.bio, u.department, u.area, u.response_min,
             (u.avatar_mime IS NOT NULL) AS has_avatar, (u.cover_mime IS NOT NULL) AS has_cover, u.created_at AS member_since, ${STATS_SQL('u')}
        FROM users u WHERE u.id=$1 AND u.banned=false AND u.closed_at IS NULL`, [id])).rows[0];
   if (!u) throw notFound('Profile not found.');

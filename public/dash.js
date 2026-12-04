@@ -315,44 +315,20 @@ async function withdrawView(app) {
 }
 
 // ---------- A buy ad for a person without an Entrepreneur account ----------
-function personalBuyCard() {
-  const band = (cfg.bands && cfg.bands.personal) || [135, 145];
-  const lo = band[0], hi = band[1];
-  const amount = h('input', { inputmode: 'decimal', value: '50' });
-  const price = h('input', { inputmode: 'decimal', value: String(lo) });
-  const worth = h('p', { class: 'mute small' });
-  const paint = () => { const v = Number(amount.value) * Number(price.value); worth.textContent = v > 0 ? tf('You will pay {n} gourdes.', { n: money(v, 0) }) : ''; };
-  amount.addEventListener('input', paint); price.addEventListener('input', paint); paint();
-  const ticks = h('div', { class: 'ticks' }, ['MONCASH', 'NATCASH', 'BANK'].map((tp) => h('label', { class: 'tick' }, h('input', { type: 'checkbox', value: tp, checked: tp !== 'BANK' }), h('span', {}, h('b', {}, PAY_NAME[tp])))));
-  return h('div', { class: 'card dcard' },
-    h('div', { class: 'dch' }, h('div', {}, h('h2', {}, t('Post a buy ad')), h('p', {}, t('Post the price you want, from 135 gourdes. Everyone sees it. A person with USDT, in Haiti or abroad, sells to you directly.')))),
-    h('div', { class: 'row' },
-      h('div', {}, h('label', {}, t('How many USDT?')), amount, h('p', { class: 'mute small' }, tf('Up to {n} USDT.', { n: cfg.personal_buy_max || 500 }))),
-      h('div', {}, h('label', {}, t('Your price (gourdes for 1 USDT)')), price, h('p', { class: 'mute small' }, tf('From {lo} to {hi} gourdes.', { lo, hi })))),
-    worth,
-    h('label', {}, t('I can pay with (tick all you want)')), ticks,
-    h('p', { class: 'mute small' }, t('One buy ad at a time. The USDT arrives in your Ayiti P2P account. To post more ads, open an Entrepreneur account.')),
-    h('div', { class: 'gactions' }, h('button', { class: 'btn good', onclick: act(async () => {
-      if (me.user.tier < 1) return modal(t('Verify your ID first'), h('p', {}, t('Everyone who trades checks their ID once. It takes 3 minutes: photos of your ID and a short video.')),
-        [{ label: t('Cancel') }, { label: t('Verify my ID'), cls: 'good', run: () => go('profile') }]);
-      const pay = [...ticks.querySelectorAll('input:checked')].map((x) => x.value);
-      if (!pay.length) throw new Error(t('Tick at least one payment method.'));
-      const made = await api('POST', '/ads', { side: 'BUY', asset: 'USDT', amount: amount.value, price_htg: price.value, pay_types: pay });
-      toast(t('Ad posted.')); me = await api('GET', '/me'); await route();
-      if (made && made.id) shareAd(made, t('Your ad is live. Share it on your social media so more people see it.'));
-    }) }, icon('megaphone'), ' ', h('span', {}, t('Post my buy ad')))));
-}
-
 // ---------- Anons: post an ad, see my ads ----------
 async function adsView(app) {
   if (!me.user.entrepreneur) {
     const mine = await api('GET', '/my/ads').catch(() => []);
     window.__adForm = false;
-    // In Haiti, without an Entrepreneur account: one buy ad, 135 to 145. Everyone sees it and can sell to it.
+    // In Haiti, without an Entrepreneur account: no ads. They buy from the sellers. Agents post the ads.
     if (me.user.book !== 'DIASPORA') return app.append(
-      pageHead(t('My ads'), t('Buy USDT at your price when nobody sells at it.')),
+      pageHead(t('My ads'), t('Buy and sell ads are for agents.')),
       mine.length ? adsHub(mine) : null,
-      mine.some((a) => a.side === 'BUY' && a.status !== 'CLOSED') ? null : personalBuyCard());
+      h('div', { class: 'card dcard' },
+        h('p', {}, t('To buy USDT, choose a seller on the MarketPlace. To post your own ads, become an agent:')),
+        agentLevels(null),
+        h('div', { class: 'modal-actions' }, h('button', { class: 'btn good', onclick: () => go('market') }, t('Buy USDT')),
+          h('button', { class: 'btn alt', onclick: () => go('profile') }, t('Become an agent')))));
     return app.append(
       pageHead('My exchanges', 'Each exchange, the newest first.', h('button', { class: 'btn sm', onclick: () => go('send') }, icon('send'), ' ', h('span', {}, 'New exchange'))),
       mine.length ? adsHub(mine) : h('div', { class: 'card dcard' }, empty('send', 'No exchange yet.', h('button', { class: 'btn', onclick: () => go('send') }, icon('send'), ' ', h('span', {}, 'Get gourdes in Haiti')))));

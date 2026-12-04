@@ -28,13 +28,10 @@ export async function createAd(user, b) {
   // NatCash / MonCash / bank, the app sets the price). Entrepreneurs: Vann and Achte ads on the public prices.
   const isBiz = biz.isEntrepreneur(user);
   if (isBiz) await biz.requireActive(user);
-  // Without an Entrepreneur account: a Resevwa Goud offer (SELL), or one buy ad from Haiti (BUY, 135 to 145).
-  const personal = !isBiz && side === 'BUY';
-  if (personal) {
-    if (user.book === 'DIASPORA') throw forbidden('People outside Haiti use Resevwa Goud. To buy USDT, open an Entrepreneur account.', 'ENTREPRENEUR_ONLY');
-    const open = (await q(`SELECT 1 FROM ads WHERE user_id=$1 AND side='BUY' AND status <> 'CLOSED' LIMIT 1`, [user.id])).rowCount;
-    if (open) throw conflict('You already have a buy ad. Change it or close it first. To post more, open an Entrepreneur account.', 'ONE_BUY_AD');
-  }
+  // Buy ads are for agents only. A person without an Entrepreneur account buys from the sell ads, or uses Resevwa Goud.
+  if (!isBiz && side === 'BUY') throw forbidden('Buy ads are for MonCash / NatCash agents and Overseas agents. Buy USDT from a seller on the MarketPlace.', 'AGENTS_ONLY');
+  if (isBiz) await biz.requireAgent(user);
+  const personal = false;
   const sender = !isBiz && side === 'SELL';
   const asset = b.asset || 'USDT';
   // SELL ads: NOW = the USDT is locked when the ad is posted. MATCH = post now, lock when a buyer orders.
@@ -135,7 +132,7 @@ export async function listAds({ side, asset, pay_type, min_htg, business } = {},
   const order = side === 'BUY' ? 'a.price_htg DESC' : 'a.price_htg ASC';
   const r = await q(
     `SELECT a.id, a.side, a.asset, a.price_htg, a.remaining, a.min_order_htg, a.max_order_htg, a.pay_type, a.pay_types, a.created_at, a.lock_mode, a.allow_split, a.sender, a.public_at, (a.side='SELL' AND a.lock_mode='MATCH' AND COALESCE((SELECT wb.available FROM wallet_balances wb WHERE wb.user_id=u.id AND wb.asset=a.asset), 0) >= a.remaining * (1 + a.fee_rate)) AS funded, ${PAY_NAMES('a')},
-            u.id AS owner_id, COALESCE(u.display_name, u.full_name) AS owner_name, (u.display_name IS NOT NULL) AS public_name, (u.business_status='APPROVED') AS is_business, u.business_type, (u.avatar_mime IS NOT NULL) AS has_avatar, u.bio,
+            u.id AS owner_id, COALESCE(u.display_name, u.full_name) AS owner_name, (u.display_name IS NOT NULL) AS public_name, (u.business_status='APPROVED') AS is_business, u.business_type, (CASE WHEN NOT (u.book='ENTREPRENEUR' OR u.business_status='APPROVED') THEN NULL WHEN u.is_agent AND u.agent_code IS NOT NULL THEN 'HAITI' WHEN u.addr_country IS NOT NULL AND u.addr_country !~* '^(haiti|ha[iï]ti|ayiti)$' THEN 'OVERSEAS' END) AS agent_kind,  (u.avatar_mime IS NOT NULL) AS has_avatar, u.bio,
             u.created_at AS member_since, u.department, u.area, u.response_min, ${AWAY_COLS('u')}, ${STATS_SQL('u')}
      FROM ads a JOIN users u ON u.id=a.user_id
      WHERE ${where.join(' AND ')} ORDER BY ${order}, a.created_at LIMIT 100`, args);
@@ -148,7 +145,7 @@ export async function getPublicAd(id) {
   const r = await q(
     `SELECT a.id, a.side, a.asset, a.price_htg, a.remaining, a.min_order_htg, a.max_order_htg, a.pay_type, a.pay_types, a.created_at, a.lock_mode, a.allow_split, a.status, a.sender, a.public_at, (a.side='SELL' AND a.lock_mode='MATCH' AND COALESCE((SELECT wb.available FROM wallet_balances wb WHERE wb.user_id=u.id AND wb.asset=a.asset), 0) >= a.remaining * (1 + a.fee_rate)) AS funded, ${PAY_NAMES('a')},
             (a.status='ACTIVE' AND a.remaining > 0 AND NOT u.banned AND (u.suspended_until IS NULL OR u.suspended_until < now()) AND u.closed_at IS NULL) AS open,
-            u.id AS owner_id, COALESCE(u.display_name, u.full_name) AS owner_name, (u.display_name IS NOT NULL) AS public_name, (u.business_status='APPROVED') AS is_business, u.business_type, (u.avatar_mime IS NOT NULL) AS has_avatar, u.bio,
+            u.id AS owner_id, COALESCE(u.display_name, u.full_name) AS owner_name, (u.display_name IS NOT NULL) AS public_name, (u.business_status='APPROVED') AS is_business, u.business_type, (CASE WHEN NOT (u.book='ENTREPRENEUR' OR u.business_status='APPROVED') THEN NULL WHEN u.is_agent AND u.agent_code IS NOT NULL THEN 'HAITI' WHEN u.addr_country IS NOT NULL AND u.addr_country !~* '^(haiti|ha[iï]ti|ayiti)$' THEN 'OVERSEAS' END) AS agent_kind,  (u.avatar_mime IS NOT NULL) AS has_avatar, u.bio,
             u.created_at AS member_since, u.department, u.area, u.response_min, ${AWAY_COLS('u')}, ${STATS_SQL('u')}
      FROM ads a JOIN users u ON u.id=a.user_id WHERE a.id=$1`, [id]);
   return r.rows[0] || null;
@@ -229,6 +226,8 @@ export async function setAdStatus(user, id, status) {
     if (!ad || (ad.user_id !== user.id && user.role !== 'ADMIN')) throw notFound(); // the admin may stop any ad
     if (ad.status === 'CLOSED') throw conflict('Ad is closed.');
     if (status === 'ACTIVE' && ad.remaining === '0.000000') throw conflict('Nothing left to sell.');
+    // Turning a Vann / Achte ad back on asks the same as posting one: an agent, and for Overseas agents the minimum in the account.
+    if (status === 'ACTIVE' && !ad.sender && !ad.personal && user.id === ad.user_id) await biz.requireAgent(user, c);
     if (status === 'ACTIVE' && ad.side === 'SELL' && ad.lock_mode === 'MATCH') {
       const ban = await matchBan(ad.user_id, c);
       if (ban) throw new HttpError(403, `You missed ${ban.count} locks. You can resume this ad after ${new Date(ban.until).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}. Ads that lock now still work.`, 'MATCH_BANNED');

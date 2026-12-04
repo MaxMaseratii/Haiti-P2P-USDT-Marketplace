@@ -379,7 +379,7 @@ function surveyGate() {
     sent = v; yn.querySelectorAll('.schip').forEach((b) => b.classList.toggle('on', b === e.currentTarget)); more.classList.toggle('hidden', !v); } }, l)));
   // MonCash / NatCash agents: asked from the start. They have an agent number, not a phone number.
   let agent = !!u.is_agent, agNet = u.agent_net || null;
-  const agCode = h('input', { value: u.agent_code || '', placeholder: T3('Agent number', 'Nimewo ajan', 'Numéro d\'agent'), inputmode: 'numeric', maxlength: 40 });
+  const agCode = h('input', { value: u.agent_code || '', placeholder: T3('Agent number', 'Nimewo ajan', 'Numéro d\'agent'), inputmode: 'numeric', maxlength: 12 });
   const agNets = h('div', { class: 'schips' }, ...[['MONCASH', 'MonCash'], ['NATCASH', 'NatCash'], ['BOTH', T3('Both', 'Tou de', 'Les deux')]].map(([v, l]) => h('button', { type: 'button', class: 'schip' + (agNet === v ? ' on' : ''), onclick: (e) => { agNet = v; agNets.querySelectorAll('.schip').forEach((b) => b.classList.toggle('on', b === e.currentTarget)); } }, l)));
   const agMore = h('div', { class: agent ? '' : 'hidden' }, agNets, h('label', {}, T3('Your agent number', 'Nimewo ajan ou', 'Votre numéro d\'agent')), agCode,
     h('p', { class: 'mute small' }, T3(`Agents with an Entrepreneur account: ${(cfg.bands && cfg.bands.agent_month) || 3} USDT a month. First month free.`, `Ajan ki gen kont Antreprenè: ${(cfg.bands && cfg.bands.agent_month) || 3} USDT pa mwa. Premye mwa a gratis.`, `Agents avec un compte Entrepreneur : ${(cfg.bands && cfg.bands.agent_month) || 3} USDT par mois. Premier mois gratuit.`)));
@@ -390,7 +390,10 @@ function surveyGate() {
     h('h2', {}, T3('Welcome! A few quick questions', 'Byenveni! Kèk ti kesyon', 'Bienvenue ! Quelques petites questions')),
     h('label', {}, T3('Where do you live?', 'Ki kote ou rete?', 'Où habitez-vous ?')), h('div', { class: 'srow2' }, co, ci),
     h('label', {}, T3('Did you send money to Haiti before?', 'Èske w konn voye lajan Ayiti deja?', 'Avez-vous déjà envoyé de l\'argent en Haïti ?')), yn, more,
-    h('label', {}, T3('Are you a MonCash or NatCash agent?', 'Èske w se yon ajan MonCash oswa NatCash?', 'Êtes-vous agent MonCash ou NatCash ?')), agYn, agMore,
+    h('div', { class: 'agask' },
+      h('b', {}, icon('shield'), ' ', T3('Are you a MonCash or NatCash agent?', 'Èske w se yon ajan MonCash oswa NatCash?', 'Êtes-vous agent MonCash ou NatCash ?')),
+      h('p', {}, T3('Agents get more: buy USDT from 135 gourdes, post buy and sell ads, and see offers from abroad first.', 'Ajan yo jwenn plis: achte USDT apati 135 goud, pibliye anons Achte ak Vann, epi wè òf ki soti lòt bò dlo an premye.', 'Les agents ont plus : acheter des USDT à partir de 135 gourdes, publier des annonces, et voir d\'abord les offres de l\'étranger.')),
+      agYn, agMore),
     h('div', { class: 'modal-actions' }, h('button', { class: 'btn big-btn', onclick: act(async () => {
       if (sent === null) throw new Error(T3('Answer yes or no.', 'Reponn wi oswa non.', 'Répondez oui ou non.'));
       await api('PUT', '/me/survey', { country: co.value, city: ci.value, sent_before: sent, sent_with: withC, sent_fee_100: fee.value || null, is_agent: agent, agent_net: agNet, agent_code: agCode.value });
@@ -399,10 +402,38 @@ function surveyGate() {
   document.body.append(back);
 }
 
+// The two kinds of agent, side by side: what each one needs and what each one gets. Only agents post Vann / Achte ads.
+function agentLevels(mineKind) {
+  const min = (cfg.bands && cfg.bands.overseas_min) || 250, am = (cfg.bands && cfg.bands.agent_month) || 3, bm = (cfg.bands && cfg.bands.business_month) || 2;
+  const col = (kind, ic, title, sub, need, get) => h('div', { class: 'aglv' + (mineKind === kind ? ' on' : '') },
+    h('div', { class: 'aglv-h' }, h('span', { class: 'aglv-ic' }, icon(ic)), h('div', {}, h('b', {}, title), h('small', {}, sub)), mineKind === kind ? h('span', { class: 'aglv-me' }, '✓ ' + T3('You', 'Ou menm', 'Vous')) : null),
+    h('span', { class: 'aglv-l' }, T3('What you need', 'Sa ou bezwen', 'Ce qu\'il faut')), h('ul', {}, need.map((x) => h('li', {}, x))),
+    h('span', { class: 'aglv-l' }, T3('What you get', 'Sa ou jwenn', 'Ce que vous obtenez')), h('ul', { class: 'get' }, get.map((x) => h('li', {}, x))));
+  return h('div', { class: 'aglvs' },
+    col('HAITI', 'shield', T3('Haiti agent', 'Ajan Ayiti', 'Agent Haïti'), T3('MonCash / NatCash agent. You bring the gourdes.', 'Ajan MonCash / NatCash. Se ou ki bay goud yo.', 'Agent MonCash / NatCash. Vous apportez les gourdes.'),
+      [T3('Your MonCash or NatCash agent number', 'Nimewo ajan MonCash oswa NatCash ou', 'Votre numéro d\'agent MonCash ou NatCash'),
+        T3('ID check done', 'Verifikasyon idantite fèt', 'Vérification d\'identité faite'),
+        T3(`Entrepreneur account: free the first month, then ${am} USDT a month`, `Kont Antreprenè: gratis premye mwa a, apre sa ${am} USDT pa mwa`, `Compte Entrepreneur : gratuit le premier mois, puis ${am} USDT par mois`)],
+      [T3('Buy USDT from 135 gourdes', 'Achte USDT apati 135 goud', 'Acheter des USDT à partir de 135 gourdes'),
+        T3('Post your own buy and sell ads', 'Pibliye pwòp anons Achte ak Vann ou', 'Publier vos annonces d\'achat et de vente'),
+        T3('See new offers from abroad before everyone', 'Wè nouvo òf ki soti lòt bò dlo anvan tout moun', 'Voir les nouvelles offres de l\'étranger avant tout le monde'),
+        T3('Receive gourdes on your agent number', 'Resevwa goud sou nimewo ajan ou', 'Recevoir les gourdes sur votre numéro d\'agent'),
+        T3('"MonCash / NatCash agent" badge on your page', 'Badj "Ajan MonCash / NatCash" sou paj ou', 'Badge « Agent MonCash / NatCash » sur votre page')]),
+    col('OVERSEAS', 'globe', T3('Overseas agent', 'Ajan lòt bò dlo', 'Agent à l\'étranger'), T3('You live outside Haiti. You bring the USDT.', 'Ou rete andeyò Ayiti. Se ou ki bay USDT a.', 'Vous vivez hors d\'Haïti. Vous apportez les USDT.'),
+      [T3('You live outside Haiti', 'Ou rete andeyò Ayiti', 'Vous vivez hors d\'Haïti'),
+        T3('ID check done', 'Verifikasyon idantite fèt', 'Vérification d\'identité faite'),
+        T3(`At least ${min} USDT in your account, all the time`, `Omwen ${min} USDT nan kont ou, tout tan`, `Au moins ${min} USDT sur votre compte, tout le temps`),
+        T3(`Entrepreneur account: free the first month, then ${bm} USDT a month`, `Kont Antreprenè: gratis premye mwa a, apre sa ${bm} USDT pa mwa`, `Compte Entrepreneur : gratuit le premier mois, puis ${bm} USDT par mois`)],
+      [T3('Post your own sell and buy ads', 'Pibliye pwòp anons Vann ak Achte ou', 'Publier vos annonces de vente et d\'achat'),
+        T3('Sell to Haiti agents who buy every day', 'Vann bay ajan Ayiti k ap achte chak jou', 'Vendre aux agents d\'Haïti qui achètent chaque jour'),
+        T3('Buy USDT from 135 gourdes too', 'Achte USDT apati 135 goud tou', 'Acheter aussi des USDT à partir de 135 gourdes'),
+        T3('"Overseas agent" badge on your page', 'Badj "Ajan lòt bò dlo" sou paj ou', 'Badge « Agent à l\'étranger » sur votre page')]));
+}
+
 // MonCash / NatCash agent: say it (or change it) any time. Agents have an agent number and pay the agent month.
 function agentModal() {
   const u = me.user; let on = !!u.is_agent, net = u.agent_net || null;
-  const code = h('input', { value: u.agent_code || '', placeholder: T3('Agent number', 'Nimewo ajan', 'Numéro d\'agent'), inputmode: 'numeric', maxlength: 40 });
+  const code = h('input', { value: u.agent_code || '', placeholder: T3('Agent number', 'Nimewo ajan', 'Numéro d\'agent'), inputmode: 'numeric', maxlength: 12 });
   const nets = h('div', { class: 'schips' }, ...[['MONCASH', 'MonCash'], ['NATCASH', 'NatCash'], ['BOTH', T3('Both', 'Tou de', 'Les deux')]].map(([v, l]) => h('button', { type: 'button', class: 'schip' + (net === v ? ' on' : ''), onclick: (e) => { net = v; nets.querySelectorAll('.schip').forEach((b) => b.classList.toggle('on', b === e.currentTarget)); } }, l)));
   const more = h('div', { class: on ? '' : 'hidden' }, nets, h('label', {}, T3('Your agent number', 'Nimewo ajan ou', 'Votre numéro d\'agent')), code);
   const yn = h('div', { class: 'schips' }, ...[[true, T3('Yes', 'Wi', 'Oui')], [false, T3('No', 'Non', 'Non')]].map(([v, l]) => h('button', { type: 'button', class: 'schip' + (on === v ? ' on' : ''), onclick: (e) => { on = v; yn.querySelectorAll('.schip').forEach((b) => b.classList.toggle('on', b === e.currentTarget)); more.classList.toggle('hidden', !v); } }, l)));
@@ -425,6 +456,7 @@ function bizCard() {
       h('p', {}, T3('Buy and sell USDT for a living. You see new offers from abroad first, at the best price, and post your own Vann and Achte ads.',
         'Achte ak vann USDT pou w fè lavi w. Ou wè nouvo òf ki soti aletranje an premye, nan pi bon pri, epi ou poste pwòp anons Vann ak Achte ou.',
         'Achetez et vendez des USDT pour en vivre. Vous voyez d\'abord les nouvelles offres de l\'étranger, au meilleur prix, et publiez vos annonces.')))),
+    h('p', { class: 'mute' }, T3('Buy and sell ads are for agents. There are two kinds:', 'Anons Achte ak Vann se pou ajan. Gen de kalite:', 'Les annonces d\'achat et de vente sont pour les agents. Il y en a deux sortes :')), agentLevels(null),
     h('ul', { class: 'affsteps' }, h('li', {}, T3('Free to open. First month free.', 'Gratis pou louvri. Premye mwa a gratis.', 'Gratuit à l\'ouverture. Premier mois gratuit.')),
       h('li', {}, T3(`Then ${b.fee || (u.is_agent ? '3' : '2')} USDT a month, only after your first deal, taken automatically from your balance.`, `Apre sa ${b.fee || (u.is_agent ? '3' : '2')} USDT pa mwa, sèlman apre premye zafè w, li retire otomatikman nan balans ou.`, `Ensuite ${b.fee || '2,5'} USDT par mois, seulement après votre première affaire, pris automatiquement sur votre solde.`))),
     h('button', { type: 'button', class: 'btn good', onclick: act(async () => {
@@ -437,7 +469,11 @@ function bizCard() {
   const howPay = h('p', { class: 'mute small' }, T3(`After the free month and your first deal, ${b.fee} USDT a month is taken automatically from your balance, inside your next purchase. Nothing to do.`,
     `Apre mwa gratis la epi premye zafè w, ${b.fee} USDT pa mwa ap retire otomatikman nan balans ou, nan pwochen acha w. Ou pa bezwen fè anyen.`,
     `Après le mois gratuit et votre première affaire, ${b.fee} USDT par mois sont pris automatiquement sur votre solde, dans votre prochain achat. Rien à faire.`));
-  return h('div', { class: 'card bizcard on' },
+  const lvl = b.agent_kind === 'HAITI' ? h('p', { class: 'aglv-state ok' }, '✓ ', T3('You are a Haiti agent. You can post buy and sell ads.', 'Ou se yon ajan Ayiti. Ou ka pibliye anons Achte ak Vann.', 'Vous êtes agent Haïti. Vous pouvez publier des annonces.'))
+    : b.agent_kind === 'OVERSEAS' ? h('p', { class: 'aglv-state ok' }, '✓ ', T3(`You are an Overseas agent. Keep at least ${b.overseas_min} USDT in your account to post ads.`, `Ou se yon ajan lòt bò dlo. Kenbe omwen ${b.overseas_min} USDT nan kont ou pou w pibliye anons.`, `Vous êtes agent à l'étranger. Gardez au moins ${b.overseas_min} USDT sur votre compte pour publier.`))
+      : h('div', { class: 'aglv-state warn' }, h('b', {}, T3('To post buy and sell ads, add your MonCash / NatCash agent number.', 'Pou w pibliye anons Achte ak Vann, ajoute nimewo ajan MonCash / NatCash ou.', 'Pour publier des annonces, ajoutez votre numéro d\'agent MonCash / NatCash.')),
+        h('button', { type: 'button', class: 'btn good sm', onclick: agentModal }, T3('Add my agent number', 'Ajoute nimewo ajan mwen', 'Ajouter mon numéro d\'agent')));
+  return h('div', { class: 'card bizcard on' }, lvl,
     h('div', { class: 'bz-h' }, h('span', { class: 'bz-ic' }, icon('building')), h('div', {}, h('h2', {}, T3('Entrepreneur', 'Antreprenè', 'Entrepreneur')), state)),
     h('details', { class: 'bz-more' }, h('summary', {}, T3('Profit calculator and monthly fee', 'Kalkilatè benefis ak frè pa mwa', 'Calculateur de bénéfice et frais mensuels')), profitCalc(), howPay), h('div', { class: 'bz-agent' }, agentLink()));
 }

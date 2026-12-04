@@ -128,20 +128,49 @@ function agencyBoard() {
   return box;
 }
 
-// Haiti itself. The diaspora section above is about where people left from; this one is about
-// where the money is going back to. Pictures only, no claims, no prices.
-const AYITI = [
-  ['plaj', { en: 'The beaches', fr: 'Les plages', ht: 'Plaj yo' }],
-  ['mon', { en: 'The mountains', fr: 'Les montagnes', ht: 'Mòn yo' }],
-  ['bassin', { en: 'The blue basins', fr: 'Les bassins bleus', ht: 'Basen ble yo' }],
-  ['sitadel', { en: 'The Citadelle', fr: 'La Citadelle', ht: 'Sitadèl la' }],
-  ['palmis', { en: 'The palm country', fr: 'Le pays des palmiers', ht: 'Peyi palmis yo' }],
-];
+// Haiti itself, department by department, in the order people recite them. Two places each,
+// every one of them real: a Haitian should find their own department and know the picture.
+const AYITI = (() => {
+  const D = [
+    [{ en: 'Ouest', fr: 'Ouest', ht: 'Lwès' },
+      ['lwes', { en: 'The Iron Market, Port-au-Prince', fr: 'Le Marché en Fer, Port-au-Prince', ht: 'Mache an Fè, Pòtoprens' }],
+      ['lwes2', { en: 'The pines above Kenscoff', fr: 'Les pins au-dessus de Kenscoff', ht: 'Pye bwa pen anwo Kenskòf' }]],
+    [{ en: 'Nord', fr: 'Nord', ht: 'Nò' },
+      ['no', { en: 'The Citadelle, Milot', fr: 'La Citadelle, Milot', ht: 'Sitadèl la, Milo' }],
+      ['no2', { en: 'Sans-Souci Palace, Milot', fr: 'Le Palais Sans-Souci, Milot', ht: 'Palè Sanssouci, Milo' }]],
+    [{ en: 'Nord-Est', fr: 'Nord-Est', ht: 'Nòdès' },
+      ['nodes', { en: 'The bay at Fort-Liberté', fr: 'La baie de Fort-Liberté', ht: 'Bè Fò Libète a' }],
+      ['nodes2', { en: 'The arch and the fountain, Fort-Liberté', fr: 'L\'arc et la fontaine, Fort-Liberté', ht: 'Ak la ak fontèn nan, Fò Libète' }]],
+    [{ en: 'Nord-Ouest', fr: 'Nord-Ouest', ht: 'Nòdwès' },
+      ['nodwes', { en: 'Tortuga Island', fr: 'L\'Île de la Tortue', ht: 'Latòti' }],
+      ['nodwes2', { en: 'The bay at Môle Saint-Nicolas', fr: 'La baie du Môle Saint-Nicolas', ht: 'Bè Mòl Sen Nikola a' }]],
+    [{ en: 'Artibonite', fr: 'Artibonite', ht: 'Latibonit' },
+      ['latibonit', { en: 'The rice valley', fr: 'La vallée du riz', ht: 'Plenn diri a' }],
+      ['latibonit2', { en: 'The square at Gonaïves', fr: 'La place des Gonaïves', ht: 'Plas Gonayiv la' }]],
+    [{ en: 'Centre', fr: 'Centre', ht: 'Sant' },
+      ['sant', { en: 'Bassin Zim, Hinche', fr: 'Bassin Zim, Hinche', ht: 'Basen Zim, Ench' }],
+      ['sant2', { en: 'Lake Péligre', fr: 'Le lac de Péligre', ht: 'Lak Peligr' }]],
+    [{ en: 'Grand\'Anse', fr: 'Grand\'Anse', ht: 'Grandans' },
+      ['grandans', { en: 'The coast at Jérémie', fr: 'La côte de Jérémie', ht: 'Kòt Jeremi a' }],
+      ['grandans2', { en: 'The town of Jérémie', fr: 'La ville de Jérémie', ht: 'Vil Jeremi' }]],
+    [{ en: 'Nippes', fr: 'Nippes', ht: 'Nip' },
+      ['nip', { en: 'Lake Miragoâne', fr: 'Le lac Miragoâne', ht: 'Lak Miragwàn' }],
+      ['nip2', { en: 'Baradères Bay', fr: 'La baie des Baradères', ht: 'Bè Baradè a' }]],
+    [{ en: 'Sud', fr: 'Sud', ht: 'Sid' },
+      ['sid', { en: 'Île-à-Vache', fr: 'Île-à-Vache', ht: 'Ilavach' }],
+      ['sid2', { en: 'Saut-Mathurine, Camp-Perrin', fr: 'Saut-Mathurine, Camp-Perrin', ht: 'So Matirin, Kanperen' }]],
+    [{ en: 'Sud-Est', fr: 'Sud-Est', ht: 'Sidès' },
+      ['sides', { en: 'Bassin Bleu, Jacmel', fr: 'Bassin Bleu, Jacmel', ht: 'Basen Ble, Jakmèl' }],
+      ['sides2', { en: 'The old houses of Jacmel', fr: 'Les vieilles maisons de Jacmel', ht: 'Vye kay Jakmèl yo' }]],
+  ];
+  // Flatten to one picture per entry, but keep the two of a department next to each other.
+  return D.flatMap(([dept, ...shots]) => shots.map(([file, place]) => [file, dept, place]));
+})();
 // One row, drawn twice so the drift loops with no gap. Still and swipeable on a touch screen.
 function ayitiBand() {
-  const tile = ([file, name]) => h('figure', { class: 'ayt-tile' },
+  const tile = ([file, dept, place]) => h('figure', { class: 'ayt-tile' },
     h('img', { src: 'img/ayiti/' + file + '.jpg', alt: '', loading: 'lazy', decoding: 'async', width: '900', height: '600' }),
-    h('figcaption', {}, tx3(name)));
+    h('figcaption', {}, h('b', {}, tx3(dept)), h('span', {}, tx3(place))));
   return h('div', { class: 'ayt-rail' }, h('div', { class: 'ayt-row' }, ...AYITI.map(tile), ...AYITI.map(tile)));
 }
 
@@ -194,6 +223,36 @@ function appShots(sec) {
       shot('id', { en: 'Verification', fr: 'Vérification', ht: 'Verifikasyon' }, { en: 'ID photos and a live video.', fr: 'Photos de la pièce et vidéo en direct.', ht: 'Foto ID ak videyo an dirèk.' })));
 }
 
+// Haiti behind the phone. The picture names itself and says where it is, and tapping it
+// pushes the phone out of the way so the whole thing can be seen.
+function heroBackdrop() {
+  const img = h('img', { alt: '', loading: 'lazy', decoding: 'async', width: '900', height: '600' });
+  const dept = h('b', {}), place = h('span', {});
+  const hint = h('i', {});
+  let at = -1, open = false;
+  const show = (i) => {
+    at = (i + AYITI.length) % AYITI.length;
+    const [file, d, pl] = AYITI[at];
+    img.src = 'img/ayiti/' + file + '.jpg';
+    dept.textContent = tx3(d);
+    place.textContent = tx3(pl);
+  };
+  const toggle = () => {
+    open = !open;
+    box.classList.toggle('bgfull', open);
+    box.closest('.xh-slides')?.classList.toggle('bgfull', open);
+    hint.textContent = tx3(open
+      ? { en: 'Tap to put the phone back', fr: 'Touchez pour revenir au téléphone', ht: 'Peze pou telefòn nan tounen' }
+      : { en: 'Tap to see it whole', fr: 'Touchez pour voir en entier', ht: 'Peze pou wè l nèt' });
+  };
+  const box = h('div', { class: 'xh-bg' }, img,
+    h('button', { type: 'button', class: 'xh-bgcap', onclick: toggle }, dept, place, hint));
+  show(0);
+  hint.textContent = tx3({ en: 'Tap to see it whole', fr: 'Touchez pour voir en entier', ht: 'Peze pou wè l nèt' });
+  box.next = () => show(at + 1);
+  return box;
+}
+
 // ---------- hero: one idea per slide, swipe left / right ----------
 function heroSlides() {
   const L = HL();
@@ -214,9 +273,10 @@ function heroSlides() {
       h('div', { class: 'xs-phone' }, h('div', { class: 'xphone' }, h('img', { src: `img/app/${img}-${L}.jpg`, alt: tx3(title), loading: i ? 'lazy' : 'eager', ...(i ? {} : { fetchpriority: 'high' }) })),
         h('div', { class: 'xchip' }, h('b', {}, icon(chipB[0]), ' ' + chipB[1]), h('small', {}, tx3(chipS)))),
       h('div', { class: 'xs-cap' }, h('span', { class: 'xs-n' }, n), h('div', {}, h('b', {}, tx3(title)), h('p', {}, tx3(text)))))));
+  const bg = heroBackdrop();
   const dots = h('div', { class: 'xs-dots' }, S.map((_, i) => h('button', { type: 'button', 'aria-label': String(i + 1), onclick: () => goTo(i, true) })));
   let cur = 0, timer = null, user = false;
-  const goTo = (i, byUser) => { cur = (i + S.length) % S.length; track.scrollTo({ left: cur * track.clientWidth, behavior: 'smooth' }); if (byUser) { user = true; stop(); } };
+  const goTo = (i, byUser) => { cur = (i + S.length) % S.length; track.scrollTo({ left: cur * track.clientWidth, behavior: 'smooth' }); bg.next(); if (byUser) { user = true; stop(); } };
   const paint = () => [...dots.children].forEach((d, i) => d.classList.toggle('on', i === cur));
   track.addEventListener('scroll', () => { const i = Math.round(track.scrollLeft / Math.max(1, track.clientWidth)); if (i !== cur) { cur = i; paint(); } }, { passive: true });
   ['pointerdown', 'touchstart', 'wheel'].forEach((ev) => track.addEventListener(ev, () => { user = true; stop(); }, { passive: true }));
@@ -225,7 +285,7 @@ function heroSlides() {
   const start = () => { if (user || timer || matchMedia('(prefers-reduced-motion: reduce)').matches) return; timer = setInterval(() => { if (!track.isConnected) return stop(); goTo(cur + 1); }, 5500); };
   paint(); setTimeout(start, 1200);
   return h('div', { class: 'xh-slides' },
-    h('div', { class: 'xh-glow' }), track,
+    h('div', { class: 'xh-glow' }), bg, track,
     h('div', { class: 'xs-nav' },
       h('button', { type: 'button', class: 'xs-arrow', 'aria-label': '‹', onclick: () => goTo(cur - 1, true) }, '‹'), dots,
       h('button', { type: 'button', class: 'xs-arrow', 'aria-label': '›', onclick: () => goTo(cur + 1, true) }, '›')),
@@ -432,8 +492,8 @@ function homeView(app, loginCard, quickTest, adsBox) {
     h('section', { class: 'ayt' },
       h('div', { class: 'ayt-head' },
         h('div', { class: 'hkick' }, 'Ayiti'),
-        h('h2', { class: 'htitle' }, tx3({ en: 'This is where the money goes home.', fr: 'C\'est ici que l\'argent rentre.', ht: 'Se isit la lajan an ap tounen lakay.' })),
-        h('p', {}, tx3({ en: 'Every exchange here ends with gourdes in somebody\'s hand in Haiti.', fr: 'Chaque échange ici finit par des gourdes dans la main de quelqu\'un en Haïti.', ht: 'Chak echanj isit la fini ak goud nan men yon moun ann Ayiti.' }))),
+        h('h2', { class: 'htitle' }, tx3({ en: 'Ten departments. One country.', fr: 'Dix départements. Un seul pays.', ht: 'Dis depatman. Yon sèl peyi.' })),
+        h('p', {}, tx3({ en: 'Wherever your people are, the gourdes reach them. Every exchange here ends in somebody\'s hand in Haiti.', fr: 'Où que soient les vôtres, les gourdes arrivent. Chaque échange ici finit dans la main de quelqu\'un en Haïti.', ht: 'Nenpòt kote moun ou yo ye, goud yo rive jwenn yo. Chak echanj isit la fini nan men yon moun ann Ayiti.' }))),
       ayitiBand()),
 
     // ---------- 13. create your account ----------

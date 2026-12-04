@@ -41,6 +41,7 @@ export function snapshot() {
     public: [publicMin, publicMax],
     personal: [config.senderPrice, publicMax],
     agent_buy: [config.senderPrice, publicMax],
+    casual_sell: [casualSellMin, publicMax],
     swap: senderPrice(),
     sender: senderPrice(),
   };
@@ -91,6 +92,14 @@ export const personalBuyMin = () => config.senderPrice;
 export function checkPersonalBuyPrice(price) {
   const n = Number(price), lo = personalBuyMin();
   if (!(n >= lo && n <= publicMax)) throw bad(`Your buy price must be between ${lo} and ${publicMax} gourdes for 1 USDT.`, 'PRICE_BAND');
+}
+
+// Anyone in Haiti may post a sell ad, but never below the agents' floor + 2.
+// That gap is the agents' edge: they can always be the cheapest on the board, so they keep turning stock over.
+export const casualSellMin = Number(process.env.CASUAL_SELL_MIN_HTG || 142);
+export function checkCasualSellPrice(price) {
+  const n = Number(price);
+  if (!(n >= casualSellMin && n <= publicMax)) throw bad(`Your sell price must be between ${casualSellMin} and ${publicMax} gourdes for 1 USDT. Agents can go lower.`, 'PRICE_BAND');
 }
 
 export function checkPrice(user, price) {

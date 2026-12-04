@@ -6,29 +6,53 @@ const tx3 = (o) => o[HL()] || o.en;
 
 // ---------- the old way vs the new way ----------
 // Agencies shown on the home page. Free for now, built like ad space: `featured` = the big place on top,
-// `kind` = HAITI (MonCash / NatCash agent) or OVERSEAS, `until` = last day of the place (for when it is paid).
+// `until` = last day of the place, for when these places are sold. No agent kind is shown: a visitor only needs to know the agency is verified.
 // To add one: its account id, its poster in img/agency/, one line about it.
 const AGENCIES = [
-  { id: '966ecfdd-9ce3-49fc-a50a-4543a7544c6a', name: 'VastoriaX', img: 'img/agency/vastoriax.jpg', kind: 'HAITI', featured: true, until: null,
+  { id: '966ecfdd-9ce3-49fc-a50a-4543a7544c6a', name: 'VastoriaX', img: 'img/agency/vastoriax.jpg', until: null,
     line: { en: 'Buys and sells USDT. Based in Ouanaminthe. Fast answers.', fr: 'Achète et vend des USDT. Basée à Ouanaminthe. Réponses rapides.', ht: 'Achte ak vann USDT. Li baze Wanament. Li reponn rapid.' } },
 ].filter((a) => !a.until || new Date(a.until) >= new Date());
-const AG_KIND = { HAITI: { en: 'MonCash / NatCash agent', fr: 'Agent MonCash / NatCash', ht: 'Ajan MonCash / NatCash' }, OVERSEAS: { en: 'Overseas agent', fr: 'Agent à l\'étranger', ht: 'Ajan lòt bò dlo' } };
-function agencyCard(a, big) {
-  return h('a', { class: 'agx-card' + (big ? ' agx-top' : ''), href: '#u/' + a.id },
+function agencyCard(a) {
+  return h('a', { class: 'agx-card', href: '#u/' + a.id },
     h('img', { src: a.img, alt: a.name, loading: 'lazy', decoding: 'async', width: '900', height: '900' }),
     h('div', { class: 'agx-b' },
-      big ? h('span', { class: 'agx-feat' }, '★ ' + tx3({ en: 'Featured agency', fr: 'Agence à la une', ht: 'Ajans an vedèt' })) : null,
-      h('span', { class: 'agx-tag' }, icon('shield'), ' ', tx3(AG_KIND[a.kind] || AG_KIND.HAITI)),
+      h('span', { class: 'agx-tag' }, icon('shield'), ' ', tx3({ en: 'Verified agency', fr: 'Agence vérifiée', ht: 'Ajans verifye' })),
       h('h3', { class: 'nt' }, a.name),
       h('p', {}, tx3(a.line)),
       h('span', { class: 'btn xbtn' }, tx3({ en: 'See their page', fr: 'Voir leur page', ht: 'Gade paj yo' }) + ' →')));
 }
-// An empty place: it says who it is for and that it is free for now.
-function agencySlot(kind) {
-  return h('button', { type: 'button', class: 'agx-slot', onclick: () => document.getElementById('join')?.scrollIntoView({ behavior: 'smooth', block: 'start' }) },
-    h('span', { class: 'agx-tag' }, icon(kind === 'HAITI' ? 'shield' : 'globe'), ' ', tx3(AG_KIND[kind])),
-    h('b', {}, tx3({ en: 'Your agency here', fr: 'Votre agence ici', ht: 'Ajans ou an isit' })),
-    h('small', {}, tx3({ en: 'This place is free for now. Open your account and send us your poster.', fr: 'Cette place est gratuite pour le moment. Ouvrez votre compte et envoyez-nous votre affiche.', ht: 'Plas sa a gratis pou kounye a. Louvri kont ou epi ban nou afich ou.' })));
+// The last card invites the next agency. Free while we grow; the same place can be sold later.
+function agencySlot() {
+  return h('button', { type: 'button', class: 'agx-card agx-slot', onclick: () => document.getElementById('join')?.scrollIntoView({ behavior: 'smooth', block: 'start' }) },
+    h('span', { class: 'agx-slotart' }, icon('building')),
+    h('div', { class: 'agx-b' },
+      h('span', { class: 'agx-tag' }, tx3({ en: 'Open place', fr: 'Place libre', ht: 'Plas lib' })),
+      h('h3', { class: 'nt' }, tx3({ en: 'Your agency here', fr: 'Votre agence ici', ht: 'Ajans ou an isit' })),
+      h('p', {}, tx3({ en: 'Free while we grow. Open your account and send us your poster.', fr: 'Gratuit pendant notre croissance. Ouvrez votre compte et envoyez-nous votre affiche.', ht: 'Gratis pandan n ap grandi. Louvri kont ou epi voye afich ou ban nou.' })),
+      h('span', { class: 'btn xbtn' }, tx3({ en: 'Get the place', fr: 'Prendre la place', ht: 'Pran plas la' }) + ' →')));
+}
+// One board. The cards flip by themselves; arrows and dots to drive it by hand.
+function agencyBoard() {
+  const all = [...AGENCIES.map(agencyCard), agencySlot()];
+  const track = h('div', { class: 'agb-track' }, all);
+  const dots = h('div', { class: 'agb-dots' });
+  let at = 0, timer = null;
+  const show = (n) => {
+    at = (n + all.length) % all.length;
+    track.style.transform = 'translateX(-' + (at * 100) + '%)';
+    [...dots.children].forEach((d, k) => d.classList.toggle('on', k === at));
+  };
+  const restart = () => { clearInterval(timer); if (all.length > 1) timer = setInterval(() => show(at + 1), 7000); };
+  const step = (n) => { show(n); restart(); };
+  dots.replaceChildren(...all.map((_, k) => h('button', { type: 'button', 'aria-label': String(k + 1), onclick: () => step(k) })));
+  const box = h('div', { class: 'agb' + (all.length > 1 ? '' : ' one') },
+    h('div', { class: 'agb-win' }, track),
+    h('div', { class: 'agb-nav' },
+      h('button', { type: 'button', class: 'agb-arrow', 'aria-label': 'Previous', onclick: () => step(at - 1) }, '‹'),
+      dots,
+      h('button', { type: 'button', class: 'agb-arrow', 'aria-label': 'Next', onclick: () => step(at + 1) }, '›')));
+  show(0); restart();
+  return box;
 }
 
 function oldWay() {
@@ -188,16 +212,10 @@ function homeView(app, loginCard, quickTest, adsBox) {
     // one big "featured" place on top, then smaller places, by kind of agent. An empty place invites the next agency. ----------
     sec('agencies', { en: 'Agencies on Ayiti P2P', fr: 'Agences sur Ayiti P2P', ht: 'Ajans ki sou Ayiti P2P' },
       { en: 'The best agencies exchange here.', fr: 'Les meilleures agences échangent ici.', ht: 'Pi bon ajans yo ap fè echanj isit la.' },
-      { en: 'Each one passed the ID check and has a public page with its ads, its finished exchanges and its reviews.',
-        fr: 'Chacune a passé la vérification d\'identité et a une page publique avec ses annonces, ses échanges terminés et ses avis.',
-        ht: 'Yo chak pase verifikasyon idantite a, epi yo gen yon paj piblik ak anons yo, echanj yo fini ak revi yo.' },
-      h('div', { class: 'agx' },
-        AGENCIES.filter((a) => a.featured).map((a) => agencyCard(a, true)),
-        h('div', { class: 'agx-row' }, AGENCIES.filter((a) => !a.featured).map((a) => agencyCard(a, false)),
-          agencySlot('HAITI'), agencySlot('OVERSEAS'))),
-      h('h3', { class: 'agx-how' }, tx3({ en: 'Two kinds of agent. Which one are you?', fr: 'Deux sortes d\'agent. Lequel êtes-vous ?', ht: 'De kalite ajan. Kilès ou ye?' })),
-      typeof agentLevels === 'function' ? agentLevels(null) : null,
-      h('p', { class: 'x3-more' }, h('button', { class: 'btn xbtn', onclick: go2('join') }, tx3({ en: 'Open a free account', fr: 'Ouvrir un compte gratuit', ht: 'Louvri yon kont gratis' }) + ' →'))),
+      { en: 'Every one of them passed the ID check. Each has a public page with its prices, its finished exchanges and what customers said.',
+        fr: 'Toutes ont passé la vérification d\'identité. Chacune a une page publique avec ses prix, ses échanges terminés et les avis des clients.',
+        ht: 'Yo tout pase verifikasyon idantite a. Yo chak gen yon paj piblik ak pri yo, echanj yo fini ak sa kliyan yo di.' },
+      agencyBoard()),
 
     // ---------- 03. the app ----------
     appShots(sec),
@@ -271,23 +289,27 @@ function homeView(app, loginCard, quickTest, adsBox) {
 
     // ---------- 12. from anywhere ----------
     sec('anywhere', { en: 'From anywhere in the world', fr: 'De partout dans le monde', ht: 'Nenpòt kote sou latè' },
-      { en: 'Anyone, anywhere in the world, can exchange USDT for gourdes that arrive in Haiti.', fr: 'Tout le monde, partout dans le monde, peut échanger des USDT contre des gourdes qui arrivent en Haïti.', ht: 'Nenpòt moun, nenpòt kote sou latè, ka chanje USDT pou goud ki rive ann Ayiti.' },
-      { en: 'New York, Paris, Montréal, Santiago or Port-au-Prince: you exchange your USDT, and the gourdes arrive in a MonCash, NatCash or bank account in Haiti.', fr: 'New York, Paris, Montréal, Santiago ou Port-au-Prince : vous échangez vos USDT, et les gourdes arrivent sur un compte MonCash, NatCash ou bancaire en Haïti.', ht: 'New York, Pari, Monreyal, Santiago oswa Pòtoprens: ou chanje USDT ou, epi goud yo rive nan yon kont MonCash, NatCash oswa labank ann Ayiti.' },
-      h('div', { class: 'fam' },
-        h('div', { class: 'fam-flow' },
-          h('div', { class: 'fam-node' }, h('div', { class: 'fam-art' }, h('img', { src: 'img/brand/person-usdt.svg', alt: '', class: 'fam-person', width: '120', height: '120' }), h('img', { src: 'img/brand/usdt.png', alt: 'USDT', class: 'fam-coin', width: '40', height: '40' })),
-            h('b', {}, tx3({ en: 'You have USDT: sell it for gourdes', fr: 'Vous avez des USDT : vendez-les contre des gourdes', ht: 'Ou gen USDT, vann li pou goud' }))),
-          h('div', { class: 'fam-arrow' }, icon('arrow-r')),
-          h('div', { class: 'fam-node mid' }, h('div', { class: 'fam-art' }, h('div', { class: 'fam-lock' }, icon('lock'))),
-            h('b', {}, tx3({ en: 'The amount stays locked until you receive it in gourdes', fr: 'Le montant reste verrouillé jusqu\'à ce que vous le receviez en gourdes', ht: 'Kantite a kadnase jiskaske ou resevwa kantite a an goud' }))),
-          h('div', { class: 'fam-arrow' }, icon('arrow-r')),
-          h('div', { class: 'fam-node' }, h('div', { class: 'fam-art' }, h('img', { src: 'img/brand/gourdes-250.webp', alt: tx3({ en: 'Gourdes', fr: 'Gourdes', ht: 'Goud' }), class: 'fam-note', width: '220', height: '94' })),
-            h('b', {}, tx3({ en: 'Into the MonCash, NatCash or bank account you choose', fr: 'Sur le MonCash, NatCash ou compte bancaire choisi', ht: 'Nan MonCash, NatCash oswa kont bank ou chwazi a' })))),
-        h('ul', { class: 'ow-list' },
-          h('li', {}, tx3({ en: 'Any country, any phone number. One ID check, the same for everyone (except countries under sanctions).', fr: 'Tout pays, tout numéro de téléphone. Une vérification d\'identité, la même pour tous (sauf pays sous sanctions).', ht: 'Nenpòt peyi, nenpòt nimewo telefòn. Yon sèl verifikasyon idantite, menm jan pou tout moun (sof peyi ki anba sanksyon).' })),
-          h('li', {}, tx3({ en: 'The gourdes arrive in your own account in Haiti, or in the account of a family member who also has a verified account here and says yes.', fr: 'Les gourdes arrivent sur votre propre compte en Haïti, ou sur celui d\'un proche qui a aussi un compte vérifié ici et qui accepte.', ht: 'Goud yo rive nan pwòp kont ou ann Ayiti, oswa nan kont yon fanmi ki gen yon kont verifye isit la tou epi ki dakò.' })),
-          h('li', {}, tx3({ en: 'Your USDT stays locked until the gourdes arrive. We never hold gourdes.', fr: 'Vos USDT restent verrouillés jusqu\'à l\'arrivée des gourdes. Nous ne gardons jamais de gourdes.', ht: 'USDT ou a rete kadnase jiskaske goud yo rive. Nou pa janm kenbe goud.' }))))),
-
+      { en: 'Your dollars become gourdes in Haiti.', fr: 'Vos dollars deviennent des gourdes en Haïti.', ht: 'Dola ou vin tounen goud ann Ayiti.' },
+      { en: 'New York, Paris, Montréal, Santiago or Port-au-Prince. Same app, same price, same three steps.',
+        fr: 'New York, Paris, Montréal, Santiago ou Port-au-Prince. Même app, même prix, mêmes trois étapes.',
+        ht: 'New York, Pari, Monreyal, Santiago oswa Pòtoprens. Menm app la, menm pri a, menm twa etap yo.' },
+      h('div', { class: 'ww' },
+        h('div', { class: 'ww-flow' }, [
+          ['send', { en: 'You hold USDT', fr: 'Vous avez des USDT', ht: 'Ou gen USDT' }, { en: 'Any country, any phone', fr: 'Tout pays, tout téléphone', ht: 'Nenpòt peyi, nenpòt telefòn' }],
+          ['lock', { en: 'We lock it', fr: 'Nous le verrouillons', ht: 'Nou kadnase l' }, { en: 'Nobody can touch it', fr: 'Personne ne peut y toucher', ht: 'Pèsonn pa ka manyen l' }],
+          ['coins', { en: 'Gourdes land', fr: 'Les gourdes arrivent', ht: 'Goud yo rive' }, { en: 'MonCash, NatCash or bank', fr: 'MonCash, NatCash ou banque', ht: 'MonCash, NatCash oswa labank' }],
+        ].map(([ic, a1, b1], i) => h('div', { class: 'ww-node' },
+          h('span', { class: 'ww-ic' }, icon(ic)), h('b', {}, tx3(a1)), h('small', {}, tx3(b1)),
+          h('span', { class: 'ww-n' }, String(i + 1))))),
+        h('div', { class: 'ww-cities' }, ['New York', 'Miami', 'Boston', 'Montréal', 'Paris', 'Santiago', 'Pòtoprens'].map((c) => h('span', {}, c)))),
+      h('div', { class: 'ww-facts' }, [
+        [{ en: 'One ID check', fr: 'Une seule vérification', ht: 'Yon sèl verifikasyon' },
+          { en: 'Any country, any phone number. The same check for everyone, except countries under sanctions.', fr: 'Tout pays, tout numéro. La même vérification pour tous, sauf les pays sous sanctions.', ht: 'Nenpòt peyi, nenpòt nimewo. Menm verifikasyon pou tout moun, sof peyi ki anba sanksyon.' }],
+        [{ en: 'Your account, or family', fr: 'Votre compte, ou la famille', ht: 'Kont ou, oswa fanmi' },
+          { en: 'The gourdes arrive in your own Haitian account, or a relative\'s, if they are verified here and agree.', fr: 'Les gourdes arrivent sur votre compte haïtien, ou celui d\'un proche vérifié ici et d\'accord.', ht: 'Goud yo rive nan pwòp kont ayisyen ou, oswa pou yon fanmi ki verifye isit la epi ki dakò.' }],
+        [{ en: 'We never hold gourdes', fr: 'Nous ne gardons jamais de gourdes', ht: 'Nou pa janm kenbe goud' },
+          { en: 'Your USDT stays locked until the gourdes land. The money never passes through us.', fr: 'Vos USDT restent verrouillés jusqu\'à l\'arrivée des gourdes. L\'argent ne passe jamais par nous.', ht: 'USDT ou rete kadnase jiskaske goud yo rive. Lajan an pa janm pase nan men nou.' }],
+      ].map(([t1, t2]) => h('div', { class: 'ww-fact' }, h('b', {}, tx3(t1)), h('p', {}, tx3(t2)))))),
     // ---------- 13. create your account ----------
     h('section', { class: 'xjoin', id: 'join' },
       h('div', { class: 'xj-why' },

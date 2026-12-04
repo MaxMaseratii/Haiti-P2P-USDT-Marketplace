@@ -410,7 +410,7 @@ function agentLevels(mineKind) {
     h('span', { class: 'aglv-l' }, T3('What you need', 'Sa ou bezwen', 'Ce qu\'il faut')), h('ul', {}, need.map((x) => h('li', {}, x))),
     h('span', { class: 'aglv-l' }, T3('What you get', 'Sa ou jwenn', 'Ce que vous obtenez')), h('ul', { class: 'get' }, get.map((x) => h('li', {}, x))));
   return h('div', { class: 'aglvs' },
-    col('HAITI', 'shield', T3('Haiti agent', 'Ajan Ayiti', 'Agent Haïti'), T3('MonCash / NatCash agent. You bring the gourdes.', 'Ajan MonCash / NatCash. Se ou ki bay goud yo.', 'Agent MonCash / NatCash. Vous apportez les gourdes.'),
+    col('HAITI', 'shield', T3('National Agent', 'Ajan Nasyonal', 'Agent National'), T3('MonCash / NatCash agent in Haiti. You bring the gourdes to the market.', 'Ajan MonCash / NatCash ann Ayiti. Se ou ki pote goud yo nan mache a.', 'Agent MonCash / NatCash en Haïti. Vous apportez les gourdes au marché.'),
       [T3('Your MonCash or NatCash agent number', 'Nimewo ajan MonCash oswa NatCash ou', 'Votre numéro d\'agent MonCash ou NatCash'),
         T3('ID check done', 'Verifikasyon idantite fèt', 'Vérification d\'identité faite'),
         T3(`Entrepreneur account: free the first month, then ${am} USDT a month`, `Kont Antreprenè: gratis premye mwa a, apre sa ${am} USDT pa mwa`, `Compte Entrepreneur : gratuit le premier mois, puis ${am} USDT par mois`)],
@@ -418,16 +418,16 @@ function agentLevels(mineKind) {
         T3('Post your own buy and sell ads', 'Pibliye pwòp anons Achte ak Vann ou', 'Publier vos annonces d\'achat et de vente'),
         T3('See new offers from abroad before everyone', 'Wè nouvo òf ki soti lòt bò dlo anvan tout moun', 'Voir les nouvelles offres de l\'étranger avant tout le monde'),
         T3('Receive gourdes on your agent number', 'Resevwa goud sou nimewo ajan ou', 'Recevoir les gourdes sur votre numéro d\'agent'),
-        T3('"MonCash / NatCash agent" badge on your page', 'Badj "Ajan MonCash / NatCash" sou paj ou', 'Badge « Agent MonCash / NatCash » sur votre page')]),
-    col('OVERSEAS', 'globe', T3('Overseas agent', 'Ajan lòt bò dlo', 'Agent à l\'étranger'), T3('You live outside Haiti. You bring the USDT.', 'Ou rete andeyò Ayiti. Se ou ki bay USDT a.', 'Vous vivez hors d\'Haïti. Vous apportez les USDT.'),
+        T3('"National Agent" badge on your page', 'Badj "Ajan Nasyonal" sou paj ou', 'Badge « Agent National » sur votre page')]),
+    col('OVERSEAS', 'globe', T3('International Agent', 'Ajan Entènasyonal', 'Agent International'), T3('You live outside Haiti. You bring the USDT to the market.', 'Ou rete andeyò Ayiti. Se ou ki pote USDT a nan mache a.', 'Vous vivez hors d\'Haïti. Vous apportez les USDT au marché.'),
       [T3('You live outside Haiti', 'Ou rete andeyò Ayiti', 'Vous vivez hors d\'Haïti'),
         T3('ID check done', 'Verifikasyon idantite fèt', 'Vérification d\'identité faite'),
         T3(`At least ${min} USDT in your account, all the time`, `Omwen ${min} USDT nan kont ou, tout tan`, `Au moins ${min} USDT sur votre compte, tout le temps`),
-        T3(`Entrepreneur account: free the first month, then ${bm} USDT a month`, `Kont Antreprenè: gratis premye mwa a, apre sa ${bm} USDT pa mwa`, `Compte Entrepreneur : gratuit le premier mois, puis ${bm} USDT par mois`)],
+        T3(`Entrepreneur account: free the first month, then ${am} USDT a month`, `Kont Antreprenè: gratis premye mwa a, apre sa ${am} USDT pa mwa`, `Compte Entrepreneur : gratuit le premier mois, puis ${am} USDT par mois`)],
       [T3('Post your own sell and buy ads', 'Pibliye pwòp anons Vann ak Achte ou', 'Publier vos annonces de vente et d\'achat'),
-        T3('Sell to Haiti agents who buy every day', 'Vann bay ajan Ayiti k ap achte chak jou', 'Vendre aux agents d\'Haïti qui achètent chaque jour'),
+        T3('Sell to National Agents who buy every day', 'Vann bay Ajan Nasyonal k ap achte chak jou', 'Vendre aux Agents Nationaux qui achètent chaque jour'),
         T3('Buy USDT from 135 gourdes too', 'Achte USDT apati 135 goud tou', 'Acheter aussi des USDT à partir de 135 gourdes'),
-        T3('"Overseas agent" badge on your page', 'Badj "Ajan lòt bò dlo" sou paj ou', 'Badge « Agent à l\'étranger » sur votre page')]));
+        T3('"International Agent" badge on your page', 'Badj "Ajan Entènasyonal" sou paj ou', 'Badge « Agent International » sur votre page')]));
 }
 
 // MonCash / NatCash agent: say it (or change it) any time. Agents have an agent number and pay the agent month.
@@ -440,7 +440,7 @@ function agentModal() {
   const fees = cfg.bands || {};
   modal(T3('MonCash / NatCash agent', 'Ajan MonCash / NatCash', 'Agent MonCash / NatCash'), h('div', {},
     h('label', {}, T3('Are you a MonCash or NatCash agent?', 'Èske w se yon ajan MonCash oswa NatCash?', 'Êtes-vous agent MonCash ou NatCash ?')), yn, more,
-    h('p', { class: 'mute small' }, T3(`Entrepreneur month: ${fees.agent_month || 3} USDT for agents, ${fees.business_month || 2} USDT for others. First month free.`, `Mwa Antreprenè: ${fees.agent_month || 3} USDT pou ajan, ${fees.business_month || 2} USDT pou lòt yo. Premye mwa a gratis.`, `Mois Entrepreneur : ${fees.agent_month || 3} USDT pour les agents, ${fees.business_month || 2} USDT pour les autres. Premier mois gratuit.`))),
+    h('p', { class: 'mute small' }, T3(`Entrepreneur month: ${fees.agent_month || 3} USDT for agents (National and International), ${fees.business_month || 2} USDT for others. First month free.`, `Mwa Antreprenè: ${fees.agent_month || 3} USDT pou ajan (Nasyonal ak Entènasyonal), ${fees.business_month || 2} USDT pou lòt yo. Premye mwa a gratis.`, `Mois Entrepreneur : ${fees.agent_month || 3} USDT pour les agents, ${fees.business_month || 2} USDT pour les autres. Premier mois gratuit.`))),
     [{ label: T3('Save', 'Anrejistre', 'Enregistrer'), run: async () => { await api('PUT', '/me/agent', { is_agent: on, agent_net: net, agent_code: code.value }); me = await api('GET', '/me'); route(); } }, { label: T3('Cancel', 'Anile', 'Annuler'), cls: 'alt' }]);
 }
 const agentLink = () => h('button', { type: 'button', class: 'linkbtn', onclick: agentModal }, me.user.is_agent
@@ -469,9 +469,9 @@ function bizCard() {
   const howPay = h('p', { class: 'mute small' }, T3(`After the free month and your first deal, ${b.fee} USDT a month is taken automatically from your balance, inside your next purchase. Nothing to do.`,
     `Apre mwa gratis la epi premye zafè w, ${b.fee} USDT pa mwa ap retire otomatikman nan balans ou, nan pwochen acha w. Ou pa bezwen fè anyen.`,
     `Après le mois gratuit et votre première affaire, ${b.fee} USDT par mois sont pris automatiquement sur votre solde, dans votre prochain achat. Rien à faire.`));
-  const lvl = b.agent_kind === 'HAITI' ? h('p', { class: 'aglv-state ok' }, '✓ ', T3('You are a Haiti agent. You can post buy and sell ads.', 'Ou se yon ajan Ayiti. Ou ka pibliye anons Achte ak Vann.', 'Vous êtes agent Haïti. Vous pouvez publier des annonces.'))
-    : b.agent_kind === 'OVERSEAS' ? h('p', { class: 'aglv-state ok' }, '✓ ', T3(`You are an Overseas agent. Keep at least ${b.overseas_min} USDT in your account to post ads.`, `Ou se yon ajan lòt bò dlo. Kenbe omwen ${b.overseas_min} USDT nan kont ou pou w pibliye anons.`, `Vous êtes agent à l'étranger. Gardez au moins ${b.overseas_min} USDT sur votre compte pour publier.`))
-      : h('div', { class: 'aglv-state warn' }, h('b', {}, T3('To post buy and sell ads, add your MonCash / NatCash agent number.', 'Pou w pibliye anons Achte ak Vann, ajoute nimewo ajan MonCash / NatCash ou.', 'Pour publier des annonces, ajoutez votre numéro d\'agent MonCash / NatCash.')),
+  const lvl = b.agent_kind === 'HAITI' ? h('p', { class: 'aglv-state ok' }, '✓ ', T3('You are a National Agent. You can post buy and sell ads.', 'Ou se yon Ajan Nasyonal. Ou ka pibliye anons Achte ak Vann.', 'Vous êtes Agent National. Vous pouvez publier des annonces.'))
+    : b.agent_kind === 'OVERSEAS' ? h('p', { class: 'aglv-state ok' }, '✓ ', T3(`You are an International Agent. Keep at least ${b.overseas_min} USDT in your account to post ads.`, `Ou se yon Ajan Entènasyonal. Kenbe omwen ${b.overseas_min} USDT nan kont ou pou w pibliye anons.`, `Vous êtes Agent International. Gardez au moins ${b.overseas_min} USDT sur votre compte pour publier.`))
+      : h('div', { class: 'aglv-state warn' }, h('b', {}, T3('To become a National Agent and post buy and sell ads, add your MonCash / NatCash agent number.', 'Pou w vin yon Ajan Nasyonal epi pibliye anons Achte ak Vann, ajoute nimewo ajan MonCash / NatCash ou.', 'Pour devenir Agent National et publier des annonces, ajoutez votre numéro d\'agent MonCash / NatCash.')),
         h('button', { type: 'button', class: 'btn good sm', onclick: agentModal }, T3('Add my agent number', 'Ajoute nimewo ajan mwen', 'Ajouter mon numéro d\'agent')));
   return h('div', { class: 'card bizcard on' }, lvl,
     h('div', { class: 'bz-h' }, h('span', { class: 'bz-ic' }, icon('building')), h('div', {}, h('h2', {}, T3('Entrepreneur', 'Antreprenè', 'Entrepreneur')), state)),

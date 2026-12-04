@@ -7,7 +7,7 @@ import { bad, forbidden, notFound, conflict, HttpError } from '../errors.js';
 import * as wallet from './wallet.js';
 import { AWAY_COLS } from './reservations.js';
 import { requireAbout } from './limits.js';
-import { senderPrice, checkEntrepreneurPrice, checkPersonalBuyPrice } from '../bands.js';
+import { senderPrice, checkEntrepreneurPrice, checkCasualSellPrice } from '../bands.js';
 import * as biz from './entrepreneur.js';
 import * as sendq from './send.js';
 
@@ -24,18 +24,22 @@ export async function createAd(user, b) {
   requireAbout(user);
   const side = b.side;
   if (!['SELL', 'BUY'].includes(side)) throw bad('Side must be SELL or BUY.');
-  // Two kinds of posts. Without an Entrepreneur account: Resevwa Goud only (sell USDT, gourdes go to your
-  // NatCash / MonCash / bank, the app sets the price). Entrepreneurs: Vann and Achte ads on the public prices.
+  // Three kinds of post:
+  //   Resevwa Goud (sender) - outside Haiti, no agent account. The app sets the price. Gourdes go to a Haitian account.
+  //   Casual sell ad       - in Haiti, no agent account. One at a time, CASUAL_SELL_MAX every 30 days, 142 to 145, USDT locked now.
+  //   Agent ad             - National or International Agent. Sell and buy, no limit, 135 to 145, may lock on match.
+  // Buy ads stay with agents: sending gourdes needs float, and that float is what keeps the market alive.
   const isBiz = biz.isEntrepreneur(user);
   if (isBiz) await biz.requireActive(user);
-  // Buy ads are for agents only. A person without an Entrepreneur account buys from the sell ads, or uses Resevwa Goud.
-  if (!isBiz && side === 'BUY') throw forbidden('Buy ads are for MonCash / NatCash agents and Overseas agents. Buy USDT from a seller on the MarketPlace.', 'AGENTS_ONLY');
-  if (isBiz) await biz.requireAgent(user);
+  const kind = biz.agentKind(user);
+  if (side === 'BUY' && !kind) throw forbidden('Buy ads are for National Agents and International Agents. Buy USDT from a seller on the MarketPlace.', 'AGENTS_ONLY');
+  if (kind) await biz.requireAgent(user);
   const personal = false;
-  const sender = !isBiz && side === 'SELL';
+  const sender = !kind && side === 'SELL' && (user.book === 'DIASPORA' || !blank0(b.usd));
+  const casual = !kind && side === 'SELL' && !sender;
   const asset = b.asset || 'USDT';
   // SELL ads: NOW = the USDT is locked when the ad is posted. MATCH = post now, lock when a buyer orders.
-  const lockMode = side === 'SELL' && b.lock_mode === 'MATCH' && !sender ? 'MATCH' : 'NOW';
+  const lockMode = side === 'SELL' && b.lock_mode === 'MATCH' && !sender && !casual ? 'MATCH' : 'NOW';
   // May the ad be split between several people? false = one person takes everything that is left.
   // Resevwa Goud: the person picks "all at once" (default) or "fast, in parts" (up to 5 parts).
   const allowSplit = sender ? (b.allow_split === true || b.allow_split === 'true') : (b.allow_split !== false && b.allow_split !== 'false');
@@ -53,10 +57,19 @@ export async function createAd(user, b) {
   // Ayiti P2P keeps, so the person pays exactly those dollars ($100 = $100). Old callers send an amount.
   const sq = sender && !blank0(b.usd) ? await sendq.quote(b.usd, user) : null;
   const price = sq ? String(sq.price) : sender ? String(senderPrice()) : num(b.price_htg, 'Price', 2, 1e6);
-  if (personal) checkPersonalBuyPrice(price);
+  if (casual) checkCasualSellPrice(price);
   else if (!sender) checkEntrepreneurPrice(side, price);
   const amount = sq ? sq.post_usdt : num(b.amount, 'Amount', 6, 1e7);
-  if (personal && Number(amount) > config.personalBuyMax) throw bad(`A buy ad can be up to ${config.personalBuyMax} USDT. For more, open an Entrepreneur account.`, 'RANGE');
+  // A casual seller: one ad at a time, and a 30-day limit. Past that they are running a business, so they become an agent.
+  if (casual) {
+    const open = (await q(`SELECT 1 FROM ads WHERE user_id=$1 AND side='SELL' AND NOT sender AND status <> 'CLOSED' LIMIT 1`, [user.id])).rowCount;
+    if (open) throw conflict('You already have a sell ad. Change it or close it first. Agents post as many as they want.', 'ONE_SELL_AD');
+    const used = Number((await q(`SELECT COALESCE(SUM(total_amount), 0)::text AS n FROM ads
+       WHERE user_id=$1 AND side='SELL' AND NOT sender AND created_at > now() - interval '30 days'`, [user.id])).rows[0].n);
+    if (used + Number(amount) > config.casualSellMax) {
+      throw bad(`You can post up to ${config.casualSellMax} ${asset} in sell ads every 30 days. You already posted ${used}. Become an agent for no limit.`, 'RANGE');
+    }
+  }
   // Smallest and biggest order are optional: empty = from 500 HTG (or less for a tiny ad) up to the whole ad.
   const wholeHtg = Math.floor(Number(amount) * Number(price));
   const blank = (v) => v === undefined || v === null || String(v).trim() === '';
@@ -122,14 +135,16 @@ export async function listAds({ side, asset, pay_type, min_htg, business } = {},
   if (pay_type && ['MONCASH', 'NATCASH', 'BANK'].includes(pay_type)) add('? = ANY(a.pay_types)', pay_type);
   if (min_htg && /^\d{1,12}(\.\d{1,2})?$/.test(String(min_htg))) add('a.max_order_htg >= ?', min_htg);
   if (business) where.push("u.business_status = 'APPROVED'"); // Commercial Sellers only
-  // New Resevwa Goud offers: Entrepreneurs (account in good standing) see them first, then everyone.
-  // A person's buy ad is seen by everyone: anybody with USDT can sell straight to it.
-  if (!(await biz.state(viewer || {})).active) {
+  // New Resevwa Goud offers: agents in good standing see them first, then everyone. This is the wholesale shelf:
+  // agents buy there and resell on the public board, so only agents get the head start.
+  if (!(biz.agentKind(viewer || {}) && (await biz.state(viewer || {})).active)) {
     if (viewer?.id) { args.push(viewer.id); where.push(`(a.public_at <= now() OR a.user_id = $${args.length})`); }
     else where.push('a.public_at <= now()');
   }
   // Best price first: buyers want the lowest SELL price, sellers want the highest BUY price.
-  const order = side === 'BUY' ? 'a.price_htg DESC' : 'a.price_htg ASC';
+  // Best price first. At the same price an agent comes before anyone else.
+  const agentFirst = `(CASE WHEN (u.is_agent AND u.agent_code IS NOT NULL) OR (u.addr_country IS NOT NULL AND u.addr_country !~* '^(haiti|ha[iï]ti|ayiti)$') THEN 0 ELSE 1 END)`;
+  const order = (side === 'BUY' ? 'a.price_htg DESC, ' : 'a.price_htg ASC, ') + agentFirst;
   const r = await q(
     `SELECT a.id, a.side, a.asset, a.price_htg, a.remaining, a.min_order_htg, a.max_order_htg, a.pay_type, a.pay_types, a.created_at, a.lock_mode, a.allow_split, a.sender, a.public_at, (a.side='SELL' AND a.lock_mode='MATCH' AND COALESCE((SELECT wb.available FROM wallet_balances wb WHERE wb.user_id=u.id AND wb.asset=a.asset), 0) >= a.remaining * (1 + a.fee_rate)) AS funded, ${PAY_NAMES('a')},
             u.id AS owner_id, COALESCE(u.display_name, u.full_name) AS owner_name, (u.display_name IS NOT NULL) AS public_name, (u.business_status='APPROVED') AS is_business, u.business_type, (CASE WHEN NOT (u.book='ENTREPRENEUR' OR u.business_status='APPROVED') THEN NULL WHEN u.is_agent AND u.agent_code IS NOT NULL THEN 'HAITI' WHEN u.addr_country IS NOT NULL AND u.addr_country !~* '^(haiti|ha[iï]ti|ayiti)$' THEN 'OVERSEAS' END) AS agent_kind,  (u.avatar_mime IS NOT NULL) AS has_avatar, u.bio,
@@ -179,8 +194,10 @@ export async function updateAd(user, id, b) {
     const blank = (v) => v === undefined || v === null || String(v).trim() === '';
     const price = blank(b.price_htg) ? ad.price_htg : num(b.price_htg, 'Price', 2, 1e6);
     if (!blank(b.price_htg) && ad.sender && Number(b.price_htg) !== Number(ad.price_htg)) throw bad('A Resevwa Goud price is set by the app. Close this one and send again to get today\'s price.', 'SENDER_PRICE');
-    if (!blank(b.price_htg) && ad.personal) checkPersonalBuyPrice(price);
-    else if (!blank(b.price_htg) && !ad.sender) checkEntrepreneurPrice(ad.side, price);
+    // A casual ad keeps the casual band when it is edited; an agent's ad keeps the agent band.
+    if (!blank(b.price_htg) && !ad.sender) {
+      if (biz.agentKind(user)) checkEntrepreneurPrice(ad.side, price); else checkCasualSellPrice(price);
+    }
     const fixedAmount = ad.side === 'SELL' && ad.lock_mode !== 'MATCH';
     let remaining = ad.remaining;
     if (!blank(b.amount) && Number(b.amount) !== Number(ad.remaining)) {
@@ -226,8 +243,8 @@ export async function setAdStatus(user, id, status) {
     if (!ad || (ad.user_id !== user.id && user.role !== 'ADMIN')) throw notFound(); // the admin may stop any ad
     if (ad.status === 'CLOSED') throw conflict('Ad is closed.');
     if (status === 'ACTIVE' && ad.remaining === '0.000000') throw conflict('Nothing left to sell.');
-    // Turning a Vann / Achte ad back on asks the same as posting one: an agent, and for Overseas agents the minimum in the account.
-    if (status === 'ACTIVE' && !ad.sender && !ad.personal && user.id === ad.user_id) await biz.requireAgent(user, c);
+    // Turning a Vann / Achte ad back on asks the same as posting one: an agent, and for International Agents the minimum in the account.
+    if (status === 'ACTIVE' && !ad.sender && user.id === ad.user_id && biz.agentKind(user)) await biz.requireAgent(user, c);
     if (status === 'ACTIVE' && ad.side === 'SELL' && ad.lock_mode === 'MATCH') {
       const ban = await matchBan(ad.user_id, c);
       if (ban) throw new HttpError(403, `You missed ${ban.count} locks. You can resume this ad after ${new Date(ban.until).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}. Ads that lock now still work.`, 'MATCH_BANNED');

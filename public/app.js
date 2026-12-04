@@ -679,8 +679,8 @@ function repBadges(a, noLoc) {
   const out = [];
   const trades = a.trades || 0, pct = a.completion_pct;
   const b = (cls, ic, text) => h('span', { class: 'badge ' + cls }, ic ? icon(ic) : null, h('span', {}, text));
-  if (a.agent_kind === 'HAITI') out.push(b('biz', 'shield', t('MonCash / NatCash agent')));
-  else if (a.agent_kind === 'OVERSEAS') out.push(b('biz', 'globe', t('Overseas agent')));
+  if (a.agent_kind === 'HAITI') out.push(b('biz', 'shield', t('National Agent')));
+  else if (a.agent_kind === 'OVERSEAS') out.push(b('biz', 'globe', t('International Agent')));
   if (a.is_business) out.push(b('biz', 'building', t('Commercial Seller')));
   if (trades >= 50 && pct >= 97) out.push(b('top', 'award', t('Top seller')));
   else if (trades >= 10 && pct >= 95) out.push(b('top', 'star', t('Trusted trader')));

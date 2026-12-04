@@ -1704,7 +1704,7 @@ main:has(.hfoot) ~ .sitefoot { display:none; }
 @media (max-width:760px){.agx-card{grid-template-columns:1fr;gap:16px;padding:16px}.agx-b h3{font-size:34px}.agx-slotart{aspect-ratio:16/9}}
 
 /* ---------- From anywhere: the journey on a night map ---------- */
-.ww{position:relative;overflow:hidden;border-radius:28px;background:#061611 url('img/home/world.jpg') center 38%/cover no-repeat;
+.ww{position:relative;overflow:hidden;border-radius:28px;background:#061611 url('img/home/world.jpg') center 42%/cover no-repeat;
   padding:clamp(26px,4vw,52px);color:#fff;box-shadow:0 28px 70px rgba(4,26,18,.25)}
 .ww::before{content:'';position:absolute;inset:0;background:linear-gradient(180deg,rgba(4,18,14,.34) 0%,rgba(4,18,14,.62) 55%,rgba(4,18,14,.78) 100%)}
 .ww>*{position:relative}

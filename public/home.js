@@ -18,8 +18,7 @@ function agencyCard(a) {
     h('div', { class: 'agx-b' },
       h('span', { class: 'agx-tag' }, icon('shield'), ' ', tx3({ en: 'Verified agency', fr: 'Agence vérifiée', ht: 'Ajans verifye' })),
       h('h3', { class: 'nt' }, a.name),
-      h('p', {}, tx3(a.line)),
-      h('span', { class: 'btn xbtn' }, tx3({ en: 'See their page', fr: 'Voir leur page', ht: 'Gade paj yo' }) + ' →')));
+      h('p', {}, tx3(a.line))));
 }
 // The last card invites the next agency. Free while we grow; the same place can be sold later.
 function agencySlot() {
@@ -289,19 +288,29 @@ function homeView(app, loginCard, quickTest, adsBox) {
 
     // ---------- 12. from anywhere ----------
     sec('anywhere', { en: 'From anywhere in the world', fr: 'De partout dans le monde', ht: 'Nenpòt kote sou latè' },
-      { en: 'Your dollars become gourdes in Haiti.', fr: 'Vos dollars deviennent des gourdes en Haïti.', ht: 'Dola ou vin tounen goud ann Ayiti.' },
-      { en: 'New York, Paris, Montréal, Santiago or Port-au-Prince. Same app, same price, same three steps.',
-        fr: 'New York, Paris, Montréal, Santiago ou Port-au-Prince. Même app, même prix, mêmes trois étapes.',
-        ht: 'New York, Pari, Monreyal, Santiago oswa Pòtoprens. Menm app la, menm pri a, menm twa etap yo.' },
+      { en: 'Your dollars become gourdes at the best price: the official central bank rate.',
+        fr: 'Vos dollars deviennent des gourdes au meilleur prix : le taux officiel de la banque centrale.',
+        ht: 'Dola ou transfòme an goud a meyè pri: pri ofisyèl bank santral la.' },
+      { en: 'You pay 100 dollars, the family receives 100 dollars in gourdes, at the central bank rate of the day.',
+        fr: 'Vous payez 100 dollars, la famille reçoit 100 dollars en gourdes, au taux de la banque centrale du jour.',
+        ht: 'Ou peye 100 dola, fanmi an resevwa 100 dola an goud, nan pri bank santral la jou sa a.' },
       h('div', { class: 'ww' },
         h('div', { class: 'ww-flow' }, [
           ['send', { en: 'You hold USDT', fr: 'Vous avez des USDT', ht: 'Ou gen USDT' }, { en: 'Any country, any phone', fr: 'Tout pays, tout téléphone', ht: 'Nenpòt peyi, nenpòt telefòn' }],
-          ['lock', { en: 'We lock it', fr: 'Nous le verrouillons', ht: 'Nou kadnase l' }, { en: 'Nobody can touch it', fr: 'Personne ne peut y toucher', ht: 'Pèsonn pa ka manyen l' }],
+          ['lock', { en: 'It gets locked', fr: 'Ils sont verrouillés', ht: 'Li kadnase' },
+            { en: 'Nobody can run off with it. If the exchange breaks, it comes back to you.',
+              fr: 'Personne ne peut partir avec. Si l\'échange casse, ils vous reviennent.',
+              ht: 'Pèsonn pa ka sove avè l. Si echanj lan kase, li tounen ba ou.' }],
           ['coins', { en: 'Gourdes land', fr: 'Les gourdes arrivent', ht: 'Goud yo rive' }, { en: 'MonCash, NatCash or bank', fr: 'MonCash, NatCash ou banque', ht: 'MonCash, NatCash oswa labank' }],
         ].map(([ic, a1, b1], i) => h('div', { class: 'ww-node' },
           h('span', { class: 'ww-ic' }, icon(ic)), h('b', {}, tx3(a1)), h('small', {}, tx3(b1)),
           h('span', { class: 'ww-n' }, String(i + 1))))),
-        h('div', { class: 'ww-cities' }, ['New York', 'Miami', 'Boston', 'Montréal', 'Paris', 'Santiago', 'Pòtoprens'].map((c) => h('span', {}, c)))),
+        h('div', { class: 'ww-cities' }, ['New York', 'Boston', 'Florida', 'Atlanta', 'Montréal',
+          { en: 'Mexico', fr: 'Mexique', ht: 'Meksik' }, { en: 'Ecuador', fr: 'Équateur', ht: 'Ekwatè' },
+          { en: 'Brazil', fr: 'Brésil', ht: 'Brezil' }, { en: 'Chile', fr: 'Chili', ht: 'Chili' },
+          { en: 'France', fr: 'France', ht: 'Lafrans' },
+          { en: 'Dominican Republic', fr: 'République dominicaine', ht: 'Dominikani' },
+        ].map((c) => h('span', {}, typeof c === 'string' ? c : tx3(c))))),
       h('div', { class: 'ww-facts' }, [
         [{ en: 'One ID check', fr: 'Une seule vérification', ht: 'Yon sèl verifikasyon' },
           { en: 'Any country, any phone number. The same check for everyone, except countries under sanctions.', fr: 'Tout pays, tout numéro. La même vérification pour tous, sauf les pays sous sanctions.', ht: 'Nenpòt peyi, nenpòt nimewo. Menm verifikasyon pou tout moun, sof peyi ki anba sanksyon.' }],

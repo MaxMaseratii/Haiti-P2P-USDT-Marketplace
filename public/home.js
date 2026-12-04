@@ -8,10 +8,43 @@ const tx3 = (o) => o[HL()] || o.en;
 // Agencies shown on the home page. Free for now, built like ad space: `featured` = the big place on top,
 // `until` = last day of the place, for when these places are sold. No agent kind is shown: a visitor only needs to know the agency is verified.
 // To add one: its account id, its poster in img/agency/, one line about it.
+// Every agency poster goes through scripts/poster.py first: the WhatsApp number and the
+// agency's own website are blurred out and replaced with "Jwenn yo sou ayitip2p.com". The board
+// sends people to the agency's page here, where the money is locked. A phone number sends them
+// outside, where nothing protects them.
 const AGENCIES = [
   { id: '966ecfdd-9ce3-49fc-a50a-4543a7544c6a', name: 'VastoriaX', img: 'img/agency/vastoriax.jpg', until: null,
     line: { en: 'Buys and sells USDT. Based in Ouanaminthe. Fast answers.', fr: 'Achète et vend des USDT. Basée à Ouanaminthe. Réponses rapides.', ht: 'Achte ak vann USDT. Li baze Wanament. Li reponn rapid.' } },
 ].filter((a) => !a.until || new Date(a.until) >= new Date());
+// Our own posters ride the same board as the agencies. Somebody flipping through to see
+// who trades here also learns what the app does, why it is safe, and how to join.
+const PROMOS = [
+  { img: 'img/promo/gourdes.jpg', go: 'live', ic: 'swap',
+    tag: { en: 'What you can do', fr: 'Ce que vous pouvez faire', ht: 'Sa ou ka fè' },
+    title: { en: 'Turn dollars into gourdes', fr: 'Transformez vos dollars en gourdes', ht: 'Fè dola w tounen goud' },
+    line: { en: 'A verified person buys your USDT. The gourdes land on MonCash, NatCash or in a bank account in Haiti, the same day.',
+      fr: 'Une personne vérifiée achète vos USDT. Les gourdes arrivent sur MonCash, NatCash ou sur un compte bancaire en Haïti, le jour même.',
+      ht: 'Yon moun verifye achte USDT ou. Goud yo rive sou MonCash, NatCash oswa nan yon kont labank ann Ayiti, menm jou a.' },
+    cta: { en: 'See today\'s prices', fr: 'Voir les prix du jour', ht: 'Gade pri jodi a' } },
+  { img: 'img/promo/locked.jpg', go: 'rule', ic: 'lock',
+    tag: { en: 'Why it is safe', fr: 'Pourquoi c\'est sûr', ht: 'Poukisa li an sekirite' },
+    title: { en: 'The seller locks the money first', fr: 'Le vendeur verrouille l\'argent d\'abord', ht: 'Vandè a kadnase lajan an anvan' },
+    line: { en: 'Nobody pays before the USDT is locked. If the exchange breaks, the money goes back. We never hold your gourdes.',
+      fr: 'Personne ne paie avant que les USDT soient verrouillés. Si l\'échange casse, l\'argent revient. Nous ne gardons jamais vos gourdes.',
+      ht: 'Pèsonn pa peye anvan USDT a kadnase. Si echanj lan kase, lajan an tounen. Nou pa janm kenbe goud ou.' },
+    cta: { en: 'See how it works', fr: 'Voir comment ça marche', ht: 'Gade kijan li mache' } },
+  { img: 'img/promo/agent.jpg', go: 'join', ic: 'building',
+    tag: { en: 'Join us', fr: 'Rejoignez-nous', ht: 'Vin jwenn nou' },
+    title: { en: 'Become an agent', fr: 'Devenez agent', ht: 'Vin yon ajan' },
+    line: { en: 'Buy and sell every day, with your own public page and your prices on the board. The team approves every agent by hand.',
+      fr: 'Achetez et vendez chaque jour, avec votre page publique et vos prix sur le tableau. L\'équipe approuve chaque agent à la main.',
+      ht: 'Achte ak vann chak jou, ak pwòp paj piblik ou ak pri ou sou tablo a. Ekip la apwouve chak ajan alamen.' },
+    cta: { en: 'Open your account', fr: 'Ouvrez votre compte', ht: 'Louvri kont ou' } },
+];
+// Where a card sends you: the live board at the top, a section further down, or the sign-up form.
+const jump = (id) => () => (id === 'live' && typeof goLive === 'function'
+  ? goLive()
+  : document.getElementById(id === 'live' ? 'market' : id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
 // Where Haitians live. Two rows of ten that drift in opposite directions; tapping one shows that country's
 // money against the gourde today, so the section answers a real question instead of just listing names.
 const PLACES = [
@@ -51,6 +84,16 @@ function agencyCard(a) {
       h('h3', { class: 'nt' }, a.name),
       h('p', {}, tx3(a.line))));
 }
+// One of our own posters, built like an agency card so the board flips as one thing.
+function promoCard(p) {
+  return h('button', { type: 'button', class: 'agx-card', onclick: jump(p.go) },
+    h('img', { src: p.img, alt: '', loading: 'lazy', decoding: 'async', width: '900', height: '900' }),
+    h('div', { class: 'agx-b' },
+      h('span', { class: 'agx-tag' }, icon(p.ic), ' ', tx3(p.tag)),
+      h('h3', {}, tx3(p.title)),
+      h('p', {}, tx3(p.line)),
+      h('span', { class: 'btn xbtn' }, tx3(p.cta) + ' →')));
+}
 // The last card invites the next agency. Free while we grow; the same place can be sold later.
 function agencySlot() {
   return h('button', { type: 'button', class: 'agx-card agx-slot', onclick: () => document.getElementById('join')?.scrollIntoView({ behavior: 'smooth', block: 'start' }) },
@@ -63,7 +106,7 @@ function agencySlot() {
 }
 // One board. The cards flip by themselves; arrows and dots to drive it by hand.
 function agencyBoard() {
-  const all = [...AGENCIES.map(agencyCard), agencySlot()];
+  const all = [...AGENCIES.map(agencyCard), ...PROMOS.map(promoCard), agencySlot()];
   const track = h('div', { class: 'agb-track' }, all);
   const dots = h('div', { class: 'agb-dots' });
   let at = 0, timer = null;
@@ -83,6 +126,23 @@ function agencyBoard() {
       h('button', { type: 'button', class: 'agb-arrow', 'aria-label': 'Next', onclick: () => step(at + 1) }, '›')));
   show(0); restart();
   return box;
+}
+
+// Haiti itself. The diaspora section above is about where people left from; this one is about
+// where the money is going back to. Pictures only, no claims, no prices.
+const AYITI = [
+  ['plaj', { en: 'The beaches', fr: 'Les plages', ht: 'Plaj yo' }],
+  ['mon', { en: 'The mountains', fr: 'Les montagnes', ht: 'Mòn yo' }],
+  ['bassin', { en: 'The blue basins', fr: 'Les bassins bleus', ht: 'Basen ble yo' }],
+  ['sitadel', { en: 'The Citadelle', fr: 'La Citadelle', ht: 'Sitadèl la' }],
+  ['palmis', { en: 'The palm country', fr: 'Le pays des palmiers', ht: 'Peyi palmis yo' }],
+];
+// One row, drawn twice so the drift loops with no gap. Still and swipeable on a touch screen.
+function ayitiBand() {
+  const tile = ([file, name]) => h('figure', { class: 'ayt-tile' },
+    h('img', { src: 'img/ayiti/' + file + '.jpg', alt: '', loading: 'lazy', decoding: 'async', width: '900', height: '600' }),
+    h('figcaption', {}, tx3(name)));
+  return h('div', { class: 'ayt-rail' }, h('div', { class: 'ayt-row' }, ...AYITI.map(tile), ...AYITI.map(tile)));
 }
 
 function oldWay() {
@@ -240,11 +300,11 @@ function homeView(app, loginCard, quickTest, adsBox) {
       h('p', { class: 'x3-more' }, h('button', { class: 'btn xbtn', onclick: go2('join') }, tx3(join) + ' →'))),
     // ---------- 02c. the agencies space. Free for now; built like ad space so it can be paid later:
     // one big "featured" place on top, then smaller places, by kind of agent. An empty place invites the next agency. ----------
-    sec('agencies', { en: 'Agencies on Ayiti P2P', fr: 'Agences sur Ayiti P2P', ht: 'Ajans ki sou Ayiti P2P' },
+    sec('agencies', { en: 'On Ayiti P2P', fr: 'Sur Ayiti P2P', ht: 'Sou Ayiti P2P' },
       { en: 'The best agencies exchange here.', fr: 'Les meilleures agences échangent ici.', ht: 'Pi bon ajans yo ap fè echanj isit la.' },
-      { en: 'Every one of them passed the ID check. Each has a public page with its prices, its finished exchanges and what customers said.',
-        fr: 'Toutes ont passé la vérification d\'identité. Chacune a une page publique avec ses prix, ses échanges terminés et les avis des clients.',
-        ht: 'Yo tout pase verifikasyon idantite a. Yo chak gen yon paj piblik ak pri yo, echanj yo fini ak sa kliyan yo di.' },
+      { en: 'Every agency passed the ID check and has a public page with its prices, its finished exchanges and what customers said. Keep flipping to see what you can do here.',
+        fr: 'Chaque agence a passé la vérification d\'identité et possède une page publique avec ses prix, ses échanges terminés et les avis des clients. Continuez pour voir ce que vous pouvez faire ici.',
+        ht: 'Chak ajans pase verifikasyon idantite a epi li gen yon paj piblik ak pri yo, echanj yo fini ak sa kliyan yo di. Kontinye vire pou w wè sa ou ka fè isit la.' },
       agencyBoard()),
 
     // ---------- 03. the app ----------
@@ -368,6 +428,14 @@ function homeView(app, loginCard, quickTest, adsBox) {
         [{ en: 'We never hold gourdes', fr: 'Nous ne gardons jamais de gourdes', ht: 'Nou pa janm kenbe goud' },
           { en: 'Your USDT stays locked until the gourdes land. The money never passes through us.', fr: 'Vos USDT restent verrouillés jusqu\'à l\'arrivée des gourdes. L\'argent ne passe jamais par nous.', ht: 'USDT ou rete kadnase jiskaske goud yo rive. Lajan an pa janm pase nan men nou.' }],
       ].map(([t1, t2]) => h('div', { class: 'ww-fact' }, h('b', {}, tx3(t1)), h('p', {}, tx3(t2)))))),
+    // ---------- 12b. Haiti, the reason any of this exists ----------
+    h('section', { class: 'ayt' },
+      h('div', { class: 'ayt-head' },
+        h('div', { class: 'hkick' }, 'Ayiti'),
+        h('h2', { class: 'htitle' }, tx3({ en: 'This is where the money goes home.', fr: 'C\'est ici que l\'argent rentre.', ht: 'Se isit la lajan an ap tounen lakay.' })),
+        h('p', {}, tx3({ en: 'Every exchange here ends with gourdes in somebody\'s hand in Haiti.', fr: 'Chaque échange ici finit par des gourdes dans la main de quelqu\'un en Haïti.', ht: 'Chak echanj isit la fini ak goud nan men yon moun ann Ayiti.' }))),
+      ayitiBand()),
+
     // ---------- 13. create your account ----------
     h('section', { class: 'xjoin', id: 'join' },
       h('div', { class: 'xj-why' },

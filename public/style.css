@@ -1753,3 +1753,29 @@ main:has(.hfoot) ~ .sitefoot { display:none; }
 .cc-alt b{font-size:16px;color:var(--brand)}
 .cc-alt span{font-size:14px;line-height:1.45}
 .cc-alt .btn{margin-top:3px}
+
+/* Haiti: a slow band of the country, full width, under the diaspora map. */
+.ayt{max-width:none;margin:72px 0 0;padding:0}
+.ayt-head{max-width:1040px;margin:0 auto 26px;padding:0 16px;text-align:center}
+.ayt-head .htitle{margin-left:auto;margin-right:auto;max-width:18ch}
+.ayt-head p{color:var(--mute);font-size:17px;margin:10px auto 0;max-width:640px}
+.ayt-rail{overflow:hidden;-webkit-mask-image:linear-gradient(90deg,transparent,#000 6%,#000 94%,transparent);
+  mask-image:linear-gradient(90deg,transparent,#000 6%,#000 94%,transparent)}
+.ayt-row{display:flex;gap:16px;width:max-content;padding:4px 0;animation:aytDrift 68s linear infinite}
+.ayt-rail:hover .ayt-row,.ayt-rail:focus-within .ayt-row{animation-play-state:paused}
+@keyframes aytDrift{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+.ayt-tile{position:relative;margin:0;flex:0 0 auto;width:min(420px,72vw);border-radius:22px;overflow:hidden;
+  box-shadow:0 18px 44px rgba(4,26,18,.14)}
+.ayt-tile img{display:block;width:100%;height:auto;aspect-ratio:3/2;object-fit:cover}
+.ayt-tile figcaption{position:absolute;left:0;right:0;bottom:0;padding:34px 18px 14px;color:#fff;font-weight:700;font-size:16px;
+  background:linear-gradient(transparent,rgba(4,16,11,.72))}
+/* On a phone the band holds still and the finger moves it, like the places above. */
+@media (hover:none),(pointer:coarse){
+  .ayt-rail{overflow-x:auto;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch;scrollbar-width:none;padding:0 16px;
+    -webkit-mask-image:none;mask-image:none}
+  .ayt-rail::-webkit-scrollbar{display:none}
+  .ayt-row{animation:none;width:auto}
+  .ayt-tile{scroll-snap-align:center}
+  .ayt-row>.ayt-tile:nth-child(n+6){display:none}
+}
+@media (prefers-reduced-motion:reduce){.ayt-row{animation:none}}
